@@ -10,11 +10,15 @@ All notable changes to this project are documented in this file, in reverse chro
 
 ### Changed
 
-- Nothing.
+- `beffroi/beffroi`: the route of the metadata of the SAML service provider for one upstream identity provider is
+  named `beffroi_protocol_saml_sp_metadata_for_identity_provider`, which an act of the journal can name in its
+  64 characters. Its URL, `/saml/sp/metadata/{identityProvider}`, does not change.
 
 ### Deprecated
 
-- Nothing.
+- `beffroi/oidc`: `Beffroi\Oidc\Domain\Event\MayConcernAClientInterface`, for
+  `Beffroi\Core\Domain\Event\MayConcernAClientInterface`, which it extends and which the journal reads, so that an
+  event of the core names its client too. The events of the module still implement the former, which 0.2.0 removes.
 
 ### Removed
 
@@ -32,6 +36,12 @@ All notable changes to this project are documented in this file, in reverse chro
   goes through the retry strategy of its transport, instead of going to the failure transport at once without them.
   A header of the `RedeliveryStamp`, which counts the retries, that does not read back sends the message to the
   failure transport at once, with its other stamps: retried without its count, it would be retried forever.
+- `beffroi/beffroi`: an act the worker writes keeps the reason and the method of its refusal (decision 0062). Read
+  from a lane, `authentication.failed` and `client_authentication.failed` were written without either.
+- `beffroi/core`, `beffroi/beffroi`: the act of a spent load budget, `load.budget_spent`, names the budget as its
+  reason, the route it refused as its method and the client that authenticated, as the audit trail of decision 0014
+  says; it was written with its name and its provenance alone. A route named past the 64 characters of a word of the
+  journal names none.
 
 ## 0.1.0 - 2026-11-26
 
