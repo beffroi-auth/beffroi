@@ -1383,7 +1383,7 @@
       </trans-unit>
       <trans-unit id="acts.filter.unattributed" resname="acts.filter.unattributed">
         <source>acts.filter.unattributed</source>
-        <target>Vanem tegevus, mis ei ütle, kes selle tegi, on näha ainult siis, kui allikat pole valitud.</target>
+        <target>Vanem tegevus, mis ei ütle, kes selle tegi, on näha ainult valikuga {all}.</target>
       </trans-unit>
       <trans-unit id="account.acts.state" resname="account.acts.state">
         <source>account.acts.state</source>

@@ -1383,7 +1383,7 @@
       </trans-unit>
       <trans-unit id="acts.filter.unattributed" resname="acts.filter.unattributed">
         <source>acts.filter.unattributed</source>
-        <target>Eldri virkni sem segir ekki hver framkvæmdi hana birtist aðeins þegar enginn uppruni er valinn.</target>
+        <target>Eldri virkni sem segir ekki hver framkvæmdi hana birtist aðeins undir {all}.</target>
       </trans-unit>
       <trans-unit id="account.acts.state" resname="account.acts.state">
         <source>account.acts.state</source>

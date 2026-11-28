@@ -116,7 +116,7 @@ final class ReadsByAnAdministratorTest extends TestCase
     public function noActAnAdministratorDidToAPersonIsNamedOffTheirPage(): void
     {
         // Given
-        $onThePage = [...ReadsByAnAdministrator::NAMES, ...ConsentActs::NAMES];
+        $onThePage = [...ReadsByAnAdministrator::NAMES, ...ConsentActs::NAMES, ...SessionEndActs::NAMES];
 
         // When
         $offThePage = [];

@@ -86,7 +86,7 @@ final readonly class ArchivedFacts
      *
      * @return array<string, mixed>
      */
-    public static function toldFrom(RequestContext $context): array
+    private static function toldFrom(RequestContext $context): array
     {
         return $context->ipAddress === null ? [...self::context($context), 'user_agent' => null, 'device' => null] : self::context($context);
     }

@@ -1383,7 +1383,7 @@
       </trans-unit>
       <trans-unit id="acts.filter.unattributed" resname="acts.filter.unattributed">
         <source>acts.filter.unattributed</source>
-        <target>По-старите действия, които не казват кой ги е извършил, се показват само когато не е избран източник.</target>
+        <target>По-старите действия, които не казват кой ги е извършил, се показват само при {all}.</target>
       </trans-unit>
       <trans-unit id="account.acts.state" resname="account.acts.state">
         <source>account.acts.state</source>

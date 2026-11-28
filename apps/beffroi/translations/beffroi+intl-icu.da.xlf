@@ -1383,7 +1383,7 @@
       </trans-unit>
       <trans-unit id="acts.filter.unattributed" resname="acts.filter.unattributed">
         <source>acts.filter.unattributed</source>
-        <target>Ældre aktivitet, der ikke siger, hvem der udførte den, vises kun, når der ikke er valgt en oprindelse.</target>
+        <target>Ældre aktivitet, der ikke siger, hvem der udførte den, vises kun under {all}.</target>
       </trans-unit>
       <trans-unit id="account.acts.state" resname="account.acts.state">
         <source>account.acts.state</source>

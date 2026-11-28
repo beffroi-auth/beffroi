@@ -1383,7 +1383,7 @@
       </trans-unit>
       <trans-unit id="acts.filter.unattributed" resname="acts.filter.unattributed">
         <source>acts.filter.unattributed</source>
-        <target>A régebbi tevékenység, amely nem mondja meg, ki végezte, csak akkor jelenik meg, ha nincs kiválasztott forrás.</target>
+        <target>A régebbi tevékenység, amely nem mondja meg, ki végezte, csak a(z) {all} választásnál jelenik meg.</target>
       </trans-unit>
       <trans-unit id="account.acts.state" resname="account.acts.state">
         <source>account.acts.state</source>

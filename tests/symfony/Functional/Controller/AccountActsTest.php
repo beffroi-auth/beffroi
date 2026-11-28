@@ -251,22 +251,29 @@ final class AccountActsTest extends BrowserTestCase
 
         // Then
         $row = $page->filter('tbody tr');
-        static::assertSame([0, false], [$row->filter('[data-user-agent]')->count(), str_contains($row->html(), 'operator@host.example')]);
+        static::assertSame(
+            [CredentialRevoked::NAME, 0, false],
+            [$row->attr('data-act'), $row->filter('[data-user-agent]')->count(), str_contains($row->html(), 'operator@host.example')],
+        );
     }
 
     /**
-     * Decision 0066: no kind is read from the absence of an author, so the page says where an act that names none is
-     * listed once a kind is chosen.
+     * Decision 0066: no kind is read from the absence of an author, so the page says where the person's acts that name
+     * none are listed once a kind is chosen, and only to a person who has some.
      *
      * @param array<string, string> $narrowed
+     * @param list<string>          $said
      */
     #[Test]
     #[DataProvider('provideChoicesOfAKind')]
-    public function thePageSaysWhereTheActsThatNameNoAuthorAreListed(array $narrowed, int $said): void
+    public function thePageSaysWhereTheActsThatNameNoAuthorAreListed(array $narrowed, bool $anActNamesNone, array $said): void
     {
         // Given
         $alice = self::user('alice');
         self::record($alice, CredentialRevoked::NAME, author: new ThePerson());
+        if ($anActNamesNone) {
+            self::record($alice, UserAuthenticated::NAME);
+        }
         self::reload();
         $this->signIn($alice);
 
@@ -274,16 +281,21 @@ final class AccountActsTest extends BrowserTestCase
         $page = $this->actsPage(narrowed: $narrowed);
 
         // Then
-        static::assertCount($said, $page->filter('[data-unattributed]'));
+        static::assertSame($said, $page->filter('[data-unattributed]')->each(static fn (Crawler $line): string => $line->text()));
     }
 
     /**
-     * @return iterable<string, array{array<string, string>, int}>
+     * @return iterable<string, array{array<string, string>, bool, list<string>}>
      */
     public static function provideChoicesOfAKind(): iterable
     {
-        yield 'a kind chosen' => [[ActsPage::AUTHOR => 'person'], 1];
-        yield 'every kind' => [[], 0];
+        yield 'a kind chosen, an act naming none' => [
+            [ActsPage::AUTHOR => 'person'],
+            true,
+            ['Older activity that does not say who did it is listed only under All.'],
+        ];
+        yield 'a kind chosen, every act naming its author' => [[ActsPage::AUTHOR => 'person'], false, []];
+        yield 'every kind, an act naming none' => [[], true, []];
     }
 
     /**

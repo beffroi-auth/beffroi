@@ -1383,7 +1383,7 @@
       </trans-unit>
       <trans-unit id="acts.filter.unattributed" resname="acts.filter.unattributed">
         <source>acts.filter.unattributed</source>
-        <target>Activitatea mai veche care nu spune cine a efectuat-o apare doar când nu este aleasă nicio origine.</target>
+        <target>Activitatea mai veche care nu spune cine a efectuat-o apare doar la {all}.</target>
       </trans-unit>
       <trans-unit id="account.acts.state" resname="account.acts.state">
         <source>account.acts.state</source>

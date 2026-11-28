@@ -1383,7 +1383,7 @@
       </trans-unit>
       <trans-unit id="acts.filter.unattributed" resname="acts.filter.unattributed">
         <source>acts.filter.unattributed</source>
-        <target>Les activités plus anciennes qui ne disent pas qui les a faites ne sont listées que si aucune origine n'est choisie.</target>
+        <target>Les activités plus anciennes qui ne disent pas qui les a faites ne sont listées que sous {all}.</target>
       </trans-unit>
       <trans-unit id="account.acts.state" resname="account.acts.state">
         <source>account.acts.state</source>

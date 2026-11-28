@@ -10,6 +10,7 @@ use Beffroi\Core\Domain\Journal\JournalEntry;
 use Beffroi\Core\Domain\Journal\JournalQuestion;
 use Beffroi\Core\Domain\Listing\Listing;
 use Beffroi\Core\Port\CanPageActsOfAPersonInterface;
+use Beffroi\Core\Port\HoldsActsNamingNoAuthorInterface;
 use Beffroi\Core\Port\KindsOfAuthorInterface;
 use Beffroi\Oidc\Domain\Administration\ReadsByAnAdministrator;
 use Beffroi\Oidc\Domain\Client\ActsAboutTheirClient;
@@ -42,6 +43,7 @@ final readonly class ActsPage
 
     public function __construct(
         private CanPageActsOfAPersonInterface $acts,
+        private HoldsActsNamingNoAuthorInterface $unnamed,
         private KindsOfAuthorInterface $kinds,
         private AskedPage $asked,
         private AskedPeriod $period,
@@ -72,6 +74,7 @@ final readonly class ActsPage
             'narrowed' => $act !== null || $question->period !== null || $question->by !== null,
             'offered' => self::ACTS,
             'kinds' => $this->kinds->kinds(),
+            'unattributed' => $question->by !== null && $this->unnamed->holdsActsNamingNoAuthor($user, $question),
         ]);
     }
 

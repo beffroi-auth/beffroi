@@ -1383,7 +1383,7 @@
       </trans-unit>
       <trans-unit id="acts.filter.unattributed" resname="acts.filter.unattributed">
         <source>acts.filter.unattributed</source>
-        <target>Staršia aktivita, ktorá neuvádza, kto ju vykonal, sa zobrazí, len keď nie je zvolený žiadny pôvod.</target>
+        <target>Staršia aktivita, ktorá neuvádza, kto ju vykonal, sa zobrazí len pod voľbou {all}.</target>
       </trans-unit>
       <trans-unit id="account.acts.state" resname="account.acts.state">
         <source>account.acts.state</source>

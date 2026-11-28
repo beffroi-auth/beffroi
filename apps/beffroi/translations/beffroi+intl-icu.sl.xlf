@@ -1383,7 +1383,7 @@
       </trans-unit>
       <trans-unit id="acts.filter.unattributed" resname="acts.filter.unattributed">
         <source>acts.filter.unattributed</source>
-        <target>Starejša dejavnost, ki ne pove, kdo jo je izvedel, je prikazana le, ko ni izbran noben izvor.</target>
+        <target>Starejša dejavnost, ki ne pove, kdo jo je izvedel, je prikazana le pod {all}.</target>
       </trans-unit>
       <trans-unit id="account.acts.state" resname="account.acts.state">
         <source>account.acts.state</source>
