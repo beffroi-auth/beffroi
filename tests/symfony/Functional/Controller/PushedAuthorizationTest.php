@@ -9,6 +9,7 @@ use Beffroi\Oidc\Domain\Event\PushedRequestRefused;
 use Beffroi\Oidc\Domain\PushedAuthorization\RequestUri;
 use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\Attributes\Test;
+use function sprintf;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -159,29 +160,48 @@ final class PushedAuthorizationTest extends BrowserTestCase
      * RFC 9126 §2.2, decision 0062
      */
     #[Test]
-    public function aReferencePresentedUnderAnIdentifierNobodyRegisteredIsWrittenWithItsReasonAndNoClient(): void
+    public function aReferencePresentedByAnotherClientIsWrittenWithItsReason(): void
     {
         // Given
         $requestUri = $this->pushedRequestUri();
 
         // When
-        $this->browser->request('GET', '/authorize', [
-            'client_id' => 'a-client-nobody-registered',
-            'request_uri' => $requestUri,
-        ]);
+        $this->authorizeAs('a-client-nobody-registered', $requestUri);
 
         // Then
-        static::assertSame(
-            [[
-                'reason' => 'other_client',
-                'client' => null,
-            ]],
-            self::service('doctrine.dbal.default_connection', Connection::class)
-                ->fetchAllAssociative(
-                    'SELECT reason, client FROM beffroi_journal WHERE act = ?',
-                    [PushedRequestRefused::NAME],
-                ),
-        );
+        static::assertSame(['other_client'], self::refusedReferences('reason'));
+    }
+
+    /**
+     * Decision 0062
+     */
+    #[Test]
+    public function aReferencePresentedUnderAnIdentifierNobodyRegisteredNamesNoClient(): void
+    {
+        // Given
+        $requestUri = $this->pushedRequestUri();
+
+        // When
+        $this->authorizeAs('a-client-nobody-registered', $requestUri);
+
+        // Then
+        static::assertSame([null], self::refusedReferences('client'));
+    }
+
+    /**
+     * Decision 0062
+     */
+    #[Test]
+    public function aReferencePresentedByAnotherClientOfTheTenantNamesIt(): void
+    {
+        // Given
+        $requestUri = $this->pushedRequestUri();
+
+        // When
+        $this->authorizeAs('native-app', $requestUri);
+
+        // Then
+        static::assertSame(['native-app'], self::refusedReferences('client'));
     }
 
     /**
@@ -342,6 +362,26 @@ final class PushedAuthorizationTest extends BrowserTestCase
         $this->push($parameters);
 
         return self::string(self::json($this->browser->getResponse())['request_uri'] ?? null);
+    }
+
+    private function authorizeAs(string $clientId, string $requestUri): void
+    {
+        $this->browser->request('GET', '/authorize', [
+            'client_id' => $clientId,
+            'request_uri' => $requestUri,
+        ]);
+    }
+
+    /**
+     * @return list<mixed> the column of every refused reference the journal holds
+     */
+    private static function refusedReferences(string $column): array
+    {
+        return self::service('doctrine.dbal.default_connection', Connection::class)
+            ->fetchFirstColumn(
+                sprintf('SELECT %s FROM beffroi_journal WHERE act = ?', $column),
+                [PushedRequestRefused::NAME],
+            );
     }
 
     private function authorize(string $requestUri): void
