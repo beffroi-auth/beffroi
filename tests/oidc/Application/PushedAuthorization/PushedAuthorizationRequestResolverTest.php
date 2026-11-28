@@ -55,7 +55,7 @@ final class PushedAuthorizationRequestResolverTest extends TestCase
         $this->requests = new InMemoryPushedAuthorizationRecordRepository();
         $this->events = new RecordingEventDispatcher();
         $this->clock = new MockClock('2026-09-22T12:00:00+00:00');
-        $this->resolver = new PushedAuthorizationRequestResolver($this->requests, $clients, $this->clock, $this->events);
+        $this->resolver = new PushedAuthorizationRequestResolver($this->requests, $this->clock, $this->events, $clients);
     }
 
     #[Test]
@@ -285,6 +285,55 @@ final class PushedAuthorizationRequestResolverTest extends TestCase
         // Then
         $event = $this->events->of(PushedRequestRefused::class)[0] ?? static::fail('Nothing was refused.');
         static::assertSame([null, null], [$event->presentedBy, $event->pushedBy]);
+    }
+
+    /**
+     * Decision 0062
+     */
+    #[Test]
+    public function aReferenceOfAnotherTenantIsOneThisTenantNeverIssued(): void
+    {
+        // Given
+        $requestUri = $this->push();
+
+        // When
+        try {
+            $this->resolver->resolve(Fixtures::tenant('other', 'https://id.other.example'), self::query($requestUri), $this->context);
+        } catch (InvalidRequestUriException) {
+        }
+
+        // Then
+        static::assertSame(
+            PushedRequestRefusalReason::Unknown,
+            ($this->events->of(PushedRequestRefused::class)[0] ?? static::fail('Nothing was refused.'))->reason,
+        );
+    }
+
+    /**
+     * Decision 0062
+     */
+    #[Test]
+    public function aResolverHandedNoClientsNamesNoneInARefusal(): void
+    {
+        // Given
+        $resolver = new PushedAuthorizationRequestResolver($this->requests, $this->clock, $this->events);
+        $requestUri = $this->push();
+
+        // When
+        try {
+            $resolver->resolve(
+                $this->tenant,
+                [
+                    'client_id' => 'spa',
+                    'request_uri' => $requestUri->value,
+                ],
+                $this->context,
+            );
+        } catch (InvalidRequestUriException) {
+        }
+
+        // Then
+        static::assertNull(($this->events->of(PushedRequestRefused::class)[0] ?? static::fail('Nothing was refused.'))->presentedBy);
     }
 
     #[Test]

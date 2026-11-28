@@ -27,11 +27,14 @@ final readonly class PushedAuthorizationRequestResolver
 {
     private const string REFUSED = 'The request_uri parameter names no request this provider is holding for this client (RFC 9126 section 4).';
 
+    /**
+     * @param ClientRepositoryInterface|null $clients null names no client in a refusal
+     */
     public function __construct(
         private PushedAuthorizationRecordRepositoryInterface $records,
-        private ClientRepositoryInterface $clients,
         private ClockInterface $clock,
         private EventDispatcherInterface $events,
+        private ?ClientRepositoryInterface $clients = null,
     ) {
     }
 
@@ -49,17 +52,18 @@ final readonly class PushedAuthorizationRequestResolver
         }
         $clientId = $query->optional('client_id');
         $record = $this->records->findByRequestUriHash(RequestUri::hashOf($requestUri));
-        if ($record === null) {
+        // A reference of another tenant is one this tenant never issued: its journal says nothing of the other.
+        if ($record === null || ! $record->tenant->equals($tenant)) {
             throw $this->refuse($tenant, $context, PushedRequestRefusalReason::Unknown, $clientId, null);
         }
-        if (! $record->tenant->equals($tenant) || $record->clientId !== $clientId) {
-            throw $this->refuse($tenant, $context, PushedRequestRefusalReason::OtherClient, $clientId, $record);
+        if ($record->clientId !== $clientId) {
+            throw $this->refuse($tenant, $context, PushedRequestRefusalReason::OtherClient, $clientId, $record->clientId);
         }
         if ($record->isExpired($this->clock->now())) {
-            throw $this->refuse($tenant, $context, PushedRequestRefusalReason::Expired, $clientId, $record);
+            throw $this->refuse($tenant, $context, PushedRequestRefusalReason::Expired, $clientId, $record->clientId);
         }
         if ($record->isUsed()) {
-            throw $this->refuse($tenant, $context, PushedRequestRefusalReason::AlreadyUsed, $clientId, $record);
+            throw $this->refuse($tenant, $context, PushedRequestRefusalReason::AlreadyUsed, $clientId, $record->clientId);
         }
 
         return $record;
@@ -85,10 +89,9 @@ final readonly class PushedAuthorizationRequestResolver
         RequestContext $context,
         PushedRequestRefusalReason $reason,
         ?string $named,
-        ?PushedAuthorizationRecord $record,
+        ?string $pushedBy,
     ): OAuth2Exception {
-        $presentedBy = $named === null ? null : $this->clients->findByClientId($tenant, $named)?->registration->clientId;
-        $pushedBy = $record !== null && $record->tenant->equals($tenant) ? $record->clientId : null;
+        $presentedBy = $named === null ? null : $this->clients?->findByClientId($tenant, $named)?->registration->clientId;
         $this->events->dispatch(new PushedRequestRefused($this->clock->now(), $tenant, $reason, $presentedBy, $pushedBy, $context));
 
         return new InvalidRequestUriException(self::REFUSED);
