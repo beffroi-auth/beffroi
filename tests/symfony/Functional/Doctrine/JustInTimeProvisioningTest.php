@@ -26,6 +26,7 @@ use Beffroi\Core\Port\GroupMembershipRepositoryInterface;
 use Beffroi\Core\Port\GroupRepositoryInterface;
 use Beffroi\Core\Port\GroupsOfAPersonInterface;
 use Beffroi\Core\Port\LinkedIdentityRepositoryInterface;
+use Beffroi\Core\Port\ReservedUsernamesInterface;
 use Beffroi\Core\Port\UserRepositoryInterface;
 use Beffroi\Core\Tests\Fixture\RecordingEventDispatcher;
 use PHPUnit\Framework\Attributes\Test;
@@ -74,6 +75,7 @@ final class JustInTimeProvisioningTest extends DatabaseTestCase
             self::service('test.beffroi.atomic_writes', AtomicWritesInterface::class),
             new SymfonyUuidGenerator(),
             self::service('test.beffroi.upstream_memberships', UpstreamMemberships::class),
+            self::service('test.beffroi.users', ReservedUsernamesInterface::class),
         );
 
         // When
@@ -259,19 +261,22 @@ final class JustInTimeProvisioningTest extends DatabaseTestCase
         self::personOf01('Carol@acme.example', 'other-carol');
         self::reindex();
 
-        // Then
-        $this->expectException(UpstreamProvisioningRefusedException::class);
-
         // When
-        self::provisioning(self::linkedIdentities(), self::users())
-            ->personNamedBy(
-                self::tenant(),
-                self::provider(),
-                'a7f3c2e1-carol',
-                new EmailAddress('carol@acme.example'),
-                [],
-                self::context(),
-            );
+        try {
+            self::provisioning(self::linkedIdentities(), self::users())
+                ->personNamedBy(
+                    self::tenant(),
+                    self::provider(),
+                    'a7f3c2e1-carol',
+                    new EmailAddress('carol@acme.example'),
+                    [],
+                    self::context(),
+                );
+            static::fail('The sign-in was not refused.');
+        } catch (UpstreamProvisioningRefusedException $refusal) {
+            // Then
+            static::assertSame(UpstreamProvisioningRefusalReason::AddressHeld, $refusal->reason);
+        }
     }
 
     private static function provisioning(
@@ -291,6 +296,7 @@ final class JustInTimeProvisioningTest extends DatabaseTestCase
             self::service('test.beffroi.atomic_writes', AtomicWritesInterface::class),
             new SymfonyUuidGenerator(),
             $memberships ?? self::service('test.beffroi.upstream_memberships', UpstreamMemberships::class),
+            self::service('test.beffroi.users', ReservedUsernamesInterface::class),
         );
     }
 

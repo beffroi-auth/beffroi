@@ -51,12 +51,14 @@ use Beffroi\Core\Exception\UsernameUniquenessPendingException;
 use Beffroi\Core\Port\AtomicWritesInterface;
 use Beffroi\Core\Port\GroupMembershipRepositoryInterface;
 use Beffroi\Core\Port\LinkedIdentityRepositoryInterface;
+use Beffroi\Core\Port\ReservedUsernamesInterface;
 use Beffroi\Core\Port\UserRepositoryInterface;
 use Beffroi\Core\Port\UuidGeneratorInterface;
 use Beffroi\Core\Tests\Fixture\BreachedPasswordsOfARecord;
 use Beffroi\Core\Tests\Fixture\FixedClaims;
 use Beffroi\Core\Tests\Fixture\Fixtures;
 use Beffroi\Core\Tests\Fixture\RecordingEventDispatcher;
+use Beffroi\Core\Tests\Fixture\ReservedUsernamesOfARecord;
 use Beffroi\Core\Tests\Fixture\WritesAsTheyCome;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -450,6 +452,39 @@ final class JustInTimeProvisioningTest extends TestCase
 
         // When
         $refusal = $this->failToSignIn(self::ADDRESS);
+
+        // Then
+        static::assertSame(UpstreamProvisioningRefusalReason::AddressHeld, $refusal->reason);
+    }
+
+    /**
+     * RFC 8265 §3.3.4, decision 0065
+     */
+    #[Test]
+    public function aFirstSignInUnderAReservedUsernameIsRefusedAsAnAddressHeld(): void
+    {
+        // Given
+        $this->provisioning = $this->provisioningDrawing(new SymfonyUuidGenerator(), reserved: new ReservedUsernamesOfARecord([self::ADDRESS]));
+
+        // When
+        $refusal = $this->failToSignIn(self::ADDRESS);
+
+        // Then
+        static::assertSame(UpstreamProvisioningRefusalReason::AddressHeld, $refusal->reason);
+    }
+
+    /**
+     * RFC 8265 §3.3.4, decision 0065
+     */
+    #[Test]
+    public function aLaterSignInUnderAReservedUsernameIsRefusedAsAnAddressHeld(): void
+    {
+        // Given
+        $this->provisioning = $this->provisioningDrawing(new SymfonyUuidGenerator(), reserved: new ReservedUsernamesOfARecord(['alicia@acme.example']));
+        $this->signIn();
+
+        // When
+        $refusal = $this->failToSignIn('alicia@acme.example');
 
         // Then
         static::assertSame(UpstreamProvisioningRefusalReason::AddressHeld, $refusal->reason);
@@ -1222,6 +1257,7 @@ final class JustInTimeProvisioningTest extends TestCase
         ?UserRepositoryInterface $users = null,
         ?EventDispatcherInterface $events = null,
         ?AtomicWritesInterface $writes = null,
+        ?ReservedUsernamesInterface $reserved = null,
     ): JustInTimeProvisioning {
         return new JustInTimeProvisioning(
             $identities ?? $this->identities,
@@ -1233,6 +1269,7 @@ final class JustInTimeProvisioningTest extends TestCase
             $writes ?? $this->writes,
             $uuids,
             new UpstreamMemberships($this->memberships, $memberships ?? $this->memberships, new SymfonyUuidGenerator(), $this->clock),
+            $reserved ?? new ReservedUsernamesOfARecord(),
         );
     }
 

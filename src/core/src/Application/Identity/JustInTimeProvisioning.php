@@ -27,6 +27,7 @@ use Beffroi\Core\Exception\UsernameRefusedException;
 use Beffroi\Core\Exception\UsernameUniquenessPendingException;
 use Beffroi\Core\Port\AtomicWritesInterface;
 use Beffroi\Core\Port\LinkedIdentityRepositoryInterface;
+use Beffroi\Core\Port\ReservedUsernamesInterface;
 use Beffroi\Core\Port\UserRepositoryInterface;
 use Beffroi\Core\Port\UuidGeneratorInterface;
 use DateTimeImmutable;
@@ -49,6 +50,7 @@ final readonly class JustInTimeProvisioning
         private AtomicWritesInterface $writes,
         private UuidGeneratorInterface $uuids,
         private UpstreamMemberships $memberships,
+        private ReservedUsernamesInterface $reservedUsernames,
     ) {
     }
 
@@ -299,12 +301,17 @@ final readonly class JustInTimeProvisioning
     }
 
     /**
+     * A reserved name is held too, refused here and not by the unit, where it would read as a sign-in written meanwhile.
+     *
      * @throws UpstreamProvisioningRefusedException
      */
     private function assertNobodyIsNamed(Tenant $tenant, EmailAddress $email, ?User $except = null): void
     {
         $named = $this->users->findByUsername($tenant, $email->value);
         if ($named !== null && ($except === null || ! $named->id->equals($except->id))) {
+            throw new UpstreamProvisioningRefusedException(UpstreamProvisioningRefusalReason::AddressHeld);
+        }
+        if ($this->reservedUsernames->isReserved($tenant, $email->value)) {
             throw new UpstreamProvisioningRefusedException(UpstreamProvisioningRefusalReason::AddressHeld);
         }
     }

@@ -18,6 +18,7 @@ use Beffroi\Core\Domain\Precis\UsernameCaseMapped;
 use Beffroi\Core\Domain\Tenant\Tenant;
 use Beffroi\Core\Exception\UsernameUniquenessPendingException;
 use Beffroi\Core\Port\CanCountUsersInterface;
+use Beffroi\Core\Port\ReservedUsernamesInterface;
 use Beffroi\Core\Port\UserRepositoryInterface;
 use function array_values;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
@@ -28,7 +29,7 @@ use Symfony\Component\Uid\Uuid;
 /**
  * @extends DoctrineRepository<User>
  */
-final readonly class DoctrineUserRepository extends DoctrineRepository implements UserRepositoryInterface, CanCountUsersInterface
+final readonly class DoctrineUserRepository extends DoctrineRepository implements UserRepositoryInterface, CanCountUsersInterface, ReservedUsernamesInterface
 {
     public function __construct(
         EntityManagers $managers,
@@ -92,6 +93,11 @@ final readonly class DoctrineUserRepository extends DoctrineRepository implement
         ]));
     }
 
+    public function isReserved(Tenant $tenant, string $username): bool
+    {
+        return $this->derivations->recorded($tenant)?->reserves($this->tagOf($username)) ?? false;
+    }
+
     /**
      * beffroi/saml S-56
      *
@@ -138,9 +144,14 @@ final readonly class DoctrineUserRepository extends DoctrineRepository implement
                 $user->tenant->slug,
             ));
         }
-        if ($recorded->reserves($this->indexes->of(BlindIndexedColumns::of(User::class, 'username'))->of($user->username))) {
+        if ($recorded->reserves($this->tagOf($user->username))) {
             throw UserAlreadyExistsException::username($user->username);
         }
+    }
+
+    private function tagOf(string $username): string
+    {
+        return $this->indexes->of(BlindIndexedColumns::of(User::class, 'username'))->of($username);
     }
 
     /**

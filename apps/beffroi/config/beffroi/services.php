@@ -16,6 +16,7 @@ use App\Statistics\InstanceStatistics;
 use Beffroi\Core\Port\CanCountActiveSessionsInterface;
 use Beffroi\Core\Port\CanCountActsInterface;
 use Beffroi\Core\Port\CanCountUsersInterface;
+use Beffroi\Core\Port\ReservedUsernamesInterface;
 use Beffroi\Oidc\Application\Administration\AdministeredJournal;
 use Beffroi\Oidc\Application\Administration\AdministeredPerson;
 use Beffroi\Oidc\Application\Administration\AdministeredCredentialRevocation;
@@ -1470,6 +1471,7 @@ return static function (ContainerConfigurator $container): void {
     $services->set(DoctrineUserRepository::class);
     $services->alias(UserRepositoryInterface::class, DoctrineUserRepository::class);
     $services->alias(CanCountUsersInterface::class, DoctrineUserRepository::class);
+    $services->alias(ReservedUsernamesInterface::class, DoctrineUserRepository::class);
     $services->set(DoctrineAtomicWrites::class);
     $services->alias(AtomicWritesInterface::class, DoctrineAtomicWrites::class);
     $services->set(LockedSections::class)->args([service('lock.factory')]);
