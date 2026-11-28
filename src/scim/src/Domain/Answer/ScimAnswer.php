@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Beffroi\Scim\Domain\Answer;
 
+use function array_change_key_case;
 use Beffroi\Scim\Domain\Error\ScimError;
+use const CASE_LOWER;
 use function json_encode;
 use const JSON_THROW_ON_ERROR;
 use const JSON_UNESCAPED_SLASHES;
@@ -40,15 +42,15 @@ final readonly class ScimAnswer
     }
 
     /**
-     * @return array<string, string>
+     * @return array<string, string> by name in lower case, which is how HTTP compares them (RFC 9110 §5.1)
      */
     public function headers(): array
     {
         return (
             [
-                'Content-Type' => self::MEDIA_TYPE,
-                'Cache-Control' => 'no-store',
-            ] + $this->headers
+                'content-type' => self::MEDIA_TYPE,
+                'cache-control' => 'no-store',
+            ] + array_change_key_case($this->headers, CASE_LOWER)
         );
     }
 

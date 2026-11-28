@@ -25,8 +25,8 @@ final class ScimAnswerTest extends TestCase
             200,
             [],
             [
-                'Content-Type' => 'text/html',
-                'Cache-Control' => 'public',
+                'content-type' => 'text/html',
+                'CACHE-CONTROL' => 'public',
                 'ETag' => 'W/"1"',
             ],
         );
@@ -37,9 +37,9 @@ final class ScimAnswerTest extends TestCase
         // Then
         static::assertSame(
             [
-                'Content-Type' => 'application/scim+json',
-                'Cache-Control' => 'no-store',
-                'ETag' => 'W/"1"',
+                'content-type' => 'application/scim+json',
+                'cache-control' => 'no-store',
+                'etag' => 'W/"1"',
             ],
             $headers,
         );

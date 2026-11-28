@@ -32,6 +32,11 @@ final readonly class Schemas
     private const string URN = 'urn:';
 
     /**
+     * RFC 8141 §2, folded: "urn", a NID, an NSS of pchar of RFC 3986 §3.3 and slashes.
+     */
+    private const string ASSIGNED_NAME = "#^urn:[a-z0-9][a-z0-9-]{0,30}[a-z0-9]:(?:[a-z0-9._~!$&'()*+,;=:@-]|%[0-9a-f]{2})(?:[a-z0-9._~!$&'()*+,;=:@/-]|%[0-9a-f]{2})*$#D";
+
+    /**
      * RFC 7643 §2.1, folded: ATTRNAME, or the "$ref" of RFC 7643 §2.3.7, followed by the name of a sub-attribute.
      */
     private const string PATH = '/^(?:\$ref|([a-z][a-z0-9$_-]*)(?:\.(\$ref|[a-z][a-z0-9$_-]*))?)$/D';
@@ -73,6 +78,10 @@ final readonly class Schemas
             if (str_starts_with($folded, $urn . ':')) {
                 return self::path(substr($folded, strlen($urn) + 1), $schema);
             }
+        }
+
+        if (preg_match(self::ASSIGNED_NAME, $folded) !== 1) {
+            throw self::refused(ScimType::InvalidSyntax, self::NOT_A_NAME);
         }
 
         throw self::refused(ScimType::InvalidValue, self::UNSERVED_SCHEMA);

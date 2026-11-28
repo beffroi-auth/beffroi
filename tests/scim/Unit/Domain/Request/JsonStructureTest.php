@@ -15,6 +15,7 @@ use PHPUnit\Framework\TestCase;
 use function min;
 use function sprintf;
 use function str_repeat;
+use function substr;
 
 /**
  * spec/scim.md P-5, section 7
@@ -239,6 +240,19 @@ final class JsonStructureTest extends TestCase
         static::assertSame(413, $error->status);
         static::assertNull($error->scimType);
         static::assertSame(JsonStructure::TOO_MANY_NAMES, $error->detail);
+    }
+
+    /**
+     * P-5, section 7
+     */
+    #[Test]
+    public function theNamesOfAnObjectAreCountedBeforeOneIsCompared(): void
+    {
+        // When
+        $error = Refusals::of(static fn () => JsonStructure::assertWithinBounds(substr(self::names(100), 0, -1) . ',"a0":0}'));
+
+        // Then
+        static::assertSame([413, JsonStructure::TOO_MANY_NAMES], [$error->status, $error->detail]);
     }
 
     /**

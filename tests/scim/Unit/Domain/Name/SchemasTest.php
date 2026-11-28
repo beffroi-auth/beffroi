@@ -122,6 +122,9 @@ final class SchemasTest extends TestCase
         yield 'a sub-attribute of the reference' => ['$ref.value'];
         yield 'nothing after the URN of a schema' => ['urn:ietf:params:scim:schemas:core:2.0:User:'];
         yield 'a URN after the URN of a schema' => ['urn:ietf:params:scim:schemas:core:2.0:User:urn:x'];
+        yield 'the scheme of a URN alone' => ['urn:'];
+        yield 'a URN without its namespace string' => ['urn:x'];
+        yield 'a URN whose namespace is one character' => ['urn:x:userName'];
     }
 
     /**

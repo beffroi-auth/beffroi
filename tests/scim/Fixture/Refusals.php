@@ -10,7 +10,7 @@ use Closure;
 use PHPUnit\Framework\Assert;
 
 /**
- * The error a refused call answers, for a test that reads its status and its keyword.
+ * The refusal of a call, or the error it answers, for a test that reads its status, its keyword or its headers.
  */
 final class Refusals
 {
@@ -19,10 +19,18 @@ final class Refusals
      */
     public static function of(Closure $call): ScimError
     {
+        return self::refusal($call)->error;
+    }
+
+    /**
+     * @param Closure(): mixed $call
+     */
+    public static function refusal(Closure $call): ScimRefusedException
+    {
         try {
             $call();
         } catch (ScimRefusedException $refusal) {
-            return $refusal->error;
+            return $refusal;
         }
 
         Assert::fail('The call was not refused.');
