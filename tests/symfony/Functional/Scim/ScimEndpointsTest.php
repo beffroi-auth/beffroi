@@ -8,12 +8,12 @@ use Beffroi\Scim\Domain\Error\NotServed;
 use Beffroi\Scim\Domain\Error\ProviderFailure;
 use Beffroi\Scim\Domain\Name\Schemas;
 use Beffroi\Scim\Domain\Request\BodyLength;
+use Beffroi\Scim\Domain\Request\ContentCoding;
 use Beffroi\Scim\Domain\Request\JsonDocument;
 use Beffroi\Scim\Domain\Request\JsonStructure;
 use Beffroi\Scim\Domain\Request\MediaType;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
-use function sprintf;
 use function str_repeat;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -40,30 +40,28 @@ final class ScimEndpointsTest extends ScimTestCase
      * Section 5.1, RFC 7644 §8.1, RFC 9111 §5.2.2.5
      */
     #[Test]
-    public function everyAnswerOfTheModuleIsADocumentOfScimThatNoCacheKeeps(): void
+    #[DataProvider('provideRequestsOfTheModule')]
+    public function everyAnswerOfTheModuleIsADocumentOfScimThatNoCacheKeeps(string $method, string $path): void
     {
-        // Given
-        $requests = [
-            ...self::scimRoutes(),
-            'a path that names no endpoint' => ['GET', '/scim/v2/Unknown'],
-            'a method an endpoint does not serve' => ['DELETE', self::USERS],
-            'a failure' => ['GET', '/scim/v2/Failing'],
-            'the base path' => ['GET', '/scim/v2'],
-            'a path ending with a slash' => ['GET', self::USERS . '/'],
-        ];
-
         // When
-        $answered = [];
-        foreach ($requests as $name => [$method, $path]) {
-            $this->browser->request($method, $path, server: ['CONTENT_TYPE' => self::MEDIA_TYPE], content: '{}');
-            $response = $this->browser->getResponse();
-            if ($response->headers->get('Content-Type') !== self::MEDIA_TYPE || ! $response->headers->hasCacheControlDirective('no-store')) {
-                $answered[] = sprintf('%s (%s %s): %s', $name, $method, $path, (string) $response->headers->get('Content-Type'));
-            }
-        }
+        $this->browser->request($method, $path, server: ['CONTENT_TYPE' => self::MEDIA_TYPE], content: '{}');
 
         // Then
-        static::assertSame([], $answered);
+        $response = $this->browser->getResponse();
+        static::assertSame([self::MEDIA_TYPE, true], [$response->headers->get('Content-Type'), $response->headers->hasCacheControlDirective('no-store')]);
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function provideRequestsOfTheModule(): iterable
+    {
+        yield from self::provideRoutesOfTheModule();
+        yield 'a path that names no endpoint' => ['GET', '/scim/v2/Unknown'];
+        yield 'a method an endpoint does not serve' => ['DELETE', self::USERS];
+        yield 'a failure' => ['GET', '/scim/v2/Failing'];
+        yield 'the base path' => ['GET', '/scim/v2'];
+        yield 'a path ending with a slash' => ['GET', self::USERS . '/'];
     }
 
     /**
@@ -97,7 +95,7 @@ final class ScimEndpointsTest extends ScimTestCase
      * P-5, section 7, RFC 9110 §15.5.14
      */
     #[Test]
-    public function aBodyPastTheBoundIsRefusedBeforeItIsRead(): void
+    public function aBodyPastTheBoundAnswers413(): void
     {
         // When
         $this->browser->request('POST', self::USERS, server: ['CONTENT_TYPE' => self::MEDIA_TYPE], content: str_repeat('{', BodyLength::BYTES + 1));
@@ -193,6 +191,28 @@ final class ScimEndpointsTest extends ScimTestCase
 
         // Then
         static::assertSame(MediaType::DETAIL, self::scimError($this->browser->getResponse(), 415)['detail'] ?? null);
+    }
+
+    /**
+     * Section 6.1 step 4, RFC 9110 §12.5.3, §15.5.16
+     */
+    #[Test]
+    public function aBodyUnderAnotherCodingAnswers415WithTheCodingTheProviderReads(): void
+    {
+        // When
+        $this->browser->request(
+            'POST',
+            self::USERS,
+            server: ['CONTENT_TYPE' => self::MEDIA_TYPE, 'HTTP_CONTENT_ENCODING' => 'gzip'],
+            content: '{"userName":"bjensen"}',
+        );
+
+        // Then
+        $response = $this->browser->getResponse();
+        static::assertSame([ContentCoding::DETAIL, 'identity'], [
+            self::scimError($response, 415)['detail'] ?? null,
+            $response->headers->get('Accept-Encoding'),
+        ]);
     }
 
     /**

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Symfony\Functional\Scim;
 
+use App\Tests\Symfony\Functional\AppKernel;
 use App\Tests\Symfony\Functional\Controller\BrowserTestCase;
 use function preg_match;
 use function sprintf;
@@ -37,19 +38,28 @@ abstract class ScimTestCase extends BrowserTestCase
     }
 
     /**
-     * The routes of the module, each with a method it serves and a path it matches.
+     * The routes of the module, each with a method it serves and a path it matches, read off the router of a kernel of
+     * this deployment, which holds them whether SCIM is on or off.
      *
      * @return iterable<string, array{string, string}>
      */
-    protected static function scimRoutes(): iterable
+    public static function provideRoutesOfTheModule(): iterable
     {
-        foreach (self::service('router', RouterInterface::class)->getRouteCollection() as $name => $route) {
-            if (! str_starts_with(self::string($name), 'beffroi_protocol_scim_') || $route->getDefault('_controller') === FailingController::class) {
-                continue;
-            }
-            $methods = $route->getMethods();
+        $kernel = new AppKernel('test_scim', false);
+        $kernel->boot();
+        try {
+            $router = $kernel->getContainer()->get('router');
+            static::assertInstanceOf(RouterInterface::class, $router);
+            foreach ($router->getRouteCollection() as $name => $route) {
+                if (! str_starts_with(self::string($name), 'beffroi_protocol_scim_') || $route->getDefault('_controller') === FailingController::class) {
+                    continue;
+                }
+                $methods = $route->getMethods();
 
-            yield self::string($name) => [$methods === [] ? 'POST' : $methods[0], self::pathOf($route)];
+                yield self::string($name) => [$methods === [] ? 'POST' : $methods[0], self::pathOf($route)];
+            }
+        } finally {
+            $kernel->shutdown();
         }
     }
 

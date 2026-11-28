@@ -420,6 +420,9 @@ beffroi:
             age: '%env(int:BEFFROI_TEST_SAML_KEY_AGE)%'
         metadata:
             cache_duration: '%env(int:BEFFROI_TEST_SAML_CACHE_DURATION)%'
+    # The tenant of the tests serves SCIM (beffroi/scim), so that what walks every route of the provider meets the
+    # routes of the module; config_test_scim.yml switches it by the environment.
+    scim: true
     mutual_tls:
         # The host whose listener asks for a client certificate (RFC 8705 §5): the same application, the
         # aliases of the discovery document pointing at it.

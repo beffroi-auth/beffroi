@@ -40,7 +40,7 @@ final readonly class ScimSection extends ConfigurationSection
     {
         $children
             ->arrayNode('scim')
-            ->info('SCIM 2.0 (beffroi/scim, spec/scim.md): the service provider of RFC 7643 and RFC 7644 that the directories of the tenant push its persons and groups to, under /scim/v2 on the protocol plane, switched by "enabled", which may be an environment variable, read when the container builds what the module changes. Disabled, the default, nothing of the module is built and every route of it answers 404.')
+            ->info('SCIM 2.0 (beffroi/scim, spec/scim.md): the service provider of RFC 7643 and RFC 7644 that the directories of the tenant push its persons and groups to, under /scim/v2 on the protocol plane, switched by "enabled", which may be an environment variable, read when the container builds what the module changes. Disabled, the default, nothing of the module is built and no path under /scim/v2 reaches the router, so that every one answers the 404 of an unknown path, whatever its method.')
             ->canBeEnabled()
             ->children()
             ->append(self::enabled())

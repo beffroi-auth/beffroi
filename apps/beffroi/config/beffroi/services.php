@@ -240,7 +240,7 @@ use App\Load\LoadRefusal;
 use App\Configuration\ScimSection;
 use App\Scim\ScimAnswers;
 use App\Scim\ScimErrorListener;
-use App\Scim\TrailingSlashListener;
+use App\Scim\ScimPathListener;
 use App\Load\LoadRefusalListener;
 use App\Load\OriginLoadListener;
 use App\Load\RateLimitedClientLoad;
@@ -1460,7 +1460,7 @@ return static function (ContainerConfigurator $container): void {
         iterator([service(ScimSection::ANSWERS)]),
     ]));
     $services->set(ScimErrorListener::class)->args([service(ScimAnswers::class)]);
-    $services->set(TrailingSlashListener::class)->args([service(ScimAnswers::class)]);
+    $services->set(ScimPathListener::class)->args(['%' . Plane::PARAMETER . '%', service(ScimAnswers::class)]);
     $services->set(LoadRefusalListener::class);
 
     $services->set(EntityManagers::class);

@@ -12,7 +12,6 @@ use Beffroi\Scim\Domain\Error\ScimError;
 use function implode;
 use function is_array;
 use function is_scalar;
-use function str_starts_with;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
@@ -36,9 +35,7 @@ final readonly class ScimAnswers implements ProtocolRefusalsInterface
 
     public function serves(Request $request): bool
     {
-        $path = $request->getPathInfo();
-
-        return ($path === ScimRoutes::BASE_PATH || str_starts_with($path, ScimRoutes::BASE_PATH . '/')) && $this->plane->serves(ScimRoutes::USERS);
+        return ScimRoutes::holds($request->getPathInfo()) && $this->plane->serves(ScimRoutes::USERS);
     }
 
     public function response(ScimAnswer $answer): Response
