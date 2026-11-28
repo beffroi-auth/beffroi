@@ -42,6 +42,7 @@ use App\Configuration\ExposesParametersInterface;
 use App\Configuration\InteractionSection;
 use App\Configuration\LocalesSection;
 use App\Configuration\ConfigurationSectionInterface;
+use App\Configuration\DirectoriesSection;
 use App\Configuration\DpopSection;
 use App\Configuration\GeoipSection;
 use App\Configuration\KeysSection;
@@ -334,6 +335,7 @@ final class BeffroiExtension extends AbstractExtension
     {
         return [
             new TenantSection(),
+            new DirectoriesSection(),
             new KeysSection(),
             new WebauthnSection(),
             new MutualTlsSection(),

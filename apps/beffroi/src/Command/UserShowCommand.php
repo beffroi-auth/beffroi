@@ -138,15 +138,15 @@ final readonly class UserShowCommand
 
     private static function source(UserSource $source): string
     {
-        $provider = $source->provider;
-        if ($provider === null) {
+        $creator = $source->creator;
+        if ($creator === null) {
             return 'local';
         }
         if ($source->claims === []) {
-            return $provider;
+            return $creator->told();
         }
 
-        return sprintf('%s, holding %s', $provider, implode(', ', $source->claims));
+        return sprintf('%s, holding %s', $creator->told(), implode(', ', $source->claims));
     }
 
     /**

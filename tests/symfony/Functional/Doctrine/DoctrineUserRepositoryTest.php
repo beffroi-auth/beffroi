@@ -139,6 +139,31 @@ final class DoctrineUserRepositoryTest extends DatabaseTestCase
         static::assertEquals(UserSource::upstream('https://idp.acme.example/saml', ['email']), $again->source);
     }
 
+    /**
+     * Decision 0063
+     */
+    #[Test]
+    public function aPersonOfADirectoryComesBackNamingIt(): void
+    {
+        // Given
+        $user = User::create(
+            Uuid::v7(),
+            self::tenant(),
+            new Subject('alice-subject'),
+            'alice',
+            self::now(),
+            source: UserSource::directory('Entra ID', ['email', 'given_name']),
+        );
+        self::users()->save($user);
+        self::reload();
+
+        // When
+        $found = self::users()->find($user->id) ?? static::fail('The user was not stored.');
+
+        // Then
+        static::assertEquals(UserSource::directory('Entra ID', ['email', 'given_name']), $found->source);
+    }
+
     #[Test]
     public function aUserIsFoundBySubjectWithinTheTenant(): void
     {

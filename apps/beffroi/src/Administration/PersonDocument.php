@@ -66,7 +66,7 @@ final readonly class PersonDocument
             'username' => $user->username,
             'enabled' => $user->isEnabled(),
             'disabled_at' => AdministrationAnswer::moment($user->disabledAt),
-            'source' => $user->source->provider ?? 'local',
+            'source' => $user->source->creator?->told() ?? 'local',
             'created_at' => AdministrationAnswer::moment($user->createdAt),
             'claims' => (object) self::claims($user),
             'notification_channels' => self::channels($user->notificationChannels),

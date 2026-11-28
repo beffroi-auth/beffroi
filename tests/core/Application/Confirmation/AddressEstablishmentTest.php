@@ -682,6 +682,41 @@ final class AddressEstablishmentTest extends TestCase
         $establishment->confirm($bob, $this->sender->last()->code, Fixtures::context());
     }
 
+    /**
+     * Decision 0063, spec/scim.md P-10
+     */
+    #[Test]
+    #[DataProvider('provideKinds')]
+    public function anAddressADirectoryPushedUnverifiedAwaitsTheConfirmationOfThePerson(ConfirmableAddressInterface $kind, string $address): void
+    {
+        // Given
+        $bob = self::ofADirectory();
+
+        // When
+        $awaited = $this->establishment($kind)->awaits($bob);
+
+        // Then
+        static::assertSame($address, $awaited);
+    }
+
+    /**
+     * Decision 0063, spec/scim.md P-10
+     */
+    #[Test]
+    public function aNumberADirectoryPushedIsEstablishedByThePerson(): void
+    {
+        // Given
+        $bob = self::ofADirectory();
+        $establishment = $this->establishment(new ConfirmablePhoneNumber());
+        $establishment->send($bob, Fixtures::context());
+
+        // When
+        $establishment->confirm($bob, $this->sender->last()->code, Fixtures::context());
+
+        // Then
+        static::assertSame(self::PHONE_NUMBER, $bob->verifiedPhoneNumber());
+    }
+
     #[Test]
     public function aLinkWithAnotherValueEstablishesNothing(): void
     {
@@ -895,6 +930,22 @@ final class AddressEstablishmentTest extends TestCase
     private static function anotherCode(string $code): string
     {
         return $code === '000000' ? '000001' : '000000';
+    }
+
+    private static function ofADirectory(): User
+    {
+        $bob = User::create(
+            Uuid::v7(),
+            Fixtures::tenant(),
+            new Subject('bob-subject'),
+            'bob',
+            Fixtures::now(),
+            new EmailAddress(self::EMAIL),
+            source: UserSource::directory('Entra ID', ['email', 'phone_number']),
+        );
+        $bob->changePhoneNumber(self::PHONE_NUMBER, false, Fixtures::now());
+
+        return $bob;
     }
 
     /**

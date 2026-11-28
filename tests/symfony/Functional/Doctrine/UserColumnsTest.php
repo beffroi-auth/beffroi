@@ -72,7 +72,7 @@ final class UserColumnsTest extends DatabaseTestCase
         static::assertInstanceOf(Address::class, $read->address);
         static::assertSame(self::PLAINTEXTS['address'], $read->address->formatted);
         static::assertSame(self::PLAINTEXTS['profile'], $read->profile->name);
-        static::assertSame(self::PLAINTEXTS['source'], $read->source->provider);
+        static::assertSame(self::PLAINTEXTS['source'], $read->source->creator?->name());
         static::assertSame([self::PLAINTEXTS['notification_channels']], $read->notificationChannels->forEveryKind);
     }
 

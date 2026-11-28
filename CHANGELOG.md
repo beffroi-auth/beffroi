@@ -6,9 +6,27 @@ All notable changes to this project are documented in this file, in reverse chro
 
 ### Added
 
-- Nothing.
+- `beffroi/core`: a directory is the source of the persons it creates (decision 0063). `Directory` is declared with its
+  name, held to the rule of `ADirectory`, and its domains, and `DirectoriesInterface` names the declared ones;
+  `DirectoryProvisioning::create()` creates a person who names the directory as source, the act naming it as author,
+  the address verified only inside its domains, the phone number never, the `sub` drawn opaque, and a username or an
+  address another person holds refused (`DirectoryProvisioningRefusedException`). What writes an address waits for any
+  other write of that address (`ExclusiveAddressesInterface`, `HeldAddresses`).
+- `beffroi/beffroi`: `BEFFROI_DIRECTORIES` declares the directories of the tenant, `beffroi.directories`, keyed by
+  name, each with the domains it answers for, as `{"Entra ID":{"domains":["acme.example"]}}`; a name no author can
+  hold or a domain that is no name of the DNS is refused when the service is built. The page of the account says,
+  beside each field the source of the person holds, the directory or the identity provider that holds it.
 
 ### Changed
+
+- `beffroi/core`: `UserSource` names what created the person by a `CreatorInterface`, `CreatedByAnUpstreamProvider` or
+  `CreatedByADirectory`, in place of `$provider`; the document of an upstream source is unchanged. An address a person
+  of a directory holds is refused to any other person, by `PersonCreation::create()` and by `EmailMember`
+  (`AddressAlreadyHeldException`), two local persons still sharing one. A confirmation is offered for an address whose
+  verification the source does not hold (`UserSource::holdsTheVerificationOf()`), which a directory never does.
+- `beffroi/beffroi`: the administration API answers `409 conflict` to an address a person of a directory holds, and
+  names the source of a person with its kind, `upstream provider "…"` or `directory "…"`, in place of the bare name, as
+  `beffroi:user:show` does.
 
 - `beffroi/core`: every act of the journal and every change of a claim names its author, of one of seven kinds
   (decision 0066): the person, an administrator of the tenant by the subject of their account, a client by its

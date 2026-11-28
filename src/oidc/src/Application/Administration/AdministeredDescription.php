@@ -6,6 +6,7 @@ namespace Beffroi\Oidc\Application\Administration;
 
 use Beffroi\Core\Domain\Author\AnAdministrator;
 use Beffroi\Core\Application\Identity\PersonDescription;
+use Beffroi\Core\Application\Identity\AddressAlreadyHeldException;
 use Beffroi\Core\Application\Identity\UserAlreadyExistsException;
 use Beffroi\Core\Domain\Identity\User;
 use Beffroi\Core\Domain\Session\RequestContext;
@@ -35,6 +36,7 @@ final readonly class AdministeredDescription
      *
      * @throws InvalidArgumentException  when a member is not one an administrator says, a value is not one it holds, or the source of the person holds it
      * @throws UserAlreadyExistsException when another person of the tenant has the username said
+     * @throws AddressAlreadyHeldException when a person of a directory holds the address said
      * @throws PersonsBudgetSpentException when the budget of the administrator has no person left
      *
      * @return User|null the person as they now are, null when the tenant has no person of that identifier

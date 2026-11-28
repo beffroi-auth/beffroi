@@ -8,6 +8,7 @@ use App\Administration\AdministrationAnswer;
 use App\Administration\AskedDocument;
 use App\Administration\PersonDocument;
 use App\Http\RequestContextFactory;
+use Beffroi\Core\Application\Identity\AddressAlreadyHeldException;
 use Beffroi\Core\Application\Identity\UserAlreadyExistsException;
 use Beffroi\Core\Domain\Identity\EmailAddress;
 use Beffroi\Core\Exception\InvalidArgumentException;
@@ -60,6 +61,8 @@ final readonly class UserCreationController
             return AdministrationAnswer::refusal(Response::HTTP_BAD_REQUEST, 'invalid_request', $exception->getMessage());
         } catch (UserAlreadyExistsException) {
             return AdministrationAnswer::refusal(Response::HTTP_CONFLICT, 'conflict', 'The tenant has a person of this username already.');
+        } catch (AddressAlreadyHeldException) {
+            return AdministrationAnswer::refusal(Response::HTTP_CONFLICT, 'conflict', 'A person a directory created holds this address.');
         }
 
         return AdministrationAnswer::of($this->documents->of($user, [], []), Response::HTTP_CREATED);

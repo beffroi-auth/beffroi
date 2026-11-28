@@ -40,6 +40,23 @@ final class UserSourceTypeTest extends TestCase
         static::assertEquals(UserSource::upstream('https://idp.acme.example/saml', ['email', 'given_name']), $read);
     }
 
+    /**
+     * Decision 0063
+     */
+    #[Test]
+    public function aDirectorySourceComesBackEqual(): void
+    {
+        // Given
+        $source = UserSource::directory('Entra ID', ['email', 'given_name']);
+        $type = new UserSourceType();
+
+        // When
+        $read = $type->convertToPHPValue($type->convertToDatabaseValue($source, new SQLitePlatform()), new SQLitePlatform());
+
+        // Then
+        static::assertEquals($source, $read);
+    }
+
     #[Test]
     public function aLocalSourceIsANullColumn(): void
     {

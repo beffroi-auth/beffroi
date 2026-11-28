@@ -2053,6 +2053,9 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         passkey_attestation_own_roots?: Param|string|list<scalar|Param|null>,
  *         passkey_compromised_models?: Param|string|array<string, scalar|Param|null>,
  *     },
+ *     directories?: Param|string|array<string, array{ // Default: []
+ *         domains?: list<scalar|Param|null>,
+ *     }>,
  *     keys?: array{ // Where the keys of the tenants live: sealed by the KMS named here, stored as files until a table takes over (architecture §3.3).
  *         kms?: scalar|Param|null, // Name of the KMS client that seals the private keys, an entry of "key_management.clients", the configuration of KeyManagementBundle (a DSN there, or the members of a composite client); the KMS keeps, it never signs.
  *         key_id?: scalar|Param|null, // The key of that KMS the keys of the tenants are sealed under (backend-specific: the id of a sodium key, a Vault transit key name, an ARN); "{tenant}" stands for the slug of the tenant, one master key each.

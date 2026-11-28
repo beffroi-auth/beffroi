@@ -6,6 +6,7 @@ namespace App\Command;
 
 use Beffroi\Core\Domain\Author\TheHost;
 use App\Http\RequestContextFactory;
+use Beffroi\Core\Application\Identity\AddressAlreadyHeldException;
 use Beffroi\Core\Application\Identity\PersonCreation;
 use Beffroi\Core\Application\Identity\UserAlreadyExistsException;
 use Beffroi\Core\Domain\Identity\EmailAddress;
@@ -63,7 +64,7 @@ final readonly class UserCreateCommand
             $io->error(PrintedText::inBlock($exception->getMessage()));
 
             return Command::INVALID;
-        } catch (UserAlreadyExistsException $exception) {
+        } catch (UserAlreadyExistsException|AddressAlreadyHeldException $exception) {
             $io->error(PrintedText::inBlock($exception->getMessage()));
 
             return Command::FAILURE;

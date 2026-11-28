@@ -8,6 +8,9 @@ use App\Doctrine\PersonalData\TenantDataKeyStores;
 use App\Locale\ServedLocales;
 use App\Tenant\TenantFactory;
 use Beffroi\Core\Bridge\Configuration\ConfigurationAdministratorGroups;
+use Beffroi\Core\Bridge\Configuration\ConfigurationDirectories;
+use Beffroi\Core\Domain\Identity\Directory;
+use Beffroi\Core\Domain\Identity\EmailDomain;
 use Beffroi\Core\Domain\Tenant\Tenant;
 use function array_map;
 use Beffroi\Oidc\Bridge\Configuration\ConfigurationClientRegistrationPolicy;
@@ -17,6 +20,7 @@ use Beffroi\Oidc\Domain\Scope\Scope;
 use Beffroi\Saml\Bridge\Configuration\ConfigurationServiceProviders;
 use function json_encode;
 use const JSON_THROW_ON_ERROR;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
@@ -39,6 +43,7 @@ final class ListsFromTheEnvironmentTest extends KernelTestCase
         'BEFFROI_TEST_TENANT_SCOPES',
         'BEFFROI_TEST_TENANT_ADMINISTRATORS',
         'BEFFROI_TEST_LOCALES',
+        'BEFFROI_TEST_DIRECTORIES',
     ];
 
     private const array JWKS = [
@@ -344,6 +349,86 @@ final class ListsFromTheEnvironmentTest extends KernelTestCase
 
         // When
         static::getContainer()->get('test.beffroi.environment_lists.served_locales');
+    }
+
+    /**
+     * Decision 0063
+     */
+    #[Test]
+    public function aDirectoryTheEnvironmentDeclaresIsDeclared(): void
+    {
+        // Given
+        self::carry('BEFFROI_TEST_DIRECTORIES', [
+            'Entra ID' => [
+                'domains' => ['acme.example'],
+            ],
+        ]);
+
+        // When
+        $directory = self::service('test.beffroi.environment_lists.directories', ConfigurationDirectories::class)->named(self::tenant(), 'Entra ID');
+
+        // Then
+        static::assertEquals(new Directory('Entra ID', [new EmailDomain('acme.example')]), $directory);
+    }
+
+    /**
+     * Decisions 0030 and 0063
+     *
+     * @param array<array-key, mixed> $directories
+     */
+    #[Test]
+    #[DataProvider('provideDirectoriesThatAreRefused')]
+    public function aDirectoryThatDoesNotHoldTogetherIsRefusedWhenItsServiceIsBuilt(array $directories, string $message): void
+    {
+        // Given
+        self::carry('BEFFROI_TEST_DIRECTORIES', $directories);
+        self::bootKernel(['environment' => self::ENVIRONMENT]);
+
+        // Then
+        $this->expectException(InvalidConfigurationException::class);
+        $this->expectExceptionMessageIsOrContains($message);
+
+        // When
+        static::getContainer()->get('test.beffroi.environment_lists.directories');
+    }
+
+    /**
+     * @return iterable<string, array{array<array-key, mixed>, string}>
+     */
+    public static function provideDirectoriesThatAreRefused(): iterable
+    {
+        yield 'without a name' => [
+            [
+                [
+                    'domains' => ['acme.example'],
+                ],
+            ],
+            'The "beffroi" configuration key "directories" carried by the environment is refused: The attribute "name" must be set for path "directories".',
+        ];
+        yield 'under a blank name' => [
+            [
+                ' ' => [
+                    'domains' => ['acme.example'],
+                ],
+            ],
+            'Invalid configuration for path "beffroi.directories": A directory of the tenant "default" is declared under a name that is refused',
+        ];
+        yield 'with a domain that is no name of the DNS' => [
+            [
+                'Entra ID' => [
+                    'domains' => ['acme'],
+                ],
+            ],
+            'Invalid configuration for path "beffroi.directories": The directory "Entra ID" declares a domain that is refused',
+        ];
+        yield 'without a domain' => [
+            [
+                'Entra ID' => [
+                    'domains' => [],
+                ],
+            ],
+            'The "beffroi" configuration key "directories" carried by the environment is refused:',
+        ];
     }
 
     private static function carry(string $variable, mixed $list): void

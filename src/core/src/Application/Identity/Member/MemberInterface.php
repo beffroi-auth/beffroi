@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Beffroi\Core\Application\Identity\Member;
 
+use Beffroi\Core\Application\Identity\AddressAlreadyHeldException;
 use Beffroi\Core\Application\Identity\UserAlreadyExistsException;
 use Beffroi\Core\Domain\Identity\User;
 use Beffroi\Core\Exception\InvalidArgumentException;
@@ -33,8 +34,9 @@ interface MemberInterface
     /**
      * Saying what the member already says changes nothing.
      *
-     * @throws InvalidArgumentException  when the value is not one the member holds
-     * @throws UserAlreadyExistsException when another person of the tenant has the username said
+     * @throws InvalidArgumentException    when the value is not one the member holds
+     * @throws UserAlreadyExistsException  when another person of the tenant has the username said
+     * @throws AddressAlreadyHeldException when a person of a directory holds the address said
      */
     public function say(User $user, mixed $value, DateTimeImmutable $now): void;
 }

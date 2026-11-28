@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Beffroi\Core\Tests\Domain\Identity;
 
+use Beffroi\Core\Domain\Identity\CreatedByADirectory;
+use Beffroi\Core\Domain\Identity\CreatedByAnUpstreamProvider;
+use Beffroi\Core\Domain\Identity\CreatorInterface;
 use Beffroi\Core\Domain\Identity\Profile;
 use Beffroi\Core\Domain\Identity\UserSource;
 use Beffroi\Core\Exception\InvalidArgumentException;
@@ -12,7 +15,7 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Decision 0002
+ * Decisions 0002 and 0063
  */
 final class UserSourceTest extends TestCase
 {
@@ -24,7 +27,7 @@ final class UserSourceTest extends TestCase
 
         // Then
         static::assertTrue($source->isLocal());
-        static::assertNull($source->provider);
+        static::assertNull($source->creator);
         static::assertSame([], $source->claims);
     }
 
@@ -36,8 +39,46 @@ final class UserSourceTest extends TestCase
 
         // Then
         static::assertFalse($source->isLocal());
-        static::assertSame('https://idp.acme.example/saml', $source->provider);
+        static::assertSame([CreatedByAnUpstreamProvider::KIND, 'https://idp.acme.example/saml'], [$source->creator?->kind(), $source->creator?->name()]);
         static::assertSame(['email', 'given_name'], $source->claims);
+    }
+
+    #[Test]
+    public function aDirectorySourceNamesItsDirectoryAndTheClaimsItHolds(): void
+    {
+        // When
+        $source = UserSource::directory('Entra ID', ['email', 'given_name']);
+
+        // Then
+        static::assertSame([CreatedByADirectory::KIND, 'Entra ID'], [$source->creator?->kind(), $source->creator?->name()]);
+        static::assertSame(['email', 'given_name'], $source->claims);
+    }
+
+    #[Test]
+    #[DataProvider('provideOtherCreators')]
+    public function aSourceIsCreatedByNoOtherCreator(UserSource $source, ?CreatorInterface $other): void
+    {
+        // When / Then
+        static::assertFalse($source->isCreatedBy($other));
+    }
+
+    /**
+     * @return iterable<string, array{UserSource, CreatorInterface|null}>
+     */
+    public static function provideOtherCreators(): iterable
+    {
+        yield 'a directory and the upstream provider of its name' => [UserSource::directory('workforce', []), new CreatedByAnUpstreamProvider('workforce')];
+        yield 'an upstream provider and the directory of its name' => [UserSource::upstream('workforce', []), new CreatedByADirectory('workforce')];
+        yield 'a directory and another directory' => [UserSource::directory('Entra ID', []), new CreatedByADirectory('Okta')];
+        yield 'a directory and the tenant itself' => [UserSource::directory('Entra ID', []), null];
+        yield 'the tenant itself and a directory' => [UserSource::local(), new CreatedByADirectory('Entra ID')];
+    }
+
+    #[Test]
+    public function aSourceIsCreatedByTheCreatorOfItsKindAndName(): void
+    {
+        // When / Then
+        static::assertTrue(UserSource::directory('Entra ID', ['email'])->isCreatedBy(new CreatedByADirectory('Entra ID')));
     }
 
     #[Test]
@@ -55,24 +96,45 @@ final class UserSourceTest extends TestCase
      */
     #[Test]
     #[DataProvider('provideWhatIsNotASource')]
-    public function whatIsNotASourceIsRefused(?string $provider, array $claims, string $message): void
+    public function whatIsNotASourceIsRefused(?CreatorInterface $creator, array $claims, string $message): void
     {
         // Then
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessageIs($message);
 
         // When
-        new UserSource($provider, $claims);
+        new UserSource($creator, $claims);
     }
 
     /**
-     * @return iterable<string, array{string|null, list<string>, string}>
+     * @return iterable<string, array{CreatorInterface|null, list<string>, string}>
      */
     public static function provideWhatIsNotASource(): iterable
     {
-        yield 'an unnamed provider' => ['', [], 'An upstream provider that created a person is named.'];
-        yield 'an unnamed claim' => ['workforce', ['email', ''], 'A claim an upstream provider holds has a name.'];
+        yield 'an unnamed claim' => [new CreatedByAnUpstreamProvider('workforce'), ['email', ''], 'A claim the source of a person holds has a name.'];
         yield 'a local source holding a claim' => [null, ['email'], 'A local source holds no claim of the person it created.'];
+    }
+
+    #[Test]
+    public function anUnnamedUpstreamProviderIsRefused(): void
+    {
+        // Then
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs('An upstream provider that created a person is named.');
+
+        // When
+        UserSource::upstream('', []);
+    }
+
+    #[Test]
+    public function aDirectoryUnderANameNoDirectoryIsDeclaredUnderIsRefused(): void
+    {
+        // Then
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIsOrContains('A directory is named by the name the deployment declares it under');
+
+        // When
+        UserSource::directory(' ', []);
     }
 
     #[Test]
@@ -87,6 +149,63 @@ final class UserSourceTest extends TestCase
 
         // When
         $source->assertLeaves(['nickname', 'given_name', 'family_name']);
+    }
+
+    #[Test]
+    public function aDescriptionThatChangesAClaimADirectoryHoldsIsRefusedNamingTheDirectory(): void
+    {
+        // Given
+        $source = UserSource::directory('Entra ID', ['email', 'given_name']);
+
+        // Then
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs('The directory "Entra ID" created this person and holds "given_name": a manual description does not change what its source holds.');
+
+        // When
+        $source->assertLeaves(['given_name']);
+    }
+
+    /**
+     * NIST SP 800-63B-4 §4.2.1.2, spec/scim.md P-10
+     */
+    #[Test]
+    #[DataProvider('provideVerifications')]
+    public function aSourceHoldsTheVerificationOfAnAddressAsItsCreatorDoes(UserSource $source, bool $held): void
+    {
+        // When / Then
+        static::assertSame($held, $source->holdsTheVerificationOf('phone_number'));
+    }
+
+    /**
+     * @return iterable<string, array{UserSource, bool}>
+     */
+    public static function provideVerifications(): iterable
+    {
+        yield 'an upstream provider, which verified it' => [UserSource::upstream('workforce', ['phone_number']), true];
+        yield 'a directory, whose number the person confirms' => [UserSource::directory('Entra ID', ['phone_number']), false];
+        yield 'an upstream provider that does not hold it' => [UserSource::upstream('workforce', ['email']), false];
+        yield 'the tenant itself' => [UserSource::local(), false];
+    }
+
+    /**
+     * Decision 0063
+     */
+    #[Test]
+    #[DataProvider('provideHoldersOfAnAddress')]
+    public function aSourceHoldsTheAddressAloneWhenADirectoryCreatedThePerson(UserSource $source, bool $alone): void
+    {
+        // When / Then
+        static::assertSame($alone, $source->holdsTheAddressAlone());
+    }
+
+    /**
+     * @return iterable<string, array{UserSource, bool}>
+     */
+    public static function provideHoldersOfAnAddress(): iterable
+    {
+        yield 'a directory' => [UserSource::directory('Entra ID', ['email']), true];
+        yield 'an upstream provider' => [UserSource::upstream('workforce', ['email']), false];
+        yield 'the tenant itself' => [UserSource::local(), false];
     }
 
     /**
@@ -127,6 +246,32 @@ final class UserSourceTest extends TestCase
     }
 
     #[Test]
+    public function aDirectorySourceIsReadBackFromTheDocumentItWrote(): void
+    {
+        // Given
+        $source = UserSource::directory('Entra ID', ['email', 'given_name']);
+
+        // When
+        $read = UserSource::fromDocument($source->toDocument());
+
+        // Then
+        static::assertEquals($source, $read);
+    }
+
+    #[Test]
+    public function aDirectorySourceIsWrittenUnderTheKindOfItsCreator(): void
+    {
+        // When / Then
+        static::assertSame(
+            [
+                'directory' => 'Entra ID',
+                'claims' => ['email'],
+            ],
+            UserSource::directory('Entra ID', ['email'])->toDocument(),
+        );
+    }
+
+    #[Test]
     public function aLocalSourceWritesNoDocument(): void
     {
         // When / Then
@@ -164,7 +309,15 @@ final class UserSourceTest extends TestCase
             [
                 'claims' => ['email'],
             ],
-            'The document of an upstream source names its provider.',
+            'The document of a source names the upstream provider or the directory that created the person, and only one of them.',
+        ];
+        yield 'a provider and a directory' => [
+            [
+                'provider' => 'workforce',
+                'directory' => 'workforce',
+                'claims' => ['email'],
+            ],
+            'The document of a source names the upstream provider or the directory that created the person, and only one of them.',
         ];
         yield 'a provider that is not a string' => [
             [
@@ -185,8 +338,22 @@ final class UserSourceTest extends TestCase
                 'provider' => 'workforce',
                 'claims' => [12],
             ],
-            'The claims an upstream provider holds are names.',
+            'The claims the source of a person holds are names.',
         ];
+    }
+
+    #[Test]
+    public function aDocumentNamingADirectoryUnderANameNoDirectoryIsDeclaredUnderIsRefused(): void
+    {
+        // Then
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIsOrContains('A directory is named by the name the deployment declares it under');
+
+        // When
+        UserSource::fromDocument([
+            'directory' => "Entra\u{202E}DI",
+            'claims' => [],
+        ]);
     }
 
     #[Test]

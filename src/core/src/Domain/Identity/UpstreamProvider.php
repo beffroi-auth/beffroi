@@ -90,6 +90,6 @@ final readonly class UpstreamProvider
      */
     public function isTheSourceOf(User $user): bool
     {
-        return $user->source->provider === $this->name;
+        return $user->source->isCreatedBy(new CreatedByAnUpstreamProvider($this->name));
     }
 }

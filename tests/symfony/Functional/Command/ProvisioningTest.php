@@ -13,6 +13,7 @@ use Beffroi\Core\Domain\Credential\PasswordCredential;
 use Beffroi\Core\Domain\Event\PersonCreated;
 use Beffroi\Core\Domain\Event\TenantKeyRotated;
 use Beffroi\Core\Domain\Event\TenantKeyStaged;
+use Beffroi\Core\Domain\Identity\EmailAddress;
 use Beffroi\Core\Domain\Identity\Profile;
 use Beffroi\Core\Domain\Identity\Subject;
 use Beffroi\Core\Domain\Identity\User;
@@ -472,6 +473,65 @@ final class ProvisioningTest extends ConsoleTestCase
             'The upstream provider "https://idp.acme.example/saml" created this person and holds "given_name"',
             self::flattened($tester),
         );
+    }
+
+    /**
+     * Decision 0063
+     */
+    #[Test]
+    public function aDescriptionOfAClaimADirectoryHoldsIsRefusedNamingIt(): void
+    {
+        // Given
+        $user = User::create(
+            Uuid::v7(),
+            self::tenant(),
+            new Subject('alice-subject'),
+            'alice',
+            self::now(),
+            source: UserSource::directory('Entra ID', ['email', 'given_name']),
+        );
+        $user->updateProfile(new Profile(givenName: 'Alice'), self::now());
+        self::service('test.beffroi.users', UserRepositoryInterface::class)->save($user);
+
+        // When
+        $tester = self::console('beffroi:user:profile', [
+            'username' => 'alice',
+            '--given-name' => 'Alicia',
+        ]);
+
+        // Then
+        static::assertSame(Command::INVALID, $tester->getStatusCode(), $tester->getDisplay());
+        static::assertStringContainsString('The directory "Entra ID" created this person and holds "given_name"', self::flattened($tester));
+    }
+
+    /**
+     * Decision 0063
+     */
+    #[Test]
+    public function aPersonIsNotCreatedWithAnAddressAPersonOfADirectoryHolds(): void
+    {
+        // Given
+        self::service('test.beffroi.users', UserRepositoryInterface::class)
+            ->save(User::create(
+                Uuid::v7(),
+                self::tenant(),
+                new Subject('bob-subject'),
+                'bob',
+                self::now(),
+                new EmailAddress('bob@acme.example'),
+                true,
+                UserSource::directory('Entra ID', ['email']),
+            ));
+
+        // When
+        $tester = self::console('beffroi:user:create', [
+            'username' => 'bobby',
+            '--email' => 'bob@acme.example',
+        ]);
+
+        // Then
+        static::assertSame(Command::FAILURE, $tester->getStatusCode(), $tester->getDisplay());
+        static::assertNull(self::service('test.beffroi.users', UserRepositoryInterface::class)->findByUsername(self::tenant(), 'bobby'));
     }
 
     /**

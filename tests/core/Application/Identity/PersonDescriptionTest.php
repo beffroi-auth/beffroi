@@ -14,6 +14,8 @@ use Beffroi\Core\Application\Identity\Member\EmailMember;
 use Beffroi\Core\Application\Identity\Member\EmailVerifiedMember;
 use Beffroi\Core\Application\Identity\Member\PhoneNumberVerifiedMember;
 use Beffroi\Core\Application\Identity\Member\UsernameMember;
+use Beffroi\Core\Application\Identity\AddressAlreadyHeldException;
+use Beffroi\Core\Application\Identity\HeldAddresses;
 use Beffroi\Core\Application\Identity\PersonDescription;
 use Beffroi\Core\Application\Identity\UserAlreadyExistsException;
 use Beffroi\Core\Bridge\InMemory\InMemoryClaimHistory;
@@ -29,11 +31,13 @@ use Beffroi\Core\Domain\Identity\Profile;
 use Beffroi\Core\Domain\Identity\Subject;
 use Beffroi\Core\Domain\Identity\User;
 use Beffroi\Core\Domain\Identity\UserSource;
+use Beffroi\Core\Domain\Tenant\Tenant;
 use Beffroi\Core\Exception\InvalidArgumentException;
 use Beffroi\Core\Tests\Fixture\FixedClaims;
 use Beffroi\Core\Tests\Fixture\Fixtures;
 use Beffroi\Core\Tests\Fixture\RecordingEventDispatcher;
 use Beffroi\Core\Tests\Fixture\WritesAsTheyCome;
+use Beffroi\Core\Tests\Fixture\AddressesOneAtATime;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -59,12 +63,18 @@ final class PersonDescriptionTest extends TestCase
 
     private WritesAsTheyCome $writes;
 
+    private AddressesOneAtATime $sections;
+
+    private HeldAddresses $addresses;
+
     protected function setUp(): void
     {
         $this->users = new InMemoryUserRepository();
         $this->history = new InMemoryClaimHistory();
         $this->events = new RecordingEventDispatcher();
         $this->writes = new WritesAsTheyCome();
+        $this->sections = new AddressesOneAtATime($this->writes);
+        $this->addresses = new HeldAddresses($this->users, $this->sections);
     }
 
     #[Test]
@@ -238,6 +248,65 @@ final class PersonDescriptionTest extends TestCase
     }
 
     /**
+     * Decision 0063
+     *
+     * @param array<string, mixed> $said
+     */
+    #[Test]
+    #[DataProvider('heldBySource')]
+    public function whatADirectoryHoldsOfThePersonStaysItsOwn(array $said, string $held): void
+    {
+        // Given
+        $alice = $this->ofTheDirectory(Fixtures::tenant(), 'alice', 'alice@acme.example');
+
+        // Then
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs(sprintf(
+            'The directory "Entra ID" created this person and holds "%s": a manual description does not change what its source holds.',
+            $held,
+        ));
+
+        // When
+        $this->describe($alice, $said);
+    }
+
+    /**
+     * Decision 0063
+     */
+    #[Test]
+    public function anAddressAPersonOfADirectoryHoldsIsRefusedToAnotherPerson(): void
+    {
+        // Given
+        $alice = $this->alice();
+        $this->ofTheDirectory($alice->tenant, 'bob', 'bob@acme.example');
+
+        // When
+        try {
+            $this->describe($alice, ['email' => 'Bob@Acme.Example']);
+        } catch (AddressAlreadyHeldException) {
+        }
+
+        // Then
+        static::assertSame([null, [], []], [$alice->email, $this->rows($alice), $this->events->events]);
+    }
+
+    /**
+     * spec/scim.md P-14
+     */
+    #[Test]
+    public function anAddressSaidIsWrittenUnderItsLock(): void
+    {
+        // Given
+        $alice = $this->alice();
+
+        // When
+        $this->describe($alice, ['email' => 'ada@acme.example']);
+
+        // Then
+        static::assertSame([['ada@acme.example'], [1]], [$this->sections->entered, $this->sections->unitsWithin]);
+    }
+
+    /**
      * Decision 0002
      */
     #[Test]
@@ -379,6 +448,23 @@ final class PersonDescriptionTest extends TestCase
     /**
      * A person the upstream provider "workforce" created, which holds her email address and her nickname.
      */
+    private function ofTheDirectory(Tenant $tenant, string $username, string $address): User
+    {
+        $person = User::create(
+            Uuid::v7(),
+            $tenant,
+            new Subject($username . '-subject'),
+            $username,
+            Fixtures::now(),
+            new EmailAddress($address),
+            true,
+            UserSource::directory('Entra ID', ['email', 'nickname']),
+        );
+        $this->users->save($person);
+
+        return $person;
+    }
+
     private function aliceOfTheWorkforce(): User
     {
         $alice = User::create(
@@ -413,12 +499,19 @@ final class PersonDescriptionTest extends TestCase
     {
         return new PersonDescription(
             new FixedClaims([new Nickname(), new GivenName(), new Birthdate(), new PhoneNumber()]),
-            [new UsernameMember($this->users), new EmailMember(), new EmailVerifiedMember(), new PhoneNumberVerifiedMember(), new AddressMember()],
+            [
+                new UsernameMember($this->users),
+                new EmailMember($this->addresses),
+                new EmailVerifiedMember(),
+                new PhoneNumberVerifiedMember(),
+                new AddressMember(),
+            ],
             $this->users,
             $this->history,
             $this->writes,
             $this->events,
             new MockClock(Fixtures::now()),
+            $this->addresses,
         )->describe($user, $said, $author, Fixtures::context());
     }
 

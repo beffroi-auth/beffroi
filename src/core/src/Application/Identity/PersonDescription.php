@@ -7,6 +7,7 @@ namespace Beffroi\Core\Application\Identity;
 use function array_key_exists;
 use function array_keys;
 use Beffroi\Core\Application\Identity\Member\ClaimMember;
+use Beffroi\Core\Application\Identity\Member\EmailMember;
 use Beffroi\Core\Application\Identity\Member\MemberInterface;
 use Beffroi\Core\Domain\Author\AuthorInterface;
 use Beffroi\Core\Domain\Event\PersonDescribed;
@@ -20,13 +21,14 @@ use Beffroi\Core\Port\ClaimsInterface;
 use Beffroi\Core\Port\UserRepositoryInterface;
 use Psr\Clock\ClockInterface;
 use Psr\EventDispatcher\EventDispatcherInterface;
+use function is_string;
 use function sprintf;
 use Symfony\Component\Uid\Uuid;
 
 /**
  * What an administrator of the tenant or a directory says of a person, written whole or not at all (decision 0038): each
  * value that changed is a row of the history of the person, and the description one act of theirs, both naming the
- * author (decision 0066). What the upstream source of the person holds stays its own.
+ * author (decision 0066). What the source of the person holds stays its own, and an address said is written alone.
  */
 final readonly class PersonDescription
 {
@@ -46,6 +48,7 @@ final readonly class PersonDescription
         private AtomicWritesInterface $writes,
         private EventDispatcherInterface $events,
         private ClockInterface $clock,
+        private HeldAddresses $addresses,
     ) {
         $byName = [];
         foreach ($members as $member) {
@@ -57,8 +60,9 @@ final readonly class PersonDescription
     /**
      * @param array<string, mixed> $said the value of each member said, by its name in the document of a person
      *
-     * @throws InvalidArgumentException  when a member is not one an administrator says, a value is not one it holds, or it changes what the source of the person holds
-     * @throws UserAlreadyExistsException when another person of the tenant has the username said
+     * @throws InvalidArgumentException    when a member is not one an administrator says, a value is not one it holds, or it changes what the source of the person holds
+     * @throws UserAlreadyExistsException  when another person of the tenant has the username said
+     * @throws AddressAlreadyHeldException when a person of a directory holds the address said
      *
      * @return list<string> the names of what changed, none when every value was said as it is
      */
@@ -67,7 +71,7 @@ final readonly class PersonDescription
         $members = $this->membersSaid($said);
         $before = $this->read($user, $members);
         $now = $this->clock->now();
-        $changed = $this->writes->atomically(function () use ($user, $said, $members, $before, $now, $context, $author): array {
+        $writes = function () use ($user, $said, $members, $before, $now, $context, $author): array {
             foreach ($members as $member) {
                 $member->say($user, $said[$member->name()], $now);
             }
@@ -83,7 +87,9 @@ final readonly class PersonDescription
             }
 
             return $changed;
-        });
+        };
+        $address = $said[EmailMember::NAME] ?? null;
+        $changed = $this->addresses->exclusively($user->tenant, is_string($address) ? $address : null, fn (): array => $this->writes->atomically($writes));
         if ($changed !== []) {
             $this->events->dispatch(new PersonDescribed($user->tenant, $user->subject, $changed, $now, $context, $author));
         }

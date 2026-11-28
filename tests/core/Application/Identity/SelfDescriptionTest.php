@@ -107,6 +107,32 @@ final class SelfDescriptionTest extends TestCase
         self::describing()->describe($user, new Nickname(), 'Ada', Fixtures::context());
     }
 
+    /**
+     * Decision 0063
+     */
+    #[Test]
+    public function aClaimADirectoryHoldsIsRefusedNamingTheDirectory(): void
+    {
+        // Given
+        $tenant = Fixtures::tenant();
+        $tenant->adoptSelfServedClaims(new SelfServedClaims(['nickname']));
+        $user = User::create(
+            Uuid::v7(),
+            $tenant,
+            new Subject('alice-subject'),
+            'alice',
+            Fixtures::now(),
+            source: UserSource::directory('Entra ID', ['email', 'nickname']),
+        );
+
+        // Then
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs('The directory "Entra ID" created this person and holds "nickname": a manual description does not change what its source holds.');
+
+        // When
+        self::describing()->describe($user, new Nickname(), 'Ada', Fixtures::context());
+    }
+
     #[Test]
     public function aClaimRefusedForItsSourceWritesNothingAndAnnouncesNothing(): void
     {

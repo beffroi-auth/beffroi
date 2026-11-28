@@ -185,11 +185,11 @@ final class User implements ClassifiedFieldsInterface
     }
 
     /**
-     * @throws InvalidArgumentException when the source names another provider than the one that created the person
+     * @throws InvalidArgumentException when the source names another creator than the one that created the person
      */
     public function heldBy(UserSource $source, DateTimeImmutable $now): void
     {
-        if ($source->provider !== $this->source->provider) {
+        if (! $this->source->isCreatedBy($source->creator)) {
             throw new InvalidArgumentException('What a source holds of a person changes, and the provider that created the person does not.');
         }
         $this->source = $source;

@@ -10,7 +10,10 @@ use Beffroi\Core\Domain\Author\AnAdministrator;
 use Beffroi\Core\Domain\Identity\Subject;
 use Beffroi\Core\Domain\Event\PersonDescribed;
 use Beffroi\Core\Domain\Identity\ClaimChange;
+use Beffroi\Core\Domain\Identity\EmailAddress;
 use Beffroi\Core\Domain\Identity\User;
+use Beffroi\Core\Domain\Identity\UserSource;
+use Beffroi\Core\Port\UserRepositoryInterface;
 use Beffroi\Core\Port\ChangesOfAPersonInterface;
 use Beffroi\Oidc\Domain\Event\PersonReadByAnAdministrator;
 use PHPUnit\Framework\Attributes\Test;
@@ -179,6 +182,51 @@ final class AdministrationApiDescriptionTest extends AdministrationTestCase
         );
     }
 
+    /**
+     * Decision 0063
+     */
+    #[Test]
+    public function aClaimADirectoryHoldsIsRefusedNamingTheDirectory(): void
+    {
+        // Given
+        $bob = self::ofTheDirectory('bob', 'bob@acme.example');
+        $token = $this->administratorToken(self::user('alice'));
+
+        // When
+        $response = $this->patch($bob, $token, '{"claims": {"given_name": "Robert"}}');
+
+        // Then
+        static::assertSame(
+            [
+                Response::HTTP_BAD_REQUEST,
+                'The directory "Entra ID" created this person and holds "given_name": a manual description does not change what its source holds.',
+                null,
+            ],
+            [$response->getStatusCode(), self::members($response, ['error_description'])[0], self::personAgain($bob)->profile->givenName],
+        );
+    }
+
+    /**
+     * Decision 0063
+     */
+    #[Test]
+    public function anAddressAPersonOfADirectoryHoldsIsAConflict(): void
+    {
+        // Given
+        $bob = self::user('bob', 'bob-subject');
+        self::ofTheDirectory('carol', 'carol@acme.example');
+        $token = $this->administratorToken(self::user('alice'));
+
+        // When
+        $response = $this->patch($bob, $token, '{"claims": {"email": "carol@acme.example"}}');
+
+        // Then
+        static::assertSame(
+            [Response::HTTP_CONFLICT, 'conflict', null],
+            [$response->getStatusCode(), self::members($response, ['error'])[0], self::personAgain($bob)->email],
+        );
+    }
+
     #[Test]
     public function aPersonTheTenantDoesNotHoldIsNotFound(): void
     {
@@ -199,6 +247,23 @@ final class AdministrationApiDescriptionTest extends AdministrationTestCase
             [Response::HTTP_NOT_FOUND, 'not_found', []],
             [$response->getStatusCode(), self::members($response, ['error'])[0], self::authored(PersonDescribed::NAME)],
         );
+    }
+
+    private static function ofTheDirectory(string $username, string $address): User
+    {
+        $person = User::create(
+            Uuid::v7(),
+            self::tenant(),
+            new Subject($username . '-subject'),
+            $username,
+            self::now(),
+            new EmailAddress($address),
+            true,
+            UserSource::directory('Entra ID', ['email', 'given_name']),
+        );
+        self::service('test.beffroi.users', UserRepositoryInterface::class)->save($person);
+
+        return $person;
     }
 
     private function patch(User $person, string $token, string $patch, string $contentType = UserDescriptionController::MERGE_PATCH): Response
