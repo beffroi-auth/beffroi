@@ -10,11 +10,11 @@ use const MB_CASE_FOLD;
 use function mb_convert_case;
 use Normalizer;
 use function preg_match;
+use function preg_quote;
 use function str_ends_with;
 use function str_starts_with;
 use function strcmp;
 use function strlen;
-use function strpos;
 use function strtolower;
 
 /**
@@ -56,25 +56,16 @@ final readonly class CaselessString implements SubstringInterface, OrderedInterf
     }
 
     /**
-     * Section 6.7: an occurrence a combining mark follows is none, so that "e" is no substring of "é".
+     * Section 6.7: an occurrence a combining mark follows is none, so that "e" is no substring of "é". One scan of
+     * the form, whatever the occurrences it meets.
      */
     public function contains(ComparableInterface $other): bool
     {
         if (! $other instanceof self) {
             return false;
         }
-        if ($other->form === '') {
-            return true;
-        }
-        $from = 0;
-        while (($found = strpos($this->form, $other->form, $from)) !== false) {
-            if (! $this->markAt($found + strlen($other->form))) {
-                return true;
-            }
-            $from = $found + 1;
-        }
 
-        return false;
+        return $other->form === '' || preg_match('/' . preg_quote($other->form, '/') . '(?!\p{M})/u', $this->form) === 1;
     }
 
     public function startsWith(ComparableInterface $other): bool
