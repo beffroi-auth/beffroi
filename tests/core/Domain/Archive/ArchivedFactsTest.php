@@ -41,7 +41,7 @@ final class ArchivedFactsTest extends TestCase
         $act = self::act($author);
 
         // When
-        $facts = ArchivedFacts::act($act);
+        $facts = ArchivedFacts::act($act, []);
 
         // Then
         static::assertSame(
@@ -78,7 +78,7 @@ final class ArchivedFactsTest extends TestCase
         $act = self::act($author);
 
         // When
-        $facts = ArchivedFacts::act($act);
+        $facts = ArchivedFacts::act($act, []);
 
         // Then
         static::assertSame(
@@ -108,16 +108,35 @@ final class ArchivedFactsTest extends TestCase
     public function anActOfTheConsoleWrittenBeforeAuthorsHadKindsIsArchivedWithoutTheOperator(): void
     {
         // Given
-        $act = self::act(null, new RequestContext(Fixtures::now(), null, self::CONSOLE));
+        $act = self::act(null, context: new RequestContext(Fixtures::now(), null, self::CONSOLE));
 
         // When
-        $told = ArchivedFacts::act($act)['from'];
+        $told = ArchivedFacts::act($act, [])['from'];
         $written = ArchivedFacts::actAsWritten($act)['from'];
 
         // Then
         static::assertIsArray($told);
         static::assertIsArray($written);
         static::assertSame([null, null, self::CONSOLE], [$told['user_agent'], $told['device'], $written['user_agent']]);
+    }
+
+    /**
+     * Decision 0038
+     */
+    #[Test]
+    public function anActAboutItsClientThatAnAdministratorDidKeepsTheClient(): void
+    {
+        // Given
+        $act = self::act(new AnAdministrator(new Subject('mallory-subject')), 'session_tokens.revoked');
+
+        // When
+        $facts = ArchivedFacts::act($act, ['session_tokens.revoked']);
+
+        // Then
+        static::assertSame(
+            ['tui-of-mallory', null, ['kind' => 'administrator']],
+            [$facts['client'], $facts['from'], $facts['author']],
+        );
     }
 
     #[Test]
@@ -209,12 +228,12 @@ final class ArchivedFactsTest extends TestCase
         static::assertNull($facts['device']);
     }
 
-    private static function act(?AuthorInterface $author, ?RequestContext $context = null): JournalEntry
+    private static function act(?AuthorInterface $author, string $name = 'administration.person_read', ?RequestContext $context = null): JournalEntry
     {
         return new JournalEntry(
             Uuid::v7(),
             Fixtures::tenant(),
-            'administration.person_read',
+            $name,
             Fixtures::now(),
             $context ?? Fixtures::context(),
             new Subject('alice-subject'),
