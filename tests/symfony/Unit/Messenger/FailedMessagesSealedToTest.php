@@ -8,7 +8,6 @@ use App\Messenger\FailedMessagesSealedTo;
 use App\Messenger\LaneDsn;
 use App\Messenger\MessengerContract;
 use App\Messenger\SealedBodySerializer;
-use App\Messenger\SealedStamps;
 use App\Tests\Symfony\Fixture\QueuedBodies;
 use Beffroi\Core\Bridge\InMemory\InMemoryTenantKeyRepository;
 use Beffroi\Core\Bridge\JwtLibrary\JwtLibraryMessageBodySealer;
@@ -24,8 +23,6 @@ use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
-use function base64_encode;
-use function serialize;
 use function str_replace;
 
 /**
@@ -67,7 +64,22 @@ final class FailedMessagesSealedToTest extends TestCase
     {
         // Given
         $this->sendTo(MessengerContract::FAILURE_DSN, 'a body sealed to a key this tenant no longer holds', [
-            SealedBodySerializer::STAMP_HEADER_PREFIX . SealedStamps::class => base64_encode(serialize([new SealedStamps($this->sealed())])),
+            SealedBodySerializer::SEALED_STAMPS_HEADER => $this->sealed(),
+        ]);
+
+        // When / Then
+        static::assertTrue(new FailedMessagesSealedTo($this->connection)->holds($this->messageKey));
+    }
+
+    #[Test]
+    public function aFailedMessageWhoseSealedStampsAreNoSealStopsNoReadingOfTheOthers(): void
+    {
+        // Given
+        $this->sendTo(MessengerContract::FAILURE_DSN, 'a body written by hand', [
+            SealedBodySerializer::SEALED_STAMPS_HEADER => 'a:1:{i:0;O:26:"App\\Messenger\\SealedStamps":0:{}}',
+        ]);
+        $this->sendTo(MessengerContract::FAILURE_DSN, 'a body sealed to a key this tenant no longer holds', [
+            SealedBodySerializer::SEALED_STAMPS_HEADER => $this->sealed(),
         ]);
 
         // When / Then

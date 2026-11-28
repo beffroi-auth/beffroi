@@ -27,12 +27,13 @@ use App\Message\TellUserOfCredentialChange;
 use Beffroi\Core\Domain\Credential\CredentialChange;
 use Beffroi\Core\Domain\Event\CredentialEnrolled;
 use App\Messenger\SealedBodySerializer;
-use App\Messenger\SealedStamps;
+use App\Messenger\UnopenedSeal;
 use App\Messenger\TenantStamp;
 use App\Tests\Symfony\Fixture\AmbientTenant;
 use App\Tests\Symfony\Fixture\AskWhatIsKnown;
 use App\Tests\Symfony\Fixture\EnrichTheProvenance;
 use App\Tests\Symfony\Fixture\NamedByNoRule;
+use App\Tests\Symfony\Fixture\ReadsBackIncomplete;
 use App\Tests\Symfony\Fixture\SomethingHappened;
 use App\Tests\Symfony\Fixture\WokenWhenRead;
 use App\Tests\Symfony\Fixture\WriteBeforeAnswering;
@@ -46,14 +47,17 @@ use Beffroi\Core\Domain\Session\AuthenticationSession;
 use Beffroi\Core\Domain\Key\GeneratedKeyPair;
 use Beffroi\Core\Domain\Key\TenantKey;
 use Beffroi\Core\Domain\Tenant\Tenant;
+use Beffroi\Core\Exception\KeyNotFoundException;
 use Beffroi\Core\Exception\KmsUnavailableException;
 use Beffroi\Core\Port\KeySealerInterface;
 use Beffroi\Core\Port\MessageBodyOpenerInterface;
 use Beffroi\Core\Tests\Fixture\Algorithms;
 use Beffroi\Core\Tests\Fixture\Fixtures;
 use Beffroi\Core\Tests\Fixture\Keys;
+use Closure;
 use DateTimeImmutable;
 use function explode;
+use function hash;
 use function implode;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -74,6 +78,7 @@ use Symfony\Component\Messenger\Stamp\BusNameStamp;
 use Symfony\Component\Messenger\Stamp\DelayStamp;
 use Symfony\Component\Messenger\Stamp\ErrorDetailsStamp;
 use Symfony\Component\Messenger\Stamp\HandledStamp;
+use Symfony\Component\Messenger\Stamp\ReceivedStamp;
 use Symfony\Component\Messenger\Stamp\RedeliveryStamp;
 use Symfony\Component\Messenger\Stamp\SentToFailureTransportStamp;
 use Symfony\Component\Messenger\Stamp\StampInterface;
@@ -550,7 +555,7 @@ final class SealedBodySerializerTest extends TestCase
                 SealedBodySerializer::STAMP_HEADER_PREFIX . RedeliveryStamp::class,
                 SealedBodySerializer::STAMP_HEADER_PREFIX . BusNameStamp::class,
                 SealedBodySerializer::STAMP_HEADER_PREFIX . SentToFailureTransportStamp::class,
-                SealedBodySerializer::STAMP_HEADER_PREFIX . SealedStamps::class,
+                SealedBodySerializer::SEALED_STAMPS_HEADER,
             ],
             array_keys($headers),
         );
@@ -693,10 +698,7 @@ final class SealedBodySerializerTest extends TestCase
         $encoded = $this->serializer->encode(new Envelope(new SomethingHappened('a page was rendered'), [
             new NamedByNoRule(self::CARRIED),
         ]));
-        $header = SealedBodySerializer::STAMP_HEADER_PREFIX . SealedStamps::class;
-        $parts = explode('.', self::stampsOf(SealedStamps::class, $encoded['headers'][$header] ?? '')[0]->jwe);
-        $parts[3] = substr_replace($parts[3], $parts[3][8] === 'A' ? 'B' : 'A', 8, 1);
-        $encoded['headers'][$header] = base64_encode(serialize([new SealedStamps(implode('.', $parts))]));
+        $encoded['headers'][SealedBodySerializer::SEALED_STAMPS_HEADER] = self::tampered($encoded['headers'][SealedBodySerializer::SEALED_STAMPS_HEADER] ?? '');
 
         // When
         $decoded = $this->serializer->decode($encoded);
@@ -706,14 +708,235 @@ final class SealedBodySerializerTest extends TestCase
     }
 
     #[Test]
-    #[DataProvider('provideSealedStampsThatDoNotReadBack')]
-    public function sealedStampsThatDoNotReadBackAreAStampThatDoesNotReadBack(string $sealed, string $refusal): void
+    public function aSealThatDoesNotOpenFailsItsMessageAgainOnceTheMessageIsWrittenAgain(): void
+    {
+        // Given
+        $encoded = $this->serializer->encode(new Envelope(new SomethingHappened('a page was rendered'), [
+            new NamedByNoRule(self::CARRIED),
+        ]));
+        $encoded['headers'][SealedBodySerializer::SEALED_STAMPS_HEADER] = self::tampered($encoded['headers'][SealedBodySerializer::SEALED_STAMPS_HEADER] ?? '');
+        $written = $this->serializer->encode($this->serializer
+            ->decode($encoded)
+            ->with(
+                new RedeliveryStamp(1, new DateTimeImmutable('2026-10-09T12:00:00+00:00')),
+            ));
+
+        // When
+        $decoded = $this->serializer->decode($written);
+
+        // Then
+        static::assertSame('The stamps sealed with the message do not open.', self::failureOf($decoded)->getMessage());
+    }
+
+    #[Test]
+    public function aSealCopiedFromAnotherMessageDoesNotOpenThere(): void
+    {
+        // Given
+        $first = $this->serializer->encode(new Envelope(new SomethingHappened('the first message'), [
+            new HandledStamp(null, 'App\MessageHandler\RecordTheEvent::__invoke'),
+        ]));
+        $second = $this->serializer->encode(new Envelope(new SomethingHappened('the second message')));
+        $second['headers'][SealedBodySerializer::SEALED_STAMPS_HEADER] = $first['headers'][SealedBodySerializer::SEALED_STAMPS_HEADER] ?? '';
+
+        // When
+        $decoded = $this->serializer->decode($second);
+
+        // Then
+        static::assertSame(
+            'The stamps were sealed with another body than the one they came with.',
+            self::failureOf($decoded)->getPrevious()?->getMessage(),
+        );
+    }
+
+    #[Test]
+    public function aSealOfAnEarlierWriteOfAMessageDoesNotOpenWithALaterOne(): void
+    {
+        // Given
+        $earlier = $this->serializer->encode(new Envelope(new SomethingHappened('a page was rendered'), [
+            new NamedByNoRule(self::CARRIED),
+        ]));
+        $later = $this->serializer->encode($this->serializer
+            ->decode($earlier)
+            ->with(
+                new RedeliveryStamp(1, new DateTimeImmutable('2026-10-09T12:00:00+00:00')),
+            ));
+        $later['headers'][SealedBodySerializer::SEALED_STAMPS_HEADER] = $earlier['headers'][SealedBodySerializer::SEALED_STAMPS_HEADER] ?? '';
+
+        // When
+        $decoded = $this->serializer->decode($later);
+
+        // Then
+        static::assertSame(
+            'The stamps were sealed with another body than the one they came with.',
+            self::failureOf($decoded)->getPrevious()?->getMessage(),
+        );
+    }
+
+    #[Test]
+    public function aKmsThatDoesNotAnswerWhileTheStampsAreOpenedIsNotAMessageThrownAway(): void
+    {
+        // Given
+        $encoded = $this->serializer->encode(new Envelope(new SomethingHappened('a page was rendered'), [
+            new NamedByNoRule(self::CARRIED),
+        ]));
+        $encoded['body'] = '';
+        $opener = self::createStub(MessageBodyOpenerInterface::class);
+        $opener->method('open')->willThrowException(new KmsUnavailableException('the vault did not answer'));
+        $worker = new SealedBodySerializer(new AmbientTenant($this->tenant), $this->sealer(), $opener);
+
+        // Then
+        $this->expectException(KmsUnavailableException::class);
+
+        // When
+        $worker->decode($encoded);
+    }
+
+    #[Test]
+    public function aFailureIsNotWrittenForATenantThatHoldsNoMessageKey(): void
+    {
+        // Given
+        $empty = new SealedKeyProvider(new InMemoryTenantKeyRepository(), Keys::opened());
+        $worker = $this->serializerOf($this->tenant, $empty);
+        $failure = $worker->decode($this->serializer->encode(new Envelope(new SomethingHappened('a page was rendered'))));
+
+        // Then
+        $this->expectException(KeyNotFoundException::class);
+
+        // When
+        $worker->encode($failure->with(self::aFailureThatNamesAnAddress()));
+    }
+
+    #[Test]
+    #[DataProvider('provideHeadersThatDoNotReadBackAtAnyWrite')]
+    public function aHeaderThatDoesNotReadBackFailsItsMessageAtEveryWrite(string $class, string $header, string $refusal): void
     {
         // Given
         $encoded = $this->serializer->encode(new Envelope(new SomethingHappened('a page was rendered')));
-        $encoded['headers'][SealedBodySerializer::STAMP_HEADER_PREFIX . SealedStamps::class] = base64_encode(serialize([
-            new SealedStamps($this->sealer()->seal($this->tenant, $sealed)),
+        $encoded['headers'][SealedBodySerializer::STAMP_HEADER_PREFIX . $class] = $header;
+        $once = $this->serializer->encode($this->serializer
+            ->decode($encoded)
+            ->with(
+                new RedeliveryStamp(1, new DateTimeImmutable('2026-10-09T12:00:00+00:00')),
+            ));
+        $twice = $this->serializer->encode($this->serializer
+            ->decode($once)
+            ->with(
+                new RedeliveryStamp(2, new DateTimeImmutable('2026-10-09T12:01:00+00:00')),
+            ));
+
+        // When
+        $decoded = $this->serializer->decode($twice);
+
+        // Then
+        static::assertSame($refusal, self::failureOf($decoded)->getMessage());
+    }
+
+    /**
+     * @return iterable<string, array{class-string<StampInterface>, string, string}>
+     */
+    public static function provideHeadersThatDoNotReadBackAtAnyWrite(): iterable
+    {
+        yield 'a header that is no base64' => [
+            HandledStamp::class,
+            'no base64 at all!',
+            sprintf('The header of the stamp "%s" does not read back.', HandledStamp::class),
+        ];
+        yield 'a header that carries another stamp' => [
+            BusNameStamp::class,
+            base64_encode(serialize([self::aFailureThatNamesAnAddress()])),
+            sprintf('The header of the stamp "%s" carries something else.', BusNameStamp::class),
+        ];
+    }
+
+    #[Test]
+    public function aSealedStampThatDoesNotReadBackFailsItsMessageAtEveryWrite(): void
+    {
+        // Given
+        $encoded = $this->serializer->encode(new Envelope(new SomethingHappened('a page was rendered'), [
+            new ReadsBackIncomplete(self::CARRIED),
         ]));
+        $once = $this->serializer->encode($this->serializer
+            ->decode($encoded)
+            ->with(
+                new RedeliveryStamp(1, new DateTimeImmutable('2026-10-09T12:00:00+00:00')),
+            ));
+
+        // When
+        $decoded = $this->serializer->decode($once);
+
+        // Then
+        static::assertSame(
+            sprintf('The header of the stamp "%s" does not read back.', ReadsBackIncomplete::class),
+            self::failureOf($decoded)->getMessage(),
+        );
+    }
+
+    /**
+     * @param class-string<StampInterface> $class
+     */
+    #[Test]
+    #[DataProvider('provideStampsThatReadBackIncomplete')]
+    public function aStampThatReadsBackIncompleteIsAStampThatDoesNotReadBack(string $class): void
+    {
+        // Given
+        $encoded = $this->serializer->encode(new Envelope(new SomethingHappened('a page was rendered')));
+        $encoded['headers'][SealedBodySerializer::STAMP_HEADER_PREFIX . $class] = base64_encode(sprintf('a:1:{i:0;O:%d:"%s":0:{}}', strlen($class), $class));
+
+        // When
+        $decoded = $this->serializer->decode($encoded);
+
+        // Then
+        static::assertSame(sprintf('The header of the stamp "%s" does not read back.', $class), self::failureOf($decoded)->getMessage());
+    }
+
+    /**
+     * @return iterable<string, array{class-string<StampInterface>}>
+     */
+    public static function provideStampsThatReadBackIncomplete(): iterable
+    {
+        yield 'the tenant' => [TenantStamp::class];
+        yield 'the bus' => [BusNameStamp::class];
+        yield 'a stamp of the component' => [ErrorDetailsStamp::class];
+    }
+
+    /**
+     * @param class-string<StampInterface> $class
+     */
+    #[Test]
+    #[DataProvider('provideStampsNoTransportCarries')]
+    public function aHeaderOfAStampNoTransportCarriesBuildsNothing(string $class, StampInterface $stamp): void
+    {
+        // Given
+        $encoded = $this->serializer->encode(new Envelope(new SomethingHappened('a page was rendered')));
+        $encoded['headers'][SealedBodySerializer::STAMP_HEADER_PREFIX . $class] = base64_encode(serialize([$stamp]));
+
+        // When
+        $decoded = $this->serializer->decode($encoded);
+
+        // Then
+        static::assertSame([], $decoded->all($class));
+        static::assertSame(sprintf('The header of the stamp "%s" does not read back.', $class), self::failureOf($decoded)->getMessage());
+    }
+
+    /**
+     * @return iterable<string, array{class-string<StampInterface>, StampInterface}>
+     */
+    public static function provideStampsNoTransportCarries(): iterable
+    {
+        yield 'a seal this process did not open' => [UnopenedSeal::class, new UnopenedSeal('a seal written by hand')];
+        yield 'the transport a message was received from' => [ReceivedStamp::class, new ReceivedStamp('async_priority_low')];
+    }
+
+    /**
+     * @param Closure(string): string $sealed
+     */
+    #[Test]
+    #[DataProvider('provideSealedStampsThatDoNotReadBack')]
+    public function sealedStampsThatDoNotReadBackAreAStampThatDoesNotReadBack(Closure $sealed, string $refusal): void
+    {
+        // Given
+        $encoded = $this->serializer->encode(new Envelope(new SomethingHappened('a page was rendered')));
+        $encoded['headers'][SealedBodySerializer::SEALED_STAMPS_HEADER] = $this->sealer()->seal($this->tenant, $sealed($encoded['body']));
 
         // When
         $decoded = $this->serializer->decode($encoded);
@@ -724,13 +947,22 @@ final class SealedBodySerializerTest extends TestCase
     }
 
     /**
-     * @return iterable<string, array{string, string}>
+     * @return iterable<string, array{Closure(string): string, string}>
      */
     public static function provideSealedStampsThatDoNotReadBack(): iterable
     {
-        yield 'no list of headers' => ['the stamps, written by hand', 'The stamps sealed with the message do not read back.'];
+        yield 'nothing this provider seals' => [
+            static fn (string $body): string => 'the stamps, written by hand',
+            'The stamps sealed with the message do not read back.',
+        ];
+        yield 'headers that are no list' => [
+            static fn (string $body): string => self::sealedFor($body, 'the headers, written by hand'),
+            'The stamps sealed with the message do not read back.',
+        ];
         yield 'a header that is no base64' => [
-            serialize([SealedBodySerializer::STAMP_HEADER_PREFIX . ErrorDetailsStamp::class => 'no base64 at all!']),
+            static fn (string $body): string => self::sealedFor($body, [
+                SealedBodySerializer::STAMP_HEADER_PREFIX . ErrorDetailsStamp::class => 'no base64 at all!',
+            ]),
             sprintf('The header of the stamp "%s" does not read back.', ErrorDetailsStamp::class),
         ];
     }
@@ -741,10 +973,8 @@ final class SealedBodySerializerTest extends TestCase
         // Given
         WokenWhenRead::$woken = 0;
         $encoded = $this->serializer->encode(new Envelope(new SomethingHappened('a page was rendered')));
-        $encoded['headers'][SealedBodySerializer::STAMP_HEADER_PREFIX . SealedStamps::class] = base64_encode(serialize([
-            new SealedStamps($this->sealer()->seal($this->tenant, serialize([
-                SealedBodySerializer::STAMP_HEADER_PREFIX . WokenWhenRead::class => new WokenWhenRead(),
-            ]))),
+        $encoded['headers'][SealedBodySerializer::SEALED_STAMPS_HEADER] = $this->sealer()->seal($this->tenant, self::sealedFor($encoded['body'], [
+            SealedBodySerializer::STAMP_HEADER_PREFIX . WokenWhenRead::class => new WokenWhenRead(),
         ]));
 
         // When
@@ -1024,6 +1254,25 @@ final class SealedBodySerializerTest extends TestCase
     private function sealer(): JwtLibraryMessageBodySealer
     {
         return new JwtLibraryMessageBodySealer(new SealedKeyProvider($this->keys, Keys::opened()), Algorithms::messageSealing());
+    }
+
+    /**
+     * What a seal of stamps holds, as the serializer writes it for a body.
+     */
+    private static function sealedFor(string $body, mixed $headers): string
+    {
+        return serialize([
+            'body' => hash('sha256', $body),
+            'headers' => $headers,
+        ]);
+    }
+
+    private static function tampered(string $seal): string
+    {
+        $parts = explode('.', $seal);
+        $parts[3] = substr_replace($parts[3], $parts[3][8] === 'A' ? 'B' : 'A', 8, 1);
+
+        return implode('.', $parts);
     }
 
     private static function aFailureThatNamesAnAddress(): ErrorDetailsStamp
