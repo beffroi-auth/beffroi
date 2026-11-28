@@ -12,6 +12,7 @@ use function array_map;
 use function array_unique;
 use function array_values;
 use Beffroi\Core\Domain\Author\AClient;
+use Beffroi\Core\Domain\Encoding\PlainText;
 use Beffroi\Oidc\Domain\AuthorizationDetails\AuthorizationDetails;
 use Beffroi\Oidc\Domain\Ciba\DeliveryModeInterface;
 use Beffroi\Oidc\Domain\Ciba\NotifiesTheClientInterface;
@@ -253,8 +254,9 @@ final readonly class ClientRegistration
         }
         if (! AClient::holds($this->clientId)) {
             throw new InvalidArgumentException(sprintf(
-                'The client identifier "%s" is longer than the 255 characters an act names its client by (decision 0066).',
+                'The client identifier "%s" is longer than the %d characters an act names its client by (decision 0066).',
                 $this->clientId,
+                PlainText::MAX_LENGTH,
             ));
         }
         if ($this->presentation->name === '') {

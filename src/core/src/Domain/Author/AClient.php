@@ -6,6 +6,7 @@ namespace Beffroi\Core\Domain\Author;
 
 use Beffroi\Core\Domain\Encoding\PlainText;
 use Beffroi\Core\Exception\InvalidArgumentException;
+use function sprintf;
 
 /**
  * A client acting of itself, by the identifier it was registered under: it revokes a token (RFC 7009) or deletes its own
@@ -24,7 +25,10 @@ final readonly class AClient implements AuthorInterface
         public string $clientId,
     ) {
         if (! self::holds($clientId)) {
-            throw new InvalidArgumentException('A client that acts is named by the identifier it was registered under, plain text of at most 255 characters.');
+            throw new InvalidArgumentException(sprintf(
+                'A client that acts is named by the identifier it was registered under, plain text of at most %d characters.',
+                PlainText::MAX_LENGTH,
+            ));
         }
     }
 

@@ -22,7 +22,7 @@ use Symfony\Component\Uid\Uuid;
  */
 final class UpstreamProviderTest extends TestCase
 {
-    private const string NO_AUTHOR = 'An upstream provider is named by plain text an author holds, never blank and at most 1024 characters (decision 0066).';
+    private const string NO_AUTHOR = 'An upstream provider is named by the name the deployment declares it under, plain text, never blank and at most 1024 characters.';
 
     private const string PROVIDER = 'https://idp.acme.example/saml';
 

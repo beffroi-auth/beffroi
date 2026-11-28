@@ -6,6 +6,7 @@ namespace Beffroi\Core\Domain\Author;
 
 use Beffroi\Core\Domain\Encoding\PlainText;
 use Beffroi\Core\Exception\InvalidArgumentException;
+use function sprintf;
 
 /**
  * An identity provider the tenant federates with, SAML or OpenID Connect, by the name the deployment declares it under:
@@ -24,23 +25,17 @@ final readonly class AnUpstreamProvider implements ToldByItsNameInterface
     public const int MAX_LENGTH = 1024;
 
     /**
-     * @throws InvalidArgumentException when the name is blank, not plain text or longer than an author holds
+     * @throws InvalidArgumentException when the name is blank, not plain text or longer than the longest entity ID
      */
     public function __construct(
         public string $name,
     ) {
-        if (! self::holds($name)) {
-            throw new InvalidArgumentException('An upstream provider is named by the name the deployment declares it under, plain text, never blank and at most 1024 characters.');
+        if (PlainText::isBlank($name) || ! PlainText::holds($name, self::MAX_LENGTH)) {
+            throw new InvalidArgumentException(sprintf(
+                'An upstream provider is named by the name the deployment declares it under, plain text, never blank and at most %d characters.',
+                self::MAX_LENGTH,
+            ));
         }
-    }
-
-    /**
-     * The rule a declaration holds the name of an upstream provider to, so that what a sign-in through it writes names
-     * it.
-     */
-    public static function holds(string $name): bool
-    {
-        return ! PlainText::isBlank($name) && PlainText::holds($name, self::MAX_LENGTH);
     }
 
     public function kind(): string

@@ -22,6 +22,11 @@ final readonly class UpstreamProvider
     public const string PHONE_NUMBER = 'phone_number';
 
     /**
+     * The author of what a sign-in through it writes, built with the provider so that no sign-in fails to name it.
+     */
+    public AnUpstreamProvider $author;
+
+    /**
      * @var list<EmailDomain>
      */
     public array $domains;
@@ -35,7 +40,7 @@ final readonly class UpstreamProvider
      * @param list<EmailDomain> $domains
      * @param list<string> $claims OIDC Core §5.1 names
      *
-     * @throws InvalidArgumentException when its name is none an author holds (decision 0066), or a claim is none of the
+     * @throws InvalidArgumentException when its name is none its author holds (decision 0066), or a claim is none of the
      *                                   profile
      */
     public function __construct(
@@ -43,9 +48,7 @@ final readonly class UpstreamProvider
         array $domains,
         array $claims = [],
     ) {
-        if (! AnUpstreamProvider::holds($name)) {
-            throw new InvalidArgumentException('An upstream provider is named by plain text an author holds, never blank and at most 1024 characters (decision 0066).');
-        }
+        $this->author = new AnUpstreamProvider($name);
         $folded = [];
         foreach ($domains as $domain) {
             $folded[$domain->value] ??= $domain;

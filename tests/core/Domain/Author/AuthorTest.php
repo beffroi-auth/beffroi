@@ -23,6 +23,8 @@ use function str_repeat;
 
 final class AuthorTest extends TestCase
 {
+    private const string NO_UPSTREAM_PROVIDER = 'An upstream provider is named by the name the deployment declares it under, plain text, never blank and at most 1024 characters.';
+
     /**
      * Decisions 0038 and 0066: the person is told the role of an administrator and of the host, never who they are or
      * where they were.
@@ -78,7 +80,7 @@ final class AuthorTest extends TestCase
     {
         // Then
         $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessageIs('A directory is named by the name the deployment declares it under, plain text, never blank and at most 255 characters.');
+        $this->expectExceptionMessageIs('A directory is named by the name the deployment declares it under, plain text and never blank.');
 
         // When
         new ADirectory($name);
@@ -101,12 +103,12 @@ final class AuthorTest extends TestCase
      * Decision 0066
      */
     #[Test]
-    #[DataProvider('provideNamesOfNoUpstreamProvider')]
+    #[DataProvider('provideNamesThatAreNoPlainTextOrBlank')]
     public function anUpstreamProviderIsNamedByPlainTextThatIsNeverBlank(string $name): void
     {
         // Then
         $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessageIs('An upstream provider is named by the name the deployment declares it under, plain text, never blank and at most 1024 characters.');
+        $this->expectExceptionMessageIs(self::NO_UPSTREAM_PROVIDER);
 
         // When
         new AnUpstreamProvider($name);
@@ -115,10 +117,24 @@ final class AuthorTest extends TestCase
     /**
      * @return iterable<string, array{string}>
      */
-    public static function provideNamesOfNoUpstreamProvider(): iterable
+    public static function provideNamesThatAreNoPlainTextOrBlank(): iterable
     {
         yield 'blank in another script' => ["\u{2003}"];
-        yield 'longer than the longest entity ID' => ['https://idp.acme.example/' . str_repeat('e', 1000)];
+        yield 'a line feed' => ["https://idp.acme.example/\nsaml"];
+    }
+
+    /**
+     * SAML Metadata §2.2.1, decision 0066
+     */
+    #[Test]
+    public function anUpstreamProviderIsNamedByNoMoreCharactersThanTheLongestEntityId(): void
+    {
+        // Then
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs(self::NO_UPSTREAM_PROVIDER);
+
+        // When
+        new AnUpstreamProvider('https://idp.acme.example/' . str_repeat('e', 1000));
     }
 
     /**

@@ -273,10 +273,10 @@ final class ConfigurationUpstreamIdentityProvidersTest extends TestCase
      * entity ID a declaration accepts.
      */
     #[Test]
-    public function theLongestEntityIdADeclarationAcceptsNamesTheAuthorOfThePersonItProvisions(): void
+    #[DataProvider('provideTheLongestEntityIds')]
+    public function theLongestEntityIdADeclarationAcceptsNamesTheAuthorOfThePersonItProvisions(string $entityId): void
     {
         // Given
-        $entityId = 'https://idp.acme.example/' . str_repeat('e', 999);
         $identityProviders = new ConfigurationUpstreamIdentityProviders('acme', [$entityId => self::declaration(['acme.example'])], new FixedProfileClaims());
         $provider = ($identityProviders->find(Fixtures::tenant('acme'), $entityId) ?? static::fail('The identity provider is not declared.'))->provider();
 
@@ -291,6 +291,15 @@ final class ConfigurationUpstreamIdentityProvidersTest extends TestCase
 
         // Then
         static::assertEquals(new AnUpstreamProvider($entityId), $author);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideTheLongestEntityIds(): iterable
+    {
+        yield 'in ASCII' => ['https://idp.acme.example/' . str_repeat('e', 999)];
+        yield 'in characters of several bytes, counted as characters' => ['urn:' . str_repeat('€', 1020)];
     }
 
     #[Test]
