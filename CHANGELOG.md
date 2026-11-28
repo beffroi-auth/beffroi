@@ -13,6 +13,12 @@ All notable changes to this project are documented in this file, in reverse chro
 - `beffroi/beffroi`: the route of the metadata of the SAML service provider for one upstream identity provider is
   named `beffroi_protocol_saml_sp_metadata_for_identity_provider`, which an act of the journal can name in its
   64 characters. Its URL, `/saml/sp/metadata/{identityProvider}`, does not change.
+- `beffroi/oidc`: `PushedRequestRefused::$presentedBy` names the client the request named only when the tenant holds it,
+  and `$pushedBy` the client that pushed the reference only when the reference is one of the tenant's; each is `null`
+  otherwise, where they carried the `client_id` as the request sent it and the client of another tenant. A refusal
+  queued by 0.1.0 reads back naming neither. One queued by 0.1.1 does not read back under 0.1.0: a rollback drains the
+  lane of events, `async_priority_low`, first. `PushedAuthorizationRequestResolver` takes the clients of the tenant as
+  its last, optional argument, and names no client without them.
 
 ### Deprecated
 
@@ -42,6 +48,10 @@ All notable changes to this project are documented in this file, in reverse chro
   reason, the route it refused as its method and the client that authenticated, as the audit trail of decision 0014
   says; it was written with its name and its provenance alone. A route named past the 64 characters of a word of the
   journal names none.
+- `beffroi/oidc`, `beffroi/beffroi`: a refused pushed authorization request, `pushed_request.refused`, is written with
+  its reason, and names the client that presented the reference only when the tenant holds it (decision 0062). A
+  reference of another tenant is refused as `unknown_request_uri`, so that the journal of one tenant says nothing of
+  another.
 
 ## 0.1.0 - 2026-11-26
 

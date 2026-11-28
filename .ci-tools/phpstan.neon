@@ -57,6 +57,9 @@ parameters:
 			identifier: class.implementsDeprecatedInterface
 			path: %currentWorkingDirectory%/src/oidc/src/Domain/Event/ClientAuthenticationFailed.php
 		-
+			identifier: class.implementsDeprecatedInterface
+			path: %currentWorkingDirectory%/src/oidc/src/Domain/Event/PushedRequestRefused.php
+		-
 			identifier: interface.extendsDeprecatedInterface
 			path: %currentWorkingDirectory%/src/oidc/src/Domain/Event/ConcernsAClientInterface.php
 

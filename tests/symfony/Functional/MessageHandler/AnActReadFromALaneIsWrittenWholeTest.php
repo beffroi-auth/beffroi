@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace App\Tests\Symfony\Functional\MessageHandler;
 
+use App\Load\LoadBudget;
 use App\Messenger\MessengerContract;
 use App\Tests\Symfony\Functional\Doctrine\DatabaseTestCase;
 use Beffroi\Core\Application\Key\KeyTakeOver;
 use Beffroi\Core\Domain\Event\AuthenticationFailed;
 use Beffroi\Core\Domain\Event\AuthenticationFailureReason;
 use Beffroi\Core\Domain\Event\DomainEventInterface;
+use Beffroi\Core\Domain\Event\LoadBudgetSpent;
 use Beffroi\Core\Domain\Journal\JournalEntry;
 use Beffroi\Core\Domain\Session\AuthenticationMethod;
 use Beffroi\Core\Domain\Session\RequestContext;
@@ -17,6 +19,8 @@ use Beffroi\Core\Domain\Tenant\Tenant;
 use Beffroi\Core\Port\MessageSealingAlgorithmsInterface;
 use Beffroi\Oidc\Domain\Event\ClientAuthenticationFailed;
 use Beffroi\Oidc\Domain\Event\ClientAuthenticationFailureReason;
+use Beffroi\Oidc\Domain\Event\PushedRequestRefusalReason;
+use Beffroi\Oidc\Domain\Event\PushedRequestRefused;
 use Closure;
 use Doctrine\DBAL\Connection;
 use DateTimeImmutable;
@@ -110,6 +114,28 @@ final class AnActReadFromALaneIsWrittenWholeTest extends DatabaseTestCase
                 null,
             ),
             ['invalid_credential', 'pwd'],
+        ];
+        yield 'a spent load budget' => [
+            static fn (DateTimeImmutable $now, Tenant $tenant, RequestContext $context): DomainEventInterface => new LoadBudgetSpent(
+                $now,
+                $tenant,
+                $context,
+                LoadBudget::CLIENT,
+                'beffroi_protocol_token',
+                'oidc-demo',
+            ),
+            [LoadBudget::CLIENT, 'beffroi_protocol_token'],
+        ];
+        yield 'a refused pushed request' => [
+            static fn (DateTimeImmutable $now, Tenant $tenant, RequestContext $context): DomainEventInterface => new PushedRequestRefused(
+                $now,
+                $tenant,
+                PushedRequestRefusalReason::Expired,
+                'oidc-demo',
+                'oidc-demo',
+                $context,
+            ),
+            ['expired_request_uri', null],
         ];
     }
 
