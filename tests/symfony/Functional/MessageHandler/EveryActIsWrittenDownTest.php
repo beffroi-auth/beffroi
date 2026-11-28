@@ -242,6 +242,27 @@ final class EveryActIsWrittenDownTest extends DatabaseTestCase
     }
 
     /**
+     * Decision 0062
+     */
+    #[Test]
+    public function aSpentLoadBudgetOnARouteNamedPastAWordIsWrittenWithoutIt(): void
+    {
+        // When
+        self::announce(new LoadBudgetSpent(
+            self::now(),
+            self::tenant(),
+            self::context(),
+            LoadBudget::ORIGIN,
+            'beffroi_protocol_saml_service_provider_metadata_for_identity_provider',
+            null,
+        ));
+
+        // Then
+        $act = self::onlyAct();
+        static::assertSame([LoadBudget::ORIGIN, null], [$act->reason, $act->method]);
+    }
+
+    /**
      * Decision 0014
      */
     #[Test]

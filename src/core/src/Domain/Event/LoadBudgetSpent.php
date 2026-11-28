@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Beffroi\Core\Domain\Event;
 
 use DateTimeImmutable;
+use Beffroi\Core\Domain\Journal\JournalEntry;
 use Beffroi\Core\Domain\Session\RequestContext;
 use Beffroi\Core\Domain\Tenant\Tenant;
+use function mb_strlen;
 
 /**
  * Carries no secret, no assertion, no token, and nothing of what the request asked for. The journal writes the budget
@@ -45,8 +47,12 @@ final class LoadBudgetSpent implements MayConcernAClientInterface, SaysWhyItWasR
         return $this->budget;
     }
 
+    /**
+     * A route named past a word of the journal names none, so that the act is still written: an extension of the
+     * deployment may route one, and a refusal queued by an earlier release may carry one.
+     */
     public function refusedMethod(): ?string
     {
-        return $this->route === '' ? null : $this->route;
+        return $this->route === '' || mb_strlen($this->route) > JournalEntry::WORD_LENGTH ? null : $this->route;
     }
 }
