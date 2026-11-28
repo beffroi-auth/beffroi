@@ -59,6 +59,9 @@ final class ScimOffTest extends ScimTestCase
         yield 'a method no endpoint serves' => ['DELETE', '/scim/v2/Users'];
         yield 'an endpoint followed by a slash' => ['GET', '/scim/v2/Users/'];
         yield 'a method HTTP lists' => ['OPTIONS', '/scim/v2/Users'];
+        yield 'a method no endpoint serves, under a letter escaped' => ['DELETE', '/%73cim/v2/Users'];
+        yield 'a method no endpoint serves, under a slash escaped' => ['DELETE', '/scim/v2%2FUsers'];
+        yield 'an endpoint followed by a slash, under a letter escaped' => ['GET', '/%73cim/v2/Users/'];
     }
 
     /**

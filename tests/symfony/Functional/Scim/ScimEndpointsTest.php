@@ -62,6 +62,10 @@ final class ScimEndpointsTest extends ScimTestCase
         yield 'a failure' => ['GET', '/scim/v2/Failing'];
         yield 'the base path' => ['GET', '/scim/v2'];
         yield 'a path ending with a slash' => ['GET', self::USERS . '/'];
+        yield 'a method an endpoint does not serve, under a letter escaped' => ['DELETE', '/%73cim/v2/Users'];
+        yield 'a method an endpoint does not serve, under a slash escaped' => ['DELETE', '/scim/v2%2FUsers'];
+        yield 'a path ending with a slash, under a letter escaped' => ['GET', '/%73cim/v2/Users/'];
+        yield 'a path ending with a slash escaped' => ['GET', self::USERS . '%2F'];
     }
 
     /**
@@ -310,17 +314,28 @@ final class ScimEndpointsTest extends ScimTestCase
      * Architecture §5.2, the planes
      */
     #[Test]
-    public function aProcessOfTheInteractionPlaneAnswersAPathOfTheModuleAsAnUnknownPath(): void
+    #[DataProvider('provideRequestsOfAnotherPlane')]
+    public function aProcessOfTheInteractionPlaneAnswersAPathOfTheModuleAsAnUnknownPath(string $method, string $path): void
     {
         // Given
         $_SERVER['BEFFROI_PLANE'] = 'interaction';
         $browser = self::browser(null, self::kernelOptions());
 
         // When
-        $browser->request('GET', self::USERS);
+        $browser->request($method, $path);
 
         // Then
         $response = $browser->getResponse();
         static::assertSame([Response::HTTP_NOT_FOUND, false], [$response->getStatusCode(), $response->headers->get('Content-Type') === self::MEDIA_TYPE]);
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function provideRequestsOfAnotherPlane(): iterable
+    {
+        yield 'a read' => ['GET', self::USERS];
+        yield 'a method the endpoint does not serve' => ['DELETE', self::USERS];
+        yield 'an endpoint followed by a slash' => ['GET', self::USERS . '/'];
     }
 }

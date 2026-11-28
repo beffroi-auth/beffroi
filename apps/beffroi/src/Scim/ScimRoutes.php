@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Scim;
 
+use function rawurldecode;
 use function str_starts_with;
 
 /**
@@ -22,8 +23,14 @@ final class ScimRoutes
     {
     }
 
-    public static function holds(string $path): bool
+    /**
+     * @param string $pathInfo the path of the request as it arrives, which is decoded once here as the router decodes
+     *                         it before it matches (RFC 3986 §6.2.2.2), so that "/%73cim/v2" is the base path too
+     */
+    public static function holds(string $pathInfo): bool
     {
+        $path = rawurldecode($pathInfo);
+
         return $path === self::BASE_PATH || str_starts_with($path, self::BASE_PATH . '/');
     }
 }
