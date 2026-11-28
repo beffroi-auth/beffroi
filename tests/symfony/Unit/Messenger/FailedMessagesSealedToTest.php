@@ -7,6 +7,7 @@ namespace App\Tests\Symfony\Unit\Messenger;
 use App\Messenger\FailedMessagesSealedTo;
 use App\Messenger\LaneDsn;
 use App\Messenger\MessengerContract;
+use App\Messenger\SealedBodySerializer;
 use App\Tests\Symfony\Fixture\QueuedBodies;
 use Beffroi\Core\Bridge\InMemory\InMemoryTenantKeyRepository;
 use Beffroi\Core\Bridge\JwtLibrary\JwtLibraryMessageBodySealer;
@@ -53,6 +54,33 @@ final class FailedMessagesSealedToTest extends TestCase
     {
         // Given
         $this->sendTo(MessengerContract::FAILURE_DSN, $this->sealed());
+
+        // When / Then
+        static::assertTrue(new FailedMessagesSealedTo($this->connection)->holds($this->messageKey));
+    }
+
+    #[Test]
+    public function aMessageKeyTheSealedStampsOfAFailedMessageAreSealedToIsHeld(): void
+    {
+        // Given
+        $this->sendTo(MessengerContract::FAILURE_DSN, 'a body sealed to a key this tenant no longer holds', [
+            SealedBodySerializer::SEALED_STAMPS_HEADER => $this->sealed(),
+        ]);
+
+        // When / Then
+        static::assertTrue(new FailedMessagesSealedTo($this->connection)->holds($this->messageKey));
+    }
+
+    #[Test]
+    public function aFailedMessageWhoseSealedStampsAreNoSealStopsNoReadingOfTheOthers(): void
+    {
+        // Given
+        $this->sendTo(MessengerContract::FAILURE_DSN, 'a body written by hand', [
+            SealedBodySerializer::SEALED_STAMPS_HEADER => 'a:1:{i:0;O:26:"App\\Messenger\\SealedStamps":0:{}}',
+        ]);
+        $this->sendTo(MessengerContract::FAILURE_DSN, 'a body sealed to a key this tenant no longer holds', [
+            SealedBodySerializer::SEALED_STAMPS_HEADER => $this->sealed(),
+        ]);
 
         // When / Then
         static::assertTrue(new FailedMessagesSealedTo($this->connection)->holds($this->messageKey));
@@ -113,9 +141,12 @@ final class FailedMessagesSealedToTest extends TestCase
         return new JwtLibraryMessageBodySealer(new SealedKeyProvider($this->keys, Keys::opened()), Algorithms::messageSealing())->seal($this->tenant, 'a:0:{}');
     }
 
-    private function sendTo(string $dsn, string $body): void
+    /**
+     * @param array<string, string> $headers
+     */
+    private function sendTo(string $dsn, string $body, array $headers = []): void
     {
-        QueuedBodies::send($this->connection, $dsn, $body);
+        QueuedBodies::send($this->connection, $dsn, $body, $headers);
     }
 
     private function key(KeyAlgorithmInterface $algorithm, GeneratedKeyPair $pair): TenantKey
