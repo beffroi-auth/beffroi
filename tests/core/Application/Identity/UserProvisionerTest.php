@@ -4,8 +4,7 @@ declare(strict_types=1);
 
 namespace Beffroi\Core\Tests\Application\Identity;
 
-use Beffroi\Core\Application\Notification\ChannelChangeNotice;
-use Beffroi\Core\Tests\Fixture\FakeChannelChangeWindow;
+use Beffroi\Core\Tests\Fixture\ChannelChangeNotices;
 use Beffroi\Core\Tests\Fixture\RecordingCredentialChangeNotifier;
 use Beffroi\Core\Domain\Identity\UpstreamProvider;
 use Beffroi\Core\Domain\Identity\EmailDomain;
@@ -42,8 +41,6 @@ use Beffroi\Core\Tests\Fixture\Fixtures;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use function sprintf;
-use function array_map;
-use Beffroi\Core\Domain\Credential\CredentialChange;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Component\Uid\Uuid;
@@ -260,13 +257,25 @@ final class UserProvisionerTest extends TestCase
         $this->provisioner->setProfile($user, Profile::empty(), '+44 1865 999999');
 
         // Then
-        static::assertSame(
-            [[ChannelChangeNotice::ACT, 'phone_number', '+44 1865 000000']],
-            array_map(
-                static fn (CredentialChange $change): array => [$change->act, $change->kind, $change->replaced?->value],
-                $this->notifier->told,
-            ),
-        );
+        static::assertSame(['+44 1865 000000'], $this->notifier->replacedValues());
+    }
+
+    /**
+     * Decision 0049, NIST SP 800-63A-4 §5.3
+     */
+    #[Test]
+    public function aVerificationTheOperatorTakesAwayThenAChangeTellsTheNumberThatWasVerified(): void
+    {
+        // Given
+        $user = $this->provisioner->create($this->tenant, 'alice');
+        $user->changePhoneNumber('+44 1865 000000', true, $this->clock->now());
+        $this->provisioner->setProfile($user, Profile::empty(), '+44 1865 000000');
+
+        // When
+        $this->provisioner->setProfile($user, Profile::empty(), '+44 1865 999999');
+
+        // Then
+        static::assertSame(['+44 1865 000000'], $this->notifier->replacedValues());
     }
 
     /**
@@ -283,7 +292,7 @@ final class UserProvisionerTest extends TestCase
         $this->provisioner->setProfile($user, new Profile(givenName: 'Alice'), '+44 1865 000000', true);
 
         // Then
-        static::assertSame([], $this->notifier->told);
+        static::assertSame([[], []], [$this->notifier->told, $this->notifier->toldTheReplaced]);
     }
 
     #[Test]
@@ -711,7 +720,7 @@ final class UserProvisionerTest extends TestCase
             new SymfonyUuidGenerator(),
             $this->clock,
             $this->claims,
-            new ChannelChangeNotice(new FakeChannelChangeWindow(), $this->notifier),
+            ChannelChangeNotices::recordedBy($this->notifier),
         );
     }
 }

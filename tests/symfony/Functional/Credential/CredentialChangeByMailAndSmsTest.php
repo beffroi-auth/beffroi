@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Tests\Symfony\Functional\Credential;
 
+use function array_filter;
 use function array_map;
 use function array_values;
+use App\Credential\SmsToTheReplacedNumberChannel;
 use App\Message\TellUserOfCredentialChange;
 use App\Messenger\NotificationRetryPolicy;
 use App\Tests\Symfony\Functional\Command\ConsoleTestCase;
@@ -335,6 +337,31 @@ final class CredentialChangeByMailAndSmsTest extends ConsoleTestCase
                 static fn (Envelope $envelope): array => [self::notice($envelope)->channel, $envelope->last(DelayStamp::class) !== null],
                 self::queued(),
             ),
+        );
+    }
+
+    /**
+     * Decision 0049, CNIL délibération n° 2022-100 point 55: a number taken, restored by the helpdesk, then taken again
+     * in the same hour is told the second time too, at the end of the window its first replacement opened.
+     */
+    #[Test]
+    public function aNumberRestoredThenTakenAgainIsToldEachTime(): void
+    {
+        // Given
+        self::alice(verified: true);
+
+        // When
+        foreach ([self::ANOTHER_NUMBER, self::NUMBER, self::ANOTHER_NUMBER] as $number) {
+            self::console('beffroi:user:profile', ['username' => 'alice', '--phone-number' => $number, '--phone-number-verified' => true]);
+        }
+
+        // Then
+        static::assertSame(
+            [[self::NUMBER, false], [self::ANOTHER_NUMBER, false], [self::NUMBER, true]],
+            array_values(array_map(
+                static fn (Envelope $envelope): array => [self::notice($envelope)->change->replaced?->value, $envelope->last(DelayStamp::class) !== null],
+                array_filter(self::queued(), static fn (Envelope $envelope): bool => self::notice($envelope)->channel === SmsToTheReplacedNumberChannel::NAME),
+            )),
         );
     }
 

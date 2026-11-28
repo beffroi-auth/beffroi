@@ -61,7 +61,7 @@ final class QueuedCredentialChangeNotifierTest extends TestCase
      * Decision 0049, CNIL délibération n° 2022-100 point 55
      */
     #[Test]
-    public function aChangeThatReplacedAChannelHandsTheChannelsThatReachItANoticeOfTheirOwn(): void
+    public function theChannelsThatReachTheReplacedOneAreHandedANoticeOfTheirOwn(): void
     {
         // Given
         $change = new CredentialChange(
@@ -73,17 +73,32 @@ final class QueuedCredentialChangeNotifierTest extends TestCase
         );
 
         // When
-        $this->notifier(['mail', 'sms'], ['email' => 'replaced_address', 'phone_number' => 'replaced_number'])->tell($change);
+        $this->notifier(['mail', 'sms'], ['email' => 'replaced_address', 'phone_number' => 'replaced_number'])->tellTheReplaced($change);
 
         // Then
-        static::assertEquals(
-            [
-                new TellUserOfCredentialChange($change, 'mail'),
-                new TellUserOfCredentialChange($change, 'sms'),
-                new TellUserOfCredentialChange($change, 'replaced_address'),
-            ],
-            $this->dispatched,
+        static::assertEquals([new TellUserOfCredentialChange($change, 'replaced_address')], $this->dispatched);
+    }
+
+    /**
+     * Decision 0049
+     */
+    #[Test]
+    public function aChangeToldToThePersonIsHandedToNoChannelOfAReplacedOne(): void
+    {
+        // Given
+        $change = new CredentialChange(
+            Fixtures::user(),
+            ChannelChangeNotice::ACT,
+            Fixtures::now(),
+            'email',
+            ReplacedChannel::address(new EmailAddress('alice@acme.example'), null),
         );
+
+        // When
+        $this->notifier(['mail'], ['email' => 'replaced_address'])->tell($change);
+
+        // Then
+        static::assertEquals([new TellUserOfCredentialChange($change, 'mail')], $this->dispatched);
     }
 
     /**
@@ -96,10 +111,32 @@ final class QueuedCredentialChangeNotifierTest extends TestCase
         $change = new CredentialChange(Fixtures::user(), ChannelChangeNotice::ACT, Fixtures::now(), 'email');
 
         // When
-        $this->notifier(['mail'], ['email' => 'replaced_address'])->tell($change);
+        $this->notifier(['mail'], ['email' => 'replaced_address'])->tellTheReplaced($change);
 
         // Then
-        static::assertEquals([new TellUserOfCredentialChange($change, 'mail')], $this->dispatched);
+        static::assertSame([], $this->dispatched);
+    }
+
+    /**
+     * Decision 0049
+     */
+    #[Test]
+    public function aNoticeToTheReplacedChannelToldLaterWaitsOnTheLaneUntilThen(): void
+    {
+        // Given
+        $change = new CredentialChange(
+            Fixtures::user(),
+            ChannelChangeNotice::ACT,
+            Fixtures::now(),
+            'email',
+            ReplacedChannel::address(new EmailAddress('alice@acme.example'), null),
+        );
+
+        // When
+        $this->notifier([], ['email' => 'replaced_address'])->tellTheReplaced($change, Fixtures::now()->modify('+1 hour'));
+
+        // Then
+        static::assertEquals([[new DelayStamp(3_600_000)]], $this->stamps);
     }
 
     /**

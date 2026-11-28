@@ -4,11 +4,10 @@ declare(strict_types=1);
 
 namespace Beffroi\Core\Tests\Application\Identity;
 
+use Beffroi\Core\Tests\Fixture\RecordingCredentialChangeNotifier;
+use Beffroi\Core\Tests\Fixture\ChannelChangeNotices;
 use function array_map;
 use function str_repeat;
-use Beffroi\Core\Application\Notification\ChannelChangeNotice;
-use Beffroi\Core\Tests\Fixture\FakeChannelChangeWindow;
-use Beffroi\Core\Tests\Fixture\RecordingCredentialChangeNotifier;
 use Beffroi\Core\Application\Identity\FederatedDomains;
 use Beffroi\Core\Bridge\InMemory\InMemoryUpstreamProviders;
 use Beffroi\Core\Application\Credential\ActiveCredentials;
@@ -102,6 +101,8 @@ final class JustInTimeProvisioningTest extends TestCase
 
     private InMemoryGroupMembershipRepository $memberships;
 
+    private RecordingCredentialChangeNotifier $notifier;
+
     protected function setUp(): void
     {
         $this->tenant = Fixtures::tenant();
@@ -122,10 +123,11 @@ final class JustInTimeProvisioningTest extends TestCase
             new SymfonyUuidGenerator(),
             $this->clock,
             new FixedClaims(),
-            new ChannelChangeNotice(new FakeChannelChangeWindow(), new RecordingCredentialChangeNotifier()),
+            ChannelChangeNotices::recordedBy(),
         );
         $this->linker = new IdentityLinker($this->identities, new SymfonyUuidGenerator(), $this->clock);
         $this->memberships = new InMemoryGroupMembershipRepository();
+        $this->notifier = new RecordingCredentialChangeNotifier();
         $this->provisioning = $this->provisioningDrawing(new SymfonyUuidGenerator());
     }
 
@@ -246,6 +248,38 @@ final class JustInTimeProvisioningTest extends TestCase
             ],
             $this->identities->of($alice)[0]->claims,
         );
+    }
+
+    /**
+     * Decision 0049, decision 0066, CNIL délibération n° 2022-100 point 55
+     */
+    #[Test]
+    public function anAddressTheProviderRewritesAtASignInIsToldToTheOneItReplaced(): void
+    {
+        // Given
+        $this->signIn();
+
+        // When
+        $this->signIn('alice.liddell@acme.example');
+
+        // Then
+        static::assertSame([self::ADDRESS], $this->notifier->replacedValues());
+    }
+
+    /**
+     * Decision 0049
+     */
+    #[Test]
+    public function aSignInThatWritesTheAddressAsItWasTellsNothing(): void
+    {
+        // Given
+        $this->signIn();
+
+        // When
+        $this->signIn();
+
+        // Then
+        static::assertSame([[], []], [$this->notifier->told, $this->notifier->toldTheReplaced]);
     }
 
     /**
@@ -1154,6 +1188,7 @@ final class JustInTimeProvisioningTest extends TestCase
             $writes ?? $this->writes,
             $uuids,
             new UpstreamMemberships($this->memberships, $memberships ?? $this->memberships, new SymfonyUuidGenerator(), $this->clock),
+            ChannelChangeNotices::recordedBy($this->notifier),
         );
     }
 

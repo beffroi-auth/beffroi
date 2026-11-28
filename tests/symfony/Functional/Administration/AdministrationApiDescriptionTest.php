@@ -6,7 +6,9 @@ namespace App\Tests\Symfony\Functional\Administration;
 
 use App\Administration\Controller\UserDescriptionController;
 use App\Message\TellUserOfCredentialChange;
+use function array_filter;
 use function array_map;
+use function array_values;
 use Beffroi\Core\Application\Notification\ChannelChangeNotice;
 use Beffroi\Core\Domain\Author\AnAdministrator;
 use Beffroi\Core\Domain\Identity\Subject;
@@ -224,15 +226,40 @@ final class AdministrationApiDescriptionTest extends AdministrationTestCase
         // Then
         static::assertSame(
             [
-                ['web_push',         'bob@example.com'],
-                ['mail',             'bob@example.com'],
-                ['sms',              'bob@example.com'],
+                ['web_push',         null],
+                ['mail',             null],
+                ['sms',              null],
                 ['replaced_address', 'bob@example.com'],
             ],
             array_map(
                 static fn (TellUserOfCredentialChange $notice): array => [$notice->channel, $notice->change->replaced?->value],
                 $this->channelChangesQueued(),
             ),
+        );
+    }
+
+    /**
+     * Decision 0049, NIST SP 800-63A-4 §5.3
+     */
+    #[Test]
+    public function aVerificationThePatchTakesAwayIsToldToTheAddressThatWasVerified(): void
+    {
+        // Given
+        $bob = self::user('bob', 'bob-subject');
+        $bob->changeEmail(new EmailAddress('bob@example.com'), true, self::now());
+        self::service('test.beffroi.users', UserRepositoryInterface::class)->save($bob);
+        $token = $this->administratorToken(self::user('alice'));
+
+        // When
+        $this->patch($bob, $token, '{"claims": {"email_verified": false}}');
+
+        // Then
+        static::assertSame(
+            [['replaced_address', 'bob@example.com']],
+            array_values(array_map(
+                static fn (TellUserOfCredentialChange $notice): array => [$notice->channel, $notice->change->replaced?->value],
+                array_filter($this->channelChangesQueued(), static fn (TellUserOfCredentialChange $notice): bool => $notice->change->replaced !== null),
+            )),
         );
     }
 

@@ -63,6 +63,7 @@ use App\Credential\MailCredentialChangeChannel;
 use App\Credential\SmsCredentialChangeChannel;
 use Beffroi\Core\Port\CredentialChangeNotifierInterface;
 use Beffroi\Core\Port\ChannelChangeWindowInterface;
+use Beffroi\Core\Port\ReplacedChannelNotifierInterface;
 use Beffroi\Core\Application\Notification\ChannelChangeNotice;
 use App\Cache\SeenOnce;
 use App\Client\ClientAssertionReplayGuard;
@@ -1337,7 +1338,14 @@ return static function (ContainerConfigurator $container): void {
     ]);
     $services->set(QueuedCredentialChangeNotifier::class);
     $services->alias(CredentialChangeNotifierInterface::class, QueuedCredentialChangeNotifier::class);
-    $services->set(RateLimitedChannelChangeWindow::class)->args([service('limiter.' . RateLimitedChannelChangeWindow::LIMITER)]);
+    $services->alias(ReplacedChannelNotifierInterface::class, QueuedCredentialChangeNotifier::class);
+    // The figures of the window are the provider's: the limiter is built from them, never declared where a deployment
+    // could configure it; the store and the lock are those of the attempts.
+    $services->set(RateLimitedChannelChangeWindow::class)->args([
+        '$storage' => inline_service(CacheStorage::class)->args([service('cache.rate_limiter')]),
+        '$locks' => service('lock.factory'),
+        '$secret' => '%kernel.secret%',
+    ]);
     $services->alias(ChannelChangeWindowInterface::class, RateLimitedChannelChangeWindow::class);
     $services->set(ChannelChangeNotice::class);
     // An address is established by the code and the link sent there (NIST SP 800-63B-4 §4.2.1.2): each kind while the

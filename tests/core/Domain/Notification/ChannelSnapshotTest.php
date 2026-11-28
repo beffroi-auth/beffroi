@@ -124,10 +124,46 @@ final class ChannelSnapshotTest extends TestCase
     }
 
     /**
+     * Decision 0049, NIST SP 800-63A-4 §5.3
+     */
+    #[Test]
+    public function aVerificationTakenAwayChangesTheChannelItReachedTheNumberBy(): void
+    {
+        // Given
+        $this->alice->changePhoneNumber(self::NUMBER, true, Fixtures::now());
+        $before = ChannelSnapshot::of($this->alice);
+        $this->alice->changePhoneNumber(self::NUMBER, false, Fixtures::now());
+
+        // When
+        $changed = $before->changedIn($this->alice);
+
+        // Then
+        static::assertEquals(['phone_number' => ReplacedChannel::number(self::NUMBER)], $changed);
+    }
+
+    /**
+     * Decision 0049, NIST SP 800-63A-4 §5.3
+     */
+    #[Test]
+    public function aVerificationTakenAwayChangesTheChannelItReachedTheAddressBy(): void
+    {
+        // Given
+        $this->alice->changeEmail(new EmailAddress(self::ADDRESS), true, Fixtures::now());
+        $before = ChannelSnapshot::of($this->alice);
+        $this->alice->changeEmail(new EmailAddress(self::ADDRESS), false, Fixtures::now());
+
+        // When
+        $changed = $before->changedIn($this->alice);
+
+        // Then
+        static::assertEquals(['email' => ReplacedChannel::address(new EmailAddress(self::ADDRESS), null)], $changed);
+    }
+
+    /**
      * Decision 0049
      */
     #[Test]
-    public function aVerificationAloneChangesNoChannel(): void
+    public function aVerificationEarnedChangesNoChannel(): void
     {
         // Given
         $this->alice->changeEmail(new EmailAddress(self::ADDRESS), false, Fixtures::now());

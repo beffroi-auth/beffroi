@@ -4,10 +4,8 @@ declare(strict_types=1);
 
 namespace Beffroi\Core\Tests\Application\Identity;
 
-use function array_map;
+use Beffroi\Core\Tests\Fixture\ChannelChangeNotices;
 use Beffroi\Core\Application\Identity\SelfDescription;
-use Beffroi\Core\Application\Notification\ChannelChangeNotice;
-use Beffroi\Core\Domain\Credential\CredentialChange;
 use Beffroi\Core\Bridge\InMemory\InMemoryClaimHistory;
 use Beffroi\Core\Bridge\InMemory\InMemoryUserRepository;
 use Beffroi\Core\Domain\Event\PersonDescribedThemselves;
@@ -20,7 +18,6 @@ use Beffroi\Core\Domain\Identity\User;
 use Beffroi\Core\Domain\Identity\UserSource;
 use Beffroi\Core\Domain\Tenant\SelfServedClaims;
 use Beffroi\Core\Exception\InvalidArgumentException;
-use Beffroi\Core\Tests\Fixture\FakeChannelChangeWindow;
 use Beffroi\Core\Tests\Fixture\Fixtures;
 use Beffroi\Core\Tests\Fixture\RecordingCredentialChangeNotifier;
 use Beffroi\Core\Tests\Fixture\RecordingEventDispatcher;
@@ -295,10 +292,40 @@ final class SelfDescriptionTest extends TestCase
         self::describing(notifier: $notifier)->describe($user, new PhoneNumber(), '+33 1 23 45 67 89', Fixtures::context());
 
         // Then
-        static::assertSame(
-            [[ChannelChangeNotice::ACT, 'phone_number', '+44 1865 000000']],
-            array_map(static fn (CredentialChange $change): array => [$change->act, $change->kind, $change->replaced?->value], $notifier->told),
-        );
+        static::assertSame(['+44 1865 000000'], $notifier->replacedValues());
+    }
+
+    #[Test]
+    public function theNumberThePersonSaysAgainKeepsItsVerification(): void
+    {
+        // Given
+        $user = self::user(['phone_number']);
+        $user->changePhoneNumber('+44 1865 000000', true, Fixtures::now());
+
+        // When
+        self::describing()->describe($user, new PhoneNumber(), '+44 1865 000000', Fixtures::context());
+
+        // Then
+        static::assertTrue($user->phoneNumberVerified);
+    }
+
+    /**
+     * Decision 0049, NIST SP 800-63A-4 §5.3
+     */
+    #[Test]
+    public function aNumberThePersonSaysAgainThenChangesIsToldToTheNumberThatWasVerified(): void
+    {
+        // Given
+        $user = self::user(['phone_number']);
+        $user->changePhoneNumber('+44 1865 000000', true, Fixtures::now());
+        $notifier = new RecordingCredentialChangeNotifier();
+        self::describing(notifier: $notifier)->describe($user, new PhoneNumber(), '+44 1865 000000', Fixtures::context());
+
+        // When
+        self::describing(notifier: $notifier)->describe($user, new PhoneNumber(), '+33 1 23 45 67 89', Fixtures::context());
+
+        // Then
+        static::assertSame(['+44 1865 000000'], $notifier->replacedValues());
     }
 
     /**
@@ -314,7 +341,7 @@ final class SelfDescriptionTest extends TestCase
         self::describing(notifier: $notifier)->describe(self::user(['nickname']), new Nickname(), 'Ada', Fixtures::context());
 
         // Then
-        static::assertSame([], $notifier->told);
+        static::assertSame([[], []], [$notifier->told, $notifier->toldTheReplaced]);
     }
 
     private static function describing(
@@ -329,7 +356,7 @@ final class SelfDescriptionTest extends TestCase
             $writes ?? new WritesAsTheyCome(),
             $events ?? new RecordingEventDispatcher(),
             new MockClock(Fixtures::now()),
-            new ChannelChangeNotice(new FakeChannelChangeWindow(), $notifier ?? new RecordingCredentialChangeNotifier()),
+            ChannelChangeNotices::recordedBy($notifier ?? new RecordingCredentialChangeNotifier()),
         );
     }
 

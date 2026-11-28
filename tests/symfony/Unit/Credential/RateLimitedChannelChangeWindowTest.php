@@ -5,11 +5,18 @@ declare(strict_types=1);
 namespace App\Tests\Symfony\Unit\Credential;
 
 use App\Credential\RateLimitedChannelChangeWindow;
+use Beffroi\Core\Domain\Identity\EmailAddress;
 use Beffroi\Core\Domain\Identity\User;
+use Beffroi\Core\Domain\Notification\ReplacedChannel;
+use Beffroi\Core\Exception\RuntimeException;
 use Beffroi\Core\Tests\Fixture\Fixtures;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
-use Symfony\Component\RateLimiter\RateLimiterFactory;
+use Symfony\Component\Lock\Exception\LockAcquiringException;
+use Symfony\Component\Lock\Key;
+use Symfony\Component\Lock\LockFactory;
+use Symfony\Component\Lock\PersistingStoreInterface;
+use Symfony\Component\Lock\Store\InMemoryStore;
 use Symfony\Component\RateLimiter\Storage\InMemoryStorage;
 
 /**
@@ -17,21 +24,15 @@ use Symfony\Component\RateLimiter\Storage\InMemoryStorage;
  */
 final class RateLimitedChannelChangeWindowTest extends TestCase
 {
+    private const string ADDRESS = 'alice@acme.example';
+
     private RateLimitedChannelChangeWindow $window;
 
     private User $alice;
 
     protected function setUp(): void
     {
-        $this->window = new RateLimitedChannelChangeWindow(new RateLimiterFactory(
-            [
-                'id' => RateLimitedChannelChangeWindow::LIMITER,
-                'policy' => 'fixed_window',
-                'limit' => RateLimitedChannelChangeWindow::LIMIT,
-                'interval' => RateLimitedChannelChangeWindow::INTERVAL,
-            ],
-            new InMemoryStorage(),
-        ));
+        $this->window = new RateLimitedChannelChangeWindow(new InMemoryStorage(), new LockFactory(new InMemoryStore()), 'the secret of the kernel');
         $this->alice = Fixtures::user();
     }
 
@@ -113,5 +114,99 @@ final class RateLimitedChannelChangeWindowTest extends TestCase
 
         // Then
         static::assertEquals(Fixtures::now(), $toldAt);
+    }
+
+    /**
+     * Decision 0049, CNIL délibération n° 2022-100 point 55: a window the channels of the person spent, by the person or
+     * by a sync, delays nothing told to the channel a later change replaced.
+     */
+    #[Test]
+    public function theChannelAChangeReplacedIsCountedApartFromTheChannelsOfThePerson(): void
+    {
+        // Given
+        $this->window->toldAt($this->alice, 'email', Fixtures::now());
+        $this->window->toldAt($this->alice, 'email', Fixtures::now());
+
+        // When
+        $toldAt = $this->window->toldToTheReplacedAt($this->alice, self::replaced(self::ADDRESS), Fixtures::now());
+
+        // Then
+        static::assertEquals(Fixtures::now(), $toldAt);
+    }
+
+    /**
+     * Decision 0049: an address restored then taken again is told again, at the end of the window its first replacement
+     * opened, and an address flipped back and forth costs it two notices a window.
+     */
+    #[Test]
+    public function anAddressReplacedASecondTimeInItsWindowIsToldAtItsEnd(): void
+    {
+        // Given
+        $this->window->toldToTheReplacedAt($this->alice, self::replaced(self::ADDRESS), Fixtures::now());
+
+        // When
+        $toldAt = $this->window->toldToTheReplacedAt($this->alice, self::replaced(self::ADDRESS), Fixtures::now());
+
+        // Then
+        static::assertEqualsWithDelta(3_600, ($toldAt?->getTimestamp() ?? 0) - Fixtures::now()->getTimestamp(), 2);
+    }
+
+    /**
+     * Decision 0049
+     */
+    #[Test]
+    public function anotherValueReplacedOpensAWindowOfItsOwn(): void
+    {
+        // Given
+        $this->window->toldToTheReplacedAt($this->alice, self::replaced(self::ADDRESS), Fixtures::now());
+        $this->window->toldToTheReplacedAt($this->alice, self::replaced(self::ADDRESS), Fixtures::now());
+
+        // When
+        $toldAt = $this->window->toldToTheReplacedAt($this->alice, self::replaced('mallory@elsewhere.example'), Fixtures::now());
+
+        // Then
+        static::assertEquals(Fixtures::now(), $toldAt);
+    }
+
+    #[Test]
+    public function aLockThatFailsIsAWindowThatCannotBeCounted(): void
+    {
+        // Given
+        $window = new RateLimitedChannelChangeWindow(new InMemoryStorage(), new LockFactory(self::failingStore()), 'the secret of the kernel');
+
+        // Then
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessageIs('The window of the changes of a channel cannot be counted.');
+
+        // When
+        $window->toldAt($this->alice, 'email', Fixtures::now());
+    }
+
+    private static function replaced(string $address): ReplacedChannel
+    {
+        return ReplacedChannel::address(new EmailAddress($address), null);
+    }
+
+    private static function failingStore(): PersistingStoreInterface
+    {
+        return new class implements PersistingStoreInterface {
+            public function save(Key $key): void
+            {
+                throw new LockAcquiringException('The database is gone.');
+            }
+
+            public function delete(Key $key): void
+            {
+            }
+
+            public function exists(Key $key): bool
+            {
+                return false;
+            }
+
+            public function putOffExpiration(Key $key, float $ttl): void
+            {
+            }
+        };
     }
 }

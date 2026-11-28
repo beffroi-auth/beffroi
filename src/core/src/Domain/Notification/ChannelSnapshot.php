@@ -36,20 +36,21 @@ final readonly class ChannelSnapshot
     }
 
     /**
-     * A channel changes with its value, never with its verification alone; what it replaced is told only when it was
-     * verified, a channel nobody verified receiving nothing.
+     * A channel changes with its value, and with its verification taken away, the channel then reaching the person no
+     * more; a verification earned changes none. What it replaced is told only when it was verified, a channel nobody
+     * verified receiving nothing.
      *
      * @return array<string, ReplacedChannel|null> by the claim of each channel the write changed, the address first
      */
     public function changedIn(User $user): array
     {
         $changed = [];
-        if ($this->email?->value !== $user->email?->value) {
+        if ($this->email?->value !== $user->email?->value || $this->emailVerified && ! $user->emailVerified) {
             $changed[self::EMAIL] = $this->emailVerified && $this->email !== null
                 ? ReplacedChannel::address($this->email, $this->mailEncryption)
                 : null;
         }
-        if ($this->phoneNumber !== $user->phoneNumber) {
+        if ($this->phoneNumber !== $user->phoneNumber || $this->phoneNumberVerified && ! $user->phoneNumberVerified) {
             $changed[self::PHONE_NUMBER] = $this->phoneNumberVerified && $this->phoneNumber !== null
                 ? ReplacedChannel::number($this->phoneNumber)
                 : null;

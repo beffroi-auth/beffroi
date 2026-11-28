@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Symfony\Functional\Doctrine;
 
+use Beffroi\Core\Application\Notification\ChannelChangeNotice;
 use Beffroi\Core\Application\Group\UpstreamMemberships;
 use Beffroi\Core\Application\Identity\IdentityLinker;
 use Beffroi\Core\Application\Identity\JustInTimeProvisioning;
@@ -74,6 +75,7 @@ final class JustInTimeProvisioningTest extends DatabaseTestCase
             self::service('test.beffroi.atomic_writes', AtomicWritesInterface::class),
             new SymfonyUuidGenerator(),
             self::service('test.beffroi.upstream_memberships', UpstreamMemberships::class),
+            self::service('test.beffroi.channel_change_notice', ChannelChangeNotice::class),
         );
 
         // When
@@ -265,6 +267,7 @@ final class JustInTimeProvisioningTest extends DatabaseTestCase
             self::service('test.beffroi.atomic_writes', AtomicWritesInterface::class),
             new SymfonyUuidGenerator(),
             $memberships ?? self::service('test.beffroi.upstream_memberships', UpstreamMemberships::class),
+            self::service('test.beffroi.channel_change_notice', ChannelChangeNotice::class),
         );
     }
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Beffroi\Core\Tests\Application\Identity;
 
+use Beffroi\Core\Tests\Fixture\ChannelChangeNotices;
 use function implode;
 use function array_map;
 use Beffroi\Core\Domain\Author\AuthorInterface;
@@ -17,7 +18,6 @@ use Beffroi\Core\Application\Identity\Member\UsernameMember;
 use Beffroi\Core\Application\Identity\PersonDescription;
 use Beffroi\Core\Application\Identity\UserAlreadyExistsException;
 use Beffroi\Core\Application\Notification\ChannelChangeNotice;
-use Beffroi\Core\Domain\Credential\CredentialChange;
 use Beffroi\Core\Bridge\InMemory\InMemoryClaimHistory;
 use Beffroi\Core\Bridge\InMemory\InMemoryUserRepository;
 use Beffroi\Core\Domain\Event\PersonDescribed;
@@ -32,7 +32,6 @@ use Beffroi\Core\Domain\Identity\Subject;
 use Beffroi\Core\Domain\Identity\User;
 use Beffroi\Core\Domain\Identity\UserSource;
 use Beffroi\Core\Exception\InvalidArgumentException;
-use Beffroi\Core\Tests\Fixture\FakeChannelChangeWindow;
 use Beffroi\Core\Tests\Fixture\FixedClaims;
 use Beffroi\Core\Tests\Fixture\Fixtures;
 use Beffroi\Core\Tests\Fixture\RecordingCredentialChangeNotifier;
@@ -397,10 +396,25 @@ final class PersonDescriptionTest extends TestCase
         $this->describe($alice, ['email' => 'alice@elsewhere.example', 'email_verified' => true]);
 
         // Then
-        static::assertSame(
-            [[ChannelChangeNotice::ACT, 'email', 'alice@acme.example']],
-            array_map(static fn (CredentialChange $change): array => [$change->act, $change->kind, $change->replaced?->value], $this->notifier->told),
-        );
+        static::assertSame(['alice@acme.example'], $this->notifier->replacedValues());
+    }
+
+    /**
+     * Decision 0049, NIST SP 800-63A-4 §5.3
+     */
+    #[Test]
+    public function aVerificationAnAdministratorTakesAwayThenAChangeTellsTheAddressThatWasVerified(): void
+    {
+        // Given
+        $alice = $this->alice();
+        $alice->changeEmail(new EmailAddress('alice@acme.example'), true, Fixtures::now());
+        $this->describe($alice, ['email_verified' => false]);
+
+        // When
+        $this->describe($alice, ['email' => 'mallory@elsewhere.example', 'email_verified' => true]);
+
+        // Then
+        static::assertSame(['alice@acme.example'], $this->notifier->replacedValues());
     }
 
     /**
@@ -441,7 +455,7 @@ final class PersonDescriptionTest extends TestCase
         }
 
         // Then
-        static::assertSame([], $this->notifier->told);
+        static::assertSame([[], []], [$this->notifier->told, $this->notifier->toldTheReplaced]);
     }
 
     /**
@@ -487,7 +501,7 @@ final class PersonDescriptionTest extends TestCase
             $this->writes,
             $this->events,
             new MockClock(Fixtures::now()),
-            new ChannelChangeNotice(new FakeChannelChangeWindow(), $this->notifier),
+            ChannelChangeNotices::recordedBy($this->notifier),
         )->describe($user, $said, $author, Fixtures::context());
     }
 

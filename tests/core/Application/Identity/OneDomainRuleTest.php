@@ -4,9 +4,7 @@ declare(strict_types=1);
 
 namespace Beffroi\Core\Tests\Application\Identity;
 
-use Beffroi\Core\Application\Notification\ChannelChangeNotice;
-use Beffroi\Core\Tests\Fixture\FakeChannelChangeWindow;
-use Beffroi\Core\Tests\Fixture\RecordingCredentialChangeNotifier;
+use Beffroi\Core\Tests\Fixture\ChannelChangeNotices;
 use Beffroi\Core\Application\Credential\ActiveCredentials;
 use Beffroi\Core\Application\Credential\ActivePassword;
 use Beffroi\Core\Application\Credential\BreachedPasswordRefusal;
@@ -86,7 +84,7 @@ final class OneDomainRuleTest extends TestCase
                 new SymfonyUuidGenerator(),
                 $clock,
                 new FixedClaims(),
-                new ChannelChangeNotice(new FakeChannelChangeWindow(), new RecordingCredentialChangeNotifier()),
+                ChannelChangeNotices::recordedBy(),
             ),
             new IdentityLinker($identities, new SymfonyUuidGenerator(), $clock),
             new RecordingEventDispatcher(),
@@ -94,6 +92,7 @@ final class OneDomainRuleTest extends TestCase
             new WritesAsTheyCome(),
             new SymfonyUuidGenerator(),
             new UpstreamMemberships(new InMemoryGroupMembershipRepository(), new InMemoryGroupMembershipRepository(), new SymfonyUuidGenerator(), $clock),
+            ChannelChangeNotices::recordedBy(),
         );
     }
 

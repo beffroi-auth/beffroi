@@ -1406,6 +1406,9 @@ services:
     test.beffroi.self_description:
         alias: Beffroi\Core\Application\Identity\SelfDescription
         public: true
+    test.beffroi.channel_change_notice:
+        alias: Beffroi\Core\Application\Notification\ChannelChangeNotice
+        public: true
     test.beffroi.address_confirmation_delivery:
         alias: App\MessageHandler\SendAddressConfirmationHandler
         public: true
