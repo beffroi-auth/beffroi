@@ -1545,6 +1545,14 @@
         <source>profile.nothing</source>
         <target>Inget</target>
       </trans-unit>
+      <trans-unit id="profile.held_by.provider" resname="profile.held_by.provider">
+        <source>profile.held_by.provider</source>
+        <target>Hanteras av identitetsleverantören {name}</target>
+      </trans-unit>
+      <trans-unit id="profile.held_by.directory" resname="profile.held_by.directory">
+        <source>profile.held_by.directory</source>
+        <target>Hanteras av katalogen {name}</target>
+      </trans-unit>
       <trans-unit id="profile.birthdate.example" resname="profile.birthdate.example">
         <source>profile.birthdate.example</source>
         <target>1815-12-10 eller 1815</target>
