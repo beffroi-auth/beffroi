@@ -18,9 +18,15 @@ final readonly class Conjunction implements FilterInterface
     ) {
     }
 
+    /**
+     * Section 6.8: both sides are evaluated, whatever the first answers.
+     */
     public function matches(Representation $resource): bool
     {
-        return $this->left->matches($resource) && $this->right->matches($resource);
+        $left = $this->left->matches($resource);
+        $right = $this->right->matches($resource);
+
+        return $left && $right;
     }
 
     public function comparesBeyondIdentifiers(): bool

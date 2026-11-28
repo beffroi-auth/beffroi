@@ -9,7 +9,6 @@ use Beffroi\Scim\Domain\Filter\Database\ComparedInTheDatabase;
 use Beffroi\Scim\Domain\Filter\Database\DatabaseConditionInterface;
 use Beffroi\Scim\Domain\Filter\Database\NoResource;
 use Beffroi\Scim\Domain\Filter\Value\ComparableInterface;
-use function array_any;
 
 /**
  * RFC 7644 §3.4.2.2, attrExp with a compareOp: it matches when one value of the attribute holds (Table 3).
@@ -26,14 +25,21 @@ final readonly class Comparison implements FilterInterface
     ) {
     }
 
+    /**
+     * Section 6.8: every value is compared, whatever the first ones answer.
+     */
     public function matches(Representation $resource): bool
     {
         $operand = $this->operand;
         if ($operand === null) {
             return $this->operator->holdsAgainstNothing($resource->values($this->path) !== []);
         }
+        $holds = false;
+        foreach ($resource->comparables($this->path) as $value) {
+            $holds = $this->operator->holds($value, $operand) || $holds;
+        }
 
-        return array_any($resource->comparables($this->path), fn (ComparableInterface $value): bool => $this->operator->holds($value, $operand));
+        return $holds;
     }
 
     public function comparesBeyondIdentifiers(): bool

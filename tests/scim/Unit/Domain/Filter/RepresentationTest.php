@@ -23,7 +23,7 @@ final class RepresentationTest extends TestCase
     {
         // Given
         $palette = new CountedColours();
-        $filter = FilterParser::parse('colours co "x" or colours co "y" or colours sw "z" or colours eq "w"', $palette);
+        $filter = FilterParser::parse('colours eq "x" or colours eq "y" or colours ne "z" or colours eq "w"', $palette);
 
         // When
         $filter->matches(new Representation(['colours' => ['red', 'green', 'blue']]));

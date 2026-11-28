@@ -8,16 +8,19 @@ use Beffroi\Scim\Domain\Filter\Attribute\AttributeDefinition;
 use Beffroi\Scim\Domain\Filter\Literal;
 use Beffroi\Scim\Domain\Filter\Value\CaseInsensitiveStringType;
 use Beffroi\Scim\Domain\Filter\Value\ComparableInterface;
-use Beffroi\Scim\Domain\Filter\Value\SubstringKindInterface;
+use Beffroi\Scim\Domain\Filter\Value\ValueKindInterface;
 use Beffroi\Scim\Domain\Resource\ResourceTypeInterface;
 use Beffroi\Scim\Domain\Schema\SchemaInterface;
 
 /**
- * A resource type of one multi-valued attribute, "colours", whose kind counts the values of a resource it reads.
+ * A resource type whose kind counts the values of a resource it reads and the comparisons made to them: two
+ * multi-valued attributes, "colours" and "shades", and "tints", whose values have a "name".
  */
-final class CountedColours implements ResourceTypeInterface, SubstringKindInterface
+final class CountedColours implements ResourceTypeInterface, ValueKindInterface
 {
     public int $valuesRead = 0;
+
+    public int $comparisons = 0;
 
     public function name(): string
     {
@@ -36,7 +39,11 @@ final class CountedColours implements ResourceTypeInterface, SubstringKindInterf
 
     public function attributes(SchemaInterface $schema): array
     {
-        return [AttributeDefinition::multiValued('colours', $this)];
+        return [
+            AttributeDefinition::multiValued('colours', $this),
+            AttributeDefinition::multiValued('shades', $this),
+            AttributeDefinition::complex('tints', [AttributeDefinition::singular('name', $this)], true),
+        ];
     }
 
     public function isAPerson(): bool
@@ -53,6 +60,6 @@ final class CountedColours implements ResourceTypeInterface, SubstringKindInterf
     {
         ++$this->valuesRead;
 
-        return new CaseInsensitiveStringType()->value($value);
+        return new CountedComparison(new CaseInsensitiveStringType()->value($value), $this);
     }
 }
