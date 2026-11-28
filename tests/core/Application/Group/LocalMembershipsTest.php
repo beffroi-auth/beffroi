@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Beffroi\Core\Tests\Application\Group;
 
+use Beffroi\Core\Domain\Author\TheHost;
+use Beffroi\Core\Domain\Author\AnAdministrator;
 use Beffroi\Core\Application\Group\LocalMemberships;
 use Beffroi\Core\Bridge\InMemory\InMemoryGroupMembershipRepository;
 use Beffroi\Core\Bridge\Uid\SymfonyUuidGenerator;
@@ -13,6 +15,7 @@ use Beffroi\Core\Domain\Group\GroupSource;
 use Beffroi\Core\Domain\Identity\User;
 use Beffroi\Core\Domain\Tenant\Tenant;
 use Beffroi\Core\Exception\GroupMembershipException;
+use Beffroi\Core\Port\GroupMembershipRepositoryInterface;
 use Beffroi\Core\Domain\Event\GroupMembershipAdded;
 use Beffroi\Core\Domain\Event\GroupMembershipRemoved;
 use Beffroi\Core\Domain\Identity\Subject;
@@ -59,16 +62,16 @@ final class LocalMembershipsTest extends TestCase
      * Decision 0038: a membership can make an administrator, so the person reads that it changed.
      */
     #[Test]
-    public function aMembershipAddedFromTheConsoleIsAnActOfThePersonThatNamesNobody(): void
+    public function aMembershipAddedFromTheConsoleIsAnActOfThePersonThatNamesTheHost(): void
     {
         // When
         $this->local->add($this->group, $this->user, Fixtures::context());
 
         // Then
-        static::assertSame(
-            [[$this->user->subject->value, 'administrators', null]],
+        static::assertEquals(
+            [[$this->user->subject->value, $this->group->id, 'administrators', new TheHost()]],
             array_map(
-                static fn (GroupMembershipAdded $act): array => [$act->subject()->value, $act->group, $act->author()?->value],
+                static fn (GroupMembershipAdded $act): array => [$act->subject()->value, $act->groupId, $act->group, $act->author()],
                 $this->events->of(GroupMembershipAdded::class),
             ),
         );
@@ -81,7 +84,7 @@ final class LocalMembershipsTest extends TestCase
         $this->local->addByAnAdministrator($this->group, $this->user, new Subject('administrator-subject'), Fixtures::context());
 
         // Then
-        static::assertSame('administrator-subject', $this->events->of(GroupMembershipAdded::class)[0]->author()?->value);
+        static::assertEquals(new AnAdministrator(new Subject('administrator-subject')), $this->events->of(GroupMembershipAdded::class)[0]->author());
     }
 
     #[Test]
@@ -94,10 +97,10 @@ final class LocalMembershipsTest extends TestCase
         $this->local->remove($this->group, $this->user, Fixtures::context());
 
         // Then
-        static::assertSame(
-            [[$this->user->subject->value, 'administrators', null]],
+        static::assertEquals(
+            [[$this->user->subject->value, $this->group->id, 'administrators', new TheHost()]],
             array_map(
-                static fn (GroupMembershipRemoved $act): array => [$act->subject()->value, $act->group, $act->author()?->value],
+                static fn (GroupMembershipRemoved $act): array => [$act->subject()->value, $act->groupId, $act->group, $act->author()],
                 $this->events->of(GroupMembershipRemoved::class),
             ),
         );
@@ -113,7 +116,7 @@ final class LocalMembershipsTest extends TestCase
         $this->local->removeByAnAdministrator($this->group, $this->user, new Subject('administrator-subject'), Fixtures::context());
 
         // Then
-        static::assertSame('administrator-subject', $this->events->of(GroupMembershipRemoved::class)[0]->author()?->value);
+        static::assertEquals(new AnAdministrator(new Subject('administrator-subject')), $this->events->of(GroupMembershipRemoved::class)[0]->author());
     }
 
     #[Test]
@@ -198,6 +201,36 @@ final class LocalMembershipsTest extends TestCase
         $this->local->remove($this->group, $this->user, Fixtures::context());
     }
 
+    #[Test]
+    public function aMembershipAnotherRemovalTookAwayFirstIsRefusedAsOneThePersonDoesNotHold(): void
+    {
+        // Given
+        $this->local->add($this->group, $this->user, Fixtures::context());
+
+        // Then
+        $this->expectException(GroupMembershipException::class);
+        $this->expectExceptionMessageIs('This person is not a member of the group "administrators".');
+
+        // When
+        $this->removedMeanwhile()->remove($this->group, $this->user, Fixtures::context());
+    }
+
+    #[Test]
+    public function aMembershipAnotherRemovalTookAwayFirstIsNotAnnouncedAgain(): void
+    {
+        // Given
+        $this->local->add($this->group, $this->user, Fixtures::context());
+
+        // When
+        try {
+            $this->removedMeanwhile()->remove($this->group, $this->user, Fixtures::context());
+        } catch (GroupMembershipException) {
+        }
+
+        // Then
+        static::assertSame([], $this->events->of(GroupMembershipRemoved::class));
+    }
+
     /**
      * The next assertion of the upstream provider would write it again.
      */
@@ -213,5 +246,32 @@ final class LocalMembershipsTest extends TestCase
 
         // When
         $this->local->remove($this->group, $this->user, Fixtures::context());
+    }
+
+    /**
+     * The use case on a store whose row another removal deleted between the reading and the deletion.
+     */
+    private function removedMeanwhile(): LocalMemberships
+    {
+        $writer = new readonly class($this->memberships) implements GroupMembershipRepositoryInterface {
+            public function __construct(
+                private GroupMembershipRepositoryInterface $stored,
+            ) {
+            }
+
+            public function save(GroupMembership $membership): void
+            {
+                $this->stored->save($membership);
+            }
+
+            public function remove(GroupMembership $membership): bool
+            {
+                $this->stored->remove($membership);
+
+                return false;
+            }
+        };
+
+        return new LocalMemberships($writer, $this->memberships, new SymfonyUuidGenerator(), $this->clock, $this->events);
     }
 }
