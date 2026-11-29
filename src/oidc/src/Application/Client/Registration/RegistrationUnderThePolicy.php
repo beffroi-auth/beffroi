@@ -131,14 +131,14 @@ final readonly class RegistrationUnderThePolicy
                 'client_id' => $clientId,
             ]);
         }
-        $kept = self::described($sent);
+        $keptMetadata = self::described($sent);
         if ($statement !== null) {
             // Written last, so that no source in front answers another statement than the one the registration was read with.
-            $kept[SoftwareStatementAuthorization::MEMBER] = $statement;
+            $keptMetadata[SoftwareStatementAuthorization::MEMBER] = $statement;
         }
 
         return new KeptRegistration(
-            $kept,
+            $keptMetadata,
             $assigned->members(),
             $inFront === [] ? null : self::described($inFront),
             $secret,

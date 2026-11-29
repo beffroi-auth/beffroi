@@ -243,7 +243,8 @@ All notable changes to this project are documented in this file, in reverse chro
   registration was read with, whatever the request carries in its place. A client registered under 0.1.0 keeps what
   0.1.0 stored until its next replacement: registered by a mode that reads no statement, it is still answered the
   statement it sent on a read, and loses it at that replacement; registered on a statement that a replacement under
-  0.1.0 overwrote or dropped, it keeps what that replacement left.
+  0.1.0 overwrote or dropped, it keeps what that replacement left; registered on a statement that itself carried a
+  `software_statement`, it keeps the one carried, which 0.1.0 stored in place of the statement verified.
 
 ## 0.1.0 - 2026-11-26
 
