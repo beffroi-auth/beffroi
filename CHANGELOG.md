@@ -74,9 +74,9 @@ All notable changes to this project are documented in this file, in reverse chro
   request being read as a request object under both; each refusal names the member. A backchannel authentication
   request of that client that is not signed, or is signed with another algorithm, is refused with `invalid_request`,
   whatever `require_signed_request_object` says (decision 0006), and a request refused for its algorithm leaves its
-  `jti` unused (`ClientRegistration::$backchannelAuthenticationRequestSigning`, a new last optional argument). A
-  client that registers none is read as before. `backchannel_user_code_parameter` is a boolean without effect while the provider
-  announces `backchannel_user_code_parameter_supported` false.
+  `jti` unused (`ClientRegistration::$backchannelAuthenticationRequestSigning`, its last, optional argument, after
+  `$defaultAcrValues`). A client that registers none is read as before. `backchannel_user_code_parameter` is a
+  boolean without effect while the provider announces `backchannel_user_code_parameter_supported` false.
 
 ### Changed
 
@@ -127,7 +127,8 @@ All notable changes to this project are documented in this file, in reverse chro
 - `beffroi/oidc`, `beffroi/beffroi`: a client registered under 0.1.1 with a member 0.1.0 does not read, such as
   `application_type` or `token_endpoint_auth_signing_alg`, is served as no client after a rollback to 0.1.0, whose
   reader refuses a stored member it does not know.
-- `beffroi/oidc`: `ClientRegistration` takes `$defaultMaxAge` and `$defaultAcrValues` as its last, optional arguments.
+- `beffroi/oidc`: `ClientRegistration` takes `$defaultMaxAge` and `$defaultAcrValues` as optional arguments, after
+  `$assertionSigningAlgorithm`.
   `DeviceApproval` takes an `ApprovalAuthenticationRequirement` as its last, optional argument, which the application
   wires; without it, a session of any age that proves anything approves, as under 0.1.0.
   `ApprovalAuthenticationRequirement` takes any `ApprovableRequestInterface`, which `BackchannelAuthenticationRecord`
