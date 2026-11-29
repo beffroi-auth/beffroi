@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Symfony\Functional\Doctrine;
 
+use Doctrine\Common\EventManager;
 use App\Doctrine\EntityManagers;
 use App\Doctrine\RowVersions;
 use App\Message\RaiseTheVersionsOfGroups;
@@ -104,10 +105,14 @@ final class RaisedVersionsTest extends DatabaseTestCase
         $default = self::entityManager();
         $configuration = clone $default->getConnection()->getConfiguration();
         $configuration->setMiddlewares([...$configuration->getMiddlewares(), new FirstUpdateFails()]);
+        $file = static::getContainer()->getParameter('beffroi_test.database');
+        static::assertIsString($file);
+        $events = $default->getEventManager();
+        static::assertInstanceOf(EventManager::class, $events);
         $manager = new EntityManager(
-            DriverManager::getConnection($default->getConnection()->getParams(), $configuration),
+            DriverManager::getConnection(['driver' => 'pdo_sqlite', 'path' => $file], $configuration),
             $default->getConfiguration(),
-            $default->getEventManager(),
+            $events,
         );
         $registry = static::createStub(ManagerRegistry::class);
         $registry->method('getManagerForClass')->willReturn($manager);

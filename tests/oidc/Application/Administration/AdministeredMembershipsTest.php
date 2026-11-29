@@ -107,7 +107,13 @@ final class AdministeredMembershipsTest extends TestCase
             $this->groups,
             new PersonsOfTheTenant($this->users),
             $this->memberships,
-            new LocalMemberships($writer, $this->memberships, new SymfonyUuidGenerator(), new MockClock(), new RecordingEventDispatcher()),
+            new LocalMemberships(
+                Fixtures::membershipWrites($this->users, $writer),
+                $this->memberships,
+                new SymfonyUuidGenerator(),
+                new MockClock(),
+                new RecordingEventDispatcher(),
+            ),
             new ConfigurationAdministratorGroups($this->tenant->slug),
         );
     }

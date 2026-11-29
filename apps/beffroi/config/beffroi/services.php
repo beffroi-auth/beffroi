@@ -1257,7 +1257,10 @@ return static function (ContainerConfigurator $container): void {
     foreach ([JournalChain::class, ClaimHistoryChain::class, DisclosureChain::class] as $chain) {
         $services->set('beffroi.doctor.chain.' . $chain, ChainHoldsTogether::class)->arg('$chain', service($chain))->tag('beffroi.doctor_check');
     }
-    $services->set(ParkedVersionRaises::class)->args([service('messenger.receiver_locator'), service('doctrine.dbal.default_connection')])->tag('beffroi.doctor_check');
+    $services
+        ->set(ParkedVersionRaises::class)
+        ->args([service('messenger.receiver_locator'), service('doctrine.dbal.default_connection')])
+        ->tag('beffroi.doctor_check');
     $services->set(NamedChain::class)->arg('$chains', tagged_iterator('beffroi.chain'));
     $services
         ->set(NotificationsLanePatience::class)

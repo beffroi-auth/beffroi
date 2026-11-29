@@ -44,8 +44,13 @@ final readonly class VersionRaisedInTheRow
         if (! $at instanceof DateTimeImmutable) {
             throw new LogicException(sprintf('A %s carries no last change.', $entity::class));
         }
-        $read = $this->versions->raiseIn($manager, $entity::class, $metadata->getFieldValue($entity, $metadata->getSingleIdentifierFieldName()), $is - $was, $at)
-            ?? throw new LogicException(sprintf('The row of a %s was written and is gone.', $entity::class));
+        $read = $this->versions->raiseIn(
+            $manager,
+            $entity::class,
+            $metadata->getFieldValue($entity, $metadata->getSingleIdentifierFieldName()),
+            $is - $was,
+            $at,
+        ) ?? throw new LogicException(sprintf('The row of a %s was written and is gone.', $entity::class));
         foreach ([RowVersions::VERSION => $read[0], RowVersions::UPDATED_AT => $read[1]] as $field => $value) {
             $metadata->setFieldValue($entity, $field, $value);
             $unitOfWork->setOriginalEntityProperty(spl_object_id($entity), $field, $value);

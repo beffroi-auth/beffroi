@@ -281,7 +281,9 @@ final class GroupMembershipsTest extends DatabaseTestCase
      */
     private static function versionInTheRow(string $table, Uuid $id): int
     {
-        $version = self::entityManager()->getConnection()->fetchOne('SELECT version FROM ' . $table . ' WHERE id = ?', [$id], [UuidType::NAME]);
+        $version = self::entityManager()
+            ->getConnection()
+            ->fetchOne('SELECT version FROM ' . $table . ' WHERE id = ?', [$id], [UuidType::NAME]);
         static::assertIsInt($version);
 
         return $version;

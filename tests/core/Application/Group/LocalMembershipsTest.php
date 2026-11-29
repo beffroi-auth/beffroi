@@ -364,6 +364,12 @@ final class LocalMembershipsTest extends TestCase
             }
         };
 
-        return new LocalMemberships(Fixtures::membershipWrites(new InMemoryUserRepository(), $writer), $this->memberships, new SymfonyUuidGenerator(), $this->clock, $this->events);
+        return new LocalMemberships(
+            Fixtures::membershipWrites(new InMemoryUserRepository(), $writer),
+            $this->memberships,
+            new SymfonyUuidGenerator(),
+            $this->clock,
+            $this->events,
+        );
     }
 }

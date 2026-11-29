@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace Beffroi\Core\Bridge\InMemory;
 
-use Beffroi\Core\Domain\Group\Group;
-use Beffroi\Core\Domain\Identity\User;
 use Beffroi\Core\Port\VersionRaisesInterface;
 use DateTimeImmutable;
 

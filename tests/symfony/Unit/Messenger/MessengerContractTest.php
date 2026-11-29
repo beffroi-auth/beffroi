@@ -39,7 +39,15 @@ final class MessengerContractTest extends TestCase
         $routed = array_keys(MessengerContract::routing());
 
         // Then
-        foreach ([Command::class, Event::class, Notification::class, Query::class, SyncMessage::class, DomainEventInterface::class, VersionRaise::class] as $marker) {
+        foreach ([
+            Command::class,
+            Event::class,
+            Notification::class,
+            Query::class,
+            SyncMessage::class,
+            DomainEventInterface::class,
+            VersionRaise::class,
+        ] as $marker) {
             static::assertContains($marker, $routed);
         }
         static::assertCount(7, $routed);
@@ -52,12 +60,21 @@ final class MessengerContractTest extends TestCase
     public function theRaisesOfAVersionHaveAQueueOfTheDatabaseWhateverTheLanesAre(): void
     {
         // Given
-        $transports = self::transports();
+        $raises = self::transports()[MessengerContract::VERSION_RAISES] ?? null;
+        static::assertIsArray($raises);
 
         // When / Then
         static::assertSame(
-            [MessengerContract::VERSION_RAISES, 'doctrine://default?table_name=messenger_messages&queue_name=version_raises', MessengerContract::VERSION_RAISES_RETRIES],
-            [MessengerContract::routing()[VersionRaise::class] ?? null, $transports[MessengerContract::VERSION_RAISES]['dsn'] ?? null, $transports[MessengerContract::VERSION_RAISES]['retry_strategy'] ?? null],
+            [
+                MessengerContract::VERSION_RAISES,
+                'doctrine://default?table_name=messenger_messages&queue_name=version_raises',
+                MessengerContract::VERSION_RAISES_RETRIES,
+            ],
+            [
+                MessengerContract::routing()[VersionRaise::class] ?? null,
+                $raises['dsn'] ?? null,
+                $raises['retry_strategy'] ?? null,
+            ],
         );
     }
 

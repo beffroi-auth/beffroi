@@ -42,7 +42,14 @@ final class ParkedVersionRaisesTest extends KernelTestCase
 
         // Then
         static::assertSame(
-            [false, ['1 message(s) raising versions ran out of their attempts and wait in the failure transport.', ParkedVersionRaises::WHAT_IT_COSTS, ParkedVersionRaises::WHAT_TO_DO]],
+            [
+                false,
+                [
+                    '1 message(s) raising versions ran out of their attempts and wait in the failure transport.',
+                    ParkedVersionRaises::WHAT_IT_COSTS,
+                    ParkedVersionRaises::WHAT_TO_DO,
+                ],
+            ],
             [$finding->green, $finding->lines],
         );
     }

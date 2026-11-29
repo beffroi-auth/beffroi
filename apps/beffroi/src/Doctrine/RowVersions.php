@@ -74,10 +74,12 @@ final readonly class RowVersions
         $row = $connection->fetchNumeric(sprintf('SELECT %s, %s FROM %s WHERE %s = ?', $version, $updatedAt, $table, $idColumn), [$id], [$idType]);
         $platform = $connection->getDatabasePlatform();
         $types = $connection->getConfiguration()->getTypeProvider();
-        $read = $row === false ? [null, null] : [
-            $types->get($versionType)->convertToPHPValue($row[0], $platform),
-            $types->get($atType)->convertToPHPValue($row[1], $platform),
-        ];
+        $read = $row === false
+            ? [null, null]
+            : [
+                $types->get($versionType)->convertToPHPValue($row[0], $platform),
+                $types->get($atType)->convertToPHPValue($row[1], $platform),
+            ];
         if (! is_int($read[0]) || ! $read[1] instanceof DateTimeImmutable) {
             throw new LogicException(sprintf('The row of a %s holds no version or no last change.', $class));
         }

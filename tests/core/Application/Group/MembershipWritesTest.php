@@ -16,7 +16,6 @@ use Beffroi\Core\Port\UserRepositoryInterface;
 use Beffroi\Core\Port\VersionRaisesInterface;
 use Beffroi\Core\Tests\Fixture\Fixtures;
 use Beffroi\Core\Tests\Fixture\WritesAsTheyCome;
-use function array_map;
 use Closure;
 use function implode;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -66,10 +65,10 @@ final class MembershipWritesTest extends TestCase
             [
                 1,
                 [
-                    ['left sales of alice', true],
+                    ['left sales of alice',   true],
                     ['joined staff of alice', true],
-                    ['alice', true],
-                    ['raise sales, staff', true],
+                    ['alice',                 true],
+                    ['raise sales, staff',    true],
                 ],
             ],
             [$this->writes->units, $this->written],
@@ -107,8 +106,8 @@ final class MembershipWritesTest extends TestCase
                 [
                     ['left staff of carol', true],
                     ['joined staff of bob', true],
-                    ['staff', true],
-                    ['raise carol, bob', true],
+                    ['staff',               true],
+                    ['raise carol, bob',    true],
                 ],
             ],
             [$this->writes->units, $this->written],
@@ -131,7 +130,7 @@ final class MembershipWritesTest extends TestCase
     /**
      * RFC 7644 §3.14
      *
-     * @param Closure(MembershipWrites, User, Group): void $write
+     * @param Closure(MembershipWrites, User, Group): mixed $write
      */
     #[Test]
     #[DataProvider('provideWritesOfNoMembership')]
@@ -145,7 +144,7 @@ final class MembershipWritesTest extends TestCase
     }
 
     /**
-     * @return iterable<string, array{Closure(MembershipWrites, User, Group): void}>
+     * @return iterable<string, array{Closure(MembershipWrites, User, Group): mixed}>
      */
     public static function provideWritesOfNoMembership(): iterable
     {
@@ -159,12 +158,18 @@ final class MembershipWritesTest extends TestCase
         $users->method('save')->willReturnCallback(fn (User $user): null => $this->record($user->username));
         $memberships = static::createStub(GroupMembershipRepositoryInterface::class);
         $memberships->method('save')->willReturnCallback(fn (GroupMembership $joined): null => $this->record('joined ' . self::named($joined)));
-        $memberships->method('remove')->willReturnCallback(fn (GroupMembership $left): bool => $this->record('left ' . self::named($left)) === null && $removes);
+        $memberships
+            ->method('remove')
+            ->willReturnCallback(function (GroupMembership $left) use ($removes): bool {
+                $this->record('left ' . self::named($left));
+
+                return $removes;
+            });
         $groups = static::createStub(GroupRepositoryInterface::class);
         $groups->method('save')->willReturnCallback(fn (Group $group): null => $this->record($group->name));
         $versions = static::createStub(VersionRaisesInterface::class);
-        $versions->method('raiseThePersons')->willReturnCallback(fn (array $users): null => $this->record('raise ' . implode(', ', array_map(static fn (User $user): string => $user->username, $users))));
-        $versions->method('raiseTheGroups')->willReturnCallback(fn (array $groups): null => $this->record('raise ' . implode(', ', array_map(static fn (Group $group): string => $group->name, $groups))));
+        $versions->method('raiseThePersons')->willReturnCallback(fn (array $users): null => $this->record('raise ' . self::namesOf($users)));
+        $versions->method('raiseTheGroups')->willReturnCallback(fn (array $groups): null => $this->record('raise ' . self::namesOf($groups)));
 
         return new MembershipWrites($users, $memberships, $groups, $this->writes, $versions);
     }
@@ -174,6 +179,23 @@ final class MembershipWritesTest extends TestCase
         $this->written[] = [$write, $this->writes->open];
 
         return null;
+    }
+
+    /**
+     * @param array<mixed> $resources
+     */
+    private static function namesOf(array $resources): string
+    {
+        $names = [];
+        foreach ($resources as $resource) {
+            $names[] = match (true) {
+                $resource instanceof User => $resource->username,
+                $resource instanceof Group => $resource->name,
+                default => '?',
+            };
+        }
+
+        return implode(', ', $names);
     }
 
     private static function named(GroupMembership $membership): string

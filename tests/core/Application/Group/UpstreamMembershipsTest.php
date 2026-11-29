@@ -126,7 +126,12 @@ final class UpstreamMembershipsTest extends TestCase
                 return false;
             }
         };
-        $upstream = new UpstreamMemberships($this->memberships, Fixtures::membershipWrites(new InMemoryUserRepository(), $removedMeanwhile), new SymfonyUuidGenerator(), $this->clock);
+        $upstream = new UpstreamMemberships(
+            $this->memberships,
+            Fixtures::membershipWrites(new InMemoryUserRepository(), $removedMeanwhile),
+            new SymfonyUuidGenerator(),
+            $this->clock,
+        );
 
         // When
         $change = $upstream->replace($this->user, ['admins-guid'], $this->mapping);

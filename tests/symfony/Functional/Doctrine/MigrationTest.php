@@ -584,7 +584,12 @@ final class MigrationTest extends DatabaseTestCase
 
                     continue;
                 }
-                if (str_starts_with($statement, 'DELETE FROM ') || str_starts_with($statement, 'UPDATE ') || str_starts_with($statement, 'SET ') || self::isARoutine($statement)) {
+                if (
+                    str_starts_with($statement, 'DELETE FROM ')
+                    || str_starts_with($statement, 'UPDATE ')
+                    || str_starts_with($statement, 'SET ')
+                    || self::isARoutine($statement)
+                ) {
                     continue;
                 }
                 $statements[] = $statement;

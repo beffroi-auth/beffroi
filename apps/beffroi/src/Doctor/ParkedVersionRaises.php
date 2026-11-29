@@ -69,7 +69,11 @@ final readonly class ParkedVersionRaises implements CheckInterface
         if ($failed instanceof DoctrineTransport) {
             $raises = array_map(static fn (string $class): string => '%' . substr((string) strrchr($class, '\\'), 1) . '%', self::RAISES);
             $count = $this->database->fetchOne(
-                sprintf('SELECT COUNT(*) FROM %s WHERE queue_name = ? AND (%s)', MessengerContract::FAILURE_TABLE, implode(' OR ', array_map(static fn (): string => 'headers LIKE ?', $raises))),
+                sprintf(
+                    'SELECT COUNT(*) FROM %s WHERE queue_name = ? AND (%s)',
+                    MessengerContract::FAILURE_TABLE,
+                    implode(' OR ', array_map(static fn (): string => 'headers LIKE ?', $raises)),
+                ),
                 [MessengerContract::FAILURE_TRANSPORT, ...$raises],
             );
 
