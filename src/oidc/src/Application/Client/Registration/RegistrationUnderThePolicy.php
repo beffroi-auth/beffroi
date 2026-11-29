@@ -91,9 +91,11 @@ final readonly class RegistrationUnderThePolicy
         unset($members[SoftwareStatementAuthorization::MEMBER]);
         $sent = [...$inFront, new RegisteredMembers($members)];
         $ignored = $this->reader->unknownIn(new ClientMetadata($sent));
+        $overridden = $this->reader->overriddenIn(new ClientMetadata($sent));
+        $leftOut = [...$ignored, ...$overridden];
         // A source of another kind keeps what it carries, and the reader refuses what it does not understand.
         $understood = static fn (ClientMetadataSourceInterface $source): ClientMetadataSourceInterface => $source instanceof SentMembersInterface
-            ? $source->without($ignored)
+            ? $source->without($leftOut)
             : $source;
         $inFront = array_map($understood, $inFront);
         $sent = array_map($understood, $sent);
@@ -120,12 +122,16 @@ final readonly class RegistrationUnderThePolicy
         $this->tenantOffer->assertHolds($tenant, $registration, $metadata);
         $this->tenantKeys->assertHolds($tenant, $registration, $metadata);
         $this->sector->assertHolds($registration, $metadata);
-        if ($ignored !== []) {
-            $this->logger->notice('The client "{client_id}" sent members this provider does not understand, left out of its registration (RFC 7591 section 2): {members}', [
-                'client_id' => $clientId,
-                'members' => implode(', ', array_map(static fn (string $member): string => '"' . $member . '"', $ignored)),
-            ]);
-        }
+        $this->leftOut(
+            'The client "{client_id}" sent members this provider does not understand, left out of its registration (RFC 7591 section 2): {members}',
+            $clientId,
+            $ignored,
+        );
+        $this->leftOut(
+            'The client "{client_id}" sent members a deployment or an authority writes for it, left out of its registration (RFC 7591 section 3.1.1): {members}',
+            $clientId,
+            $overridden,
+        );
         if ($carried !== null && $carried !== $statement) {
             $this->logger->notice('The client "{client_id}" sent a software_statement nobody read, left out of its registration (RFC 7591 section 3.1.1).', [
                 'client_id' => $clientId,
@@ -144,6 +150,20 @@ final readonly class RegistrationUnderThePolicy
             $secret,
             $drawn,
         );
+    }
+
+    /**
+     * @param list<string> $members
+     */
+    private function leftOut(string $message, string $clientId, array $members): void
+    {
+        if ($members === []) {
+            return;
+        }
+        $this->logger->notice($message, [
+            'client_id' => $clientId,
+            'members' => implode(', ', array_map(static fn (string $member): string => '"' . $member . '"', $members)),
+        ]);
     }
 
     /**

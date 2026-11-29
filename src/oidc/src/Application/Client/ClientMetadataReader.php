@@ -405,13 +405,7 @@ final readonly class ClientMetadataReader
      */
     private function variants(string $clientId, string $member, ClientMetadata $metadata, callable $read): array
     {
-        $tags = [];
-        foreach ($metadata->members() as $variant) {
-            $tagged = self::taggedOf($variant);
-            if ($tagged !== null && $tagged[0] === $member && $metadata->has($variant)) {
-                $tags[$variant] = strtolower($tagged[1]);
-            }
-        }
+        $tags = self::tagsOf($member, $metadata);
         if (count($tags) > self::MOST_VALUES) {
             throw new InvalidClientMetadataException(
                 $member,
@@ -419,15 +413,15 @@ final readonly class ClientMetadataReader
                 sprintf('The client "%s" registers its %s in %d languages at most.', $clientId, $member, self::MOST_VALUES),
             );
         }
-        $vouched = array_any(
-            [$member, ...array_keys($tags)],
-            static fn (string $variant): bool => $metadata->has($variant) && ! $metadata->isSelfAsserted($variant),
-        );
+        $vouched = self::isVouchedFor([$member, ...array_keys($tags)], $metadata);
         $heard = static fn (string $variant): bool => ! $vouched || ! $metadata->isSelfAsserted($variant);
 
         $values = [];
         $seen = [];
         foreach ($tags as $variant => $tag) {
+            if (! $heard($variant)) {
+                continue;
+            }
             if (in_array($tag, $seen, true)) {
                 throw new InvalidClientMetadataException(
                     $variant,
@@ -441,13 +435,63 @@ final readonly class ClientMetadataReader
                 );
             }
             $seen[] = $tag;
-            $value = $heard($variant) ? $read($variant) : null;
+            $value = $read($variant);
             if ($value !== null) {
                 $values[$tag] = $value;
             }
         }
 
         return [$heard($member) ? $read($member) : null, $values];
+    }
+
+    /**
+     * RFC 7591 §3.1.1
+     *
+     * The variants a client sent itself of a member that a deployment declares or an authority signs, which a reading
+     * ignores.
+     *
+     * @return list<string>
+     */
+    public function overriddenIn(ClientMetadata $metadata): array
+    {
+        $overridden = [];
+        foreach (self::HUMAN_READABLE as $member) {
+            $variants = [$member, ...array_keys(self::tagsOf($member, $metadata))];
+            if (! self::isVouchedFor($variants, $metadata)) {
+                continue;
+            }
+            foreach ($variants as $variant) {
+                if ($metadata->has($variant) && $metadata->isSelfAsserted($variant)) {
+                    $overridden[] = $variant;
+                }
+            }
+        }
+
+        return $overridden;
+    }
+
+    /**
+     * @return array<string, string> the tag in lower case of each "<member>#<tag>" a source carries, by variant
+     */
+    private static function tagsOf(string $member, ClientMetadata $metadata): array
+    {
+        $tags = [];
+        foreach ($metadata->members() as $variant) {
+            $tagged = self::taggedOf($variant);
+            if ($tagged !== null && $tagged[0] === $member && $metadata->has($variant)) {
+                $tags[$variant] = strtolower($tagged[1]);
+            }
+        }
+
+        return $tags;
+    }
+
+    /**
+     * @param list<string> $variants
+     */
+    private static function isVouchedFor(array $variants, ClientMetadata $metadata): bool
+    {
+        return array_any($variants, static fn (string $variant): bool => $metadata->has($variant) && ! $metadata->isSelfAsserted($variant));
     }
 
     /**

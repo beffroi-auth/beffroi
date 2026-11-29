@@ -31,7 +31,10 @@ final readonly class RequestParameters
     public const string TEXT_PATTERN = '/^[^\p{Cc}]+$/Du';
 
     /**
-     * RFC 5646 §2.1, loosely
+     * RFC 4647 §2.1, a basic language range
+     *
+     * Not the grammar of LanguageTag: "ui_locales" is a preference matched against the served locales (OIDC Core
+     * §3.1.2.1), and a range that is no well-formed tag, such as "fr-1", still names the language it is matched by.
      */
     public const string LANGUAGE_TAG_PATTERN = '/^[A-Za-z]{1,8}(?:-[A-Za-z0-9]{1,8})*$/D';
 
