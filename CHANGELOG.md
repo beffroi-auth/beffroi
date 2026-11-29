@@ -15,14 +15,12 @@ All notable changes to this project are documented in this file, in reverse chro
   redirect URI of a request assures the identity of the client (RFC 8252 section 8.6).
   `SharedIdentity::isSharedThrough()` reads it for an authorization request.
 - `beffroi/oidc`: a registration reads `introspection_signed_response_alg`, `introspection_encrypted_response_alg` and
-  `introspection_encrypted_response_enc` (RFC 9701 section 6), and the JWT introspection responses of that client are
-  signed with its algorithm, then encrypted to one of its keys when it registered an encryption, a nested JWT. An
-  `enc` without its `alg` is refused, and so is an `alg` without its `enc`, the A128CBC-HS256 the section defaults to
-  not being wired, as for the other documents. Left unnamed, the algorithm is the first the provider is wired with,
-  RS256 in the application, which is the default of section 6. The discovery document announces every algorithm the
-  tenant holds a key for under `introspection_signing_alg_values_supported`, where it announced the default one alone,
-  and `introspection_encryption_alg_values_supported` and `introspection_encryption_enc_values_supported` (section 7).
-  A client declared in the configuration takes the defaults.
+  `introspection_encrypted_response_enc` (RFC 9701 section 6). The JWT introspection responses of that client are
+  signed with its algorithm, or, when it names none, with RS256 if the tenant holds a key for it and otherwise with the
+  first algorithm the tenant holds one for. A client that registered an encryption is answered a JWT signed then
+  encrypted to one of its keys, a nested JWT, whatever its `Accept` header asks; a client that registered only an
+  algorithm is answered a JWT when it asks for one (section 4). The doctor checks the algorithm a confidential client
+  names for them. A client declared in the configuration takes the defaults.
 
 ### Changed
 
@@ -48,9 +46,22 @@ All notable changes to this project are documented in this file, in reverse chro
 - `beffroi/oidc`: `IntrospectionHandler` signs a JWT response through `ClientDocumentIssuer`, which takes the place of
   its `JwsSignerInterface` and `SignatureAlgorithmsInterface` arguments; `ClientRegistration` takes the format of the
   introspection responses as its last, optional argument, signed with the default algorithm when it is omitted.
+- `beffroi/oidc`: the discovery document announces under `introspection_signing_alg_values_supported` every algorithm
+  the tenant holds a key for, where it announced the default one alone, and announces
+  `introspection_encryption_alg_values_supported` and `introspection_encryption_enc_values_supported` (RFC 9701
+  section 7).
+- `beffroi/oidc`: an `id_token_encrypted_response_alg`, `userinfo_encrypted_response_alg`,
+  `authorization_encrypted_response_alg` or `introspection_encrypted_response_alg` registered without its `enc` takes
+  A128CBC-HS256, the default OpenID Connect Registration section 2, JARM section 3 and RFC 9701 section 6 name, when
+  the provider is wired with it, and is refused otherwise, as it always was by the application, which does not wire it.
+- `beffroi/oidc`: `IntrospectionHandler` takes an `IntrospectionResponseIssuer` as its last, optional argument, which
+  the application wires; without it, a response is signed as 0.1.0 signed it. `ClientRegistration` takes the format of
+  the introspection responses as its last, optional argument.
 
 ### Deprecated
 
+- `beffroi/oidc`: the `$signer` and `$algorithms` arguments of `IntrospectionHandler`, read only without an
+  `IntrospectionResponseIssuer`. 0.2.0 removes them.
 - `beffroi/oidc`: `Beffroi\Oidc\Domain\Event\MayConcernAClientInterface`, for
   `Beffroi\Core\Domain\Event\MayConcernAClientInterface`, which it extends and which the journal reads, so that an
   event of the core names its client too. The events of the module still implement the former, which 0.2.0 removes.
