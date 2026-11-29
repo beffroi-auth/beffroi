@@ -1791,6 +1791,11 @@
                                     },
                                     "description": "Compared byte for byte with the post_logout_redirect_uri of a logout request (RP-Initiated Logout §3), but for the port of a URI in plain HTTP on 127.0.0.1 or [::1], which may vary (RFC 8252 §7.3); a URI redirect_uris accepts."
                                 },
+                                "application_type": {
+                                    "$ref": "#/$defs/types/scalar",
+                                    "default": null,
+                                    "description": "The kind of application this client is (OIDC Registration §2): \"web\", the default, or \"native\", which is sent back only to a private-use scheme or in plain HTTP to the loopback interface, on localhost too for a confidential client (RFC 8252 §7.1, §7.3, §8.3). Any other value fails at boot."
+                                },
                                 "grant_types": {
                                     "$ref": "#/$defs/types/array_null",
                                     "items": {
@@ -1819,6 +1824,11 @@
                                     "default": null,
                                     "description": "How this client authenticates at the endpoints that authenticate a client (OIDC Core §9), among the methods the provider is wired with; left out, it takes the first wired one. A name nothing authenticates with fails at boot."
                                 },
+                                "token_endpoint_auth_signing_alg": {
+                                    "$ref": "#/$defs/types/scalar",
+                                    "default": null,
+                                    "description": "The one JWS algorithm the assertions this client authenticates with are signed with (OIDC Registration §2), among those token_endpoint_auth_signing_alg_values_supported announces and the method above verifies, never \"none\"; an assertion signed otherwise is refused. Left out, any algorithm its method verifies; with a method that signs no assertion, it has no effect."
+                                },
                                 "requires_consent": {
                                     "$ref": "#/$defs/types/boolean",
                                     "default": true,
@@ -1828,6 +1838,23 @@
                                     "$ref": "#/$defs/types/boolean",
                                     "default": true,
                                     "description": "PKCE S256 is the rule; a confidential client that cannot send a code_challenge is the named exception of decision 0008, refused for a public client. A challenge the client sends is verified all the same."
+                                },
+                                "default_max_age": {
+                                    "$ref": "#/$defs/types/integer_null",
+                                    "default": null,
+                                    "description": "The age in seconds past which the person signs in again for this client when a request names no max_age (OIDC Registration §2), an approval of a device or of a backchannel request included, neither of which can name one. Left out, there is none."
+                                },
+                                "default_acr_values": {
+                                    "$ref": "#/$defs/types/array_null",
+                                    "items": {
+                                        "$ref": "#/$defs/types/scalar"
+                                    },
+                                    "description": "The authentication context classes asked by default, in order of preference, when a request names neither acr_values nor an acr claim with values (OIDC Registration §2); voluntary, and resolved against the policy of the tenant as the parameter is. A backchannel and a device approval are held to them too."
+                                },
+                                "require_auth_time": {
+                                    "$ref": "#/$defs/types/boolean",
+                                    "default": false,
+                                    "description": "Whether the ID tokens of this client carry \"auth_time\" (OIDC Registration §2); every ID token carries it, so true changes nothing."
                                 },
                                 "require_pushed_authorization_requests": {
                                     "$ref": "#/$defs/types/boolean",
@@ -1899,6 +1926,21 @@
                                     "default": null,
                                     "description": "The JWE content encryption algorithm the payload of that authorization response is encrypted with (JARM §3), among those the provider is wired with."
                                 },
+                                "introspection_signed_response_alg": {
+                                    "$ref": "#/$defs/types/scalar",
+                                    "default": null,
+                                    "description": "The JWS algorithm the JWT introspection responses of this client, as a resource server, are signed with (RFC 9701 §6), among those the tenant holds a key for. Left out, RS256 when the tenant holds a key for it, otherwise the first algorithm it holds."
+                                },
+                                "introspection_encrypted_response_alg": {
+                                    "$ref": "#/$defs/types/scalar",
+                                    "default": null,
+                                    "description": "The JWE key management algorithm those responses are encrypted to one of its keys with, once signed (RFC 9701 §6), among those the provider is wired with; every introspection response of this client is then that encrypted JWT, whatever its Accept header says. It comes with introspection_encrypted_response_enc, never alone, and the client publishes a key it can be addressed to."
+                                },
+                                "introspection_encrypted_response_enc": {
+                                    "$ref": "#/$defs/types/scalar",
+                                    "default": null,
+                                    "description": "The JWE content encryption algorithm the payload of that introspection response is encrypted with (RFC 9701 §6), among those the provider is wired with."
+                                },
                                 "access_token_format": {
                                     "$ref": "#/$defs/types/scalar",
                                     "default": null,
@@ -1954,6 +1996,16 @@
                                     "default": null,
                                     "description": "The JWS algorithm the request objects of this client are signed with (OIDC Registration §2), among those the provider is wired with; left out, any of them verifies one. The value \"none\" is the named exception of decision 0006: the objects of that client carry no signature and are read all the same, which no FAPI client registers and a client with require_signed_request_object cannot (RFC 9101 §10.5). A client that names an algorithm publishes its keys in jwks or behind a jwks_uri."
                                 },
+                                "request_object_encryption_alg": {
+                                    "$ref": "#/$defs/types/scalar",
+                                    "default": null,
+                                    "description": "The JWE key management algorithm this client may encrypt its request objects to the keys of the tenant with (OIDC Registration §2), among those request_object_encryption_alg_values_supported announces. It constrains nothing: a request object is read whatever it is encrypted with, or in clear."
+                                },
+                                "request_object_encryption_enc": {
+                                    "$ref": "#/$defs/types/scalar",
+                                    "default": null,
+                                    "description": "The JWE content encryption algorithm that goes with request_object_encryption_alg (OIDC Registration §2), among those request_object_encryption_enc_values_supported announces; never without it."
+                                },
                                 "backchannel_token_delivery_mode": {
                                     "$ref": "#/$defs/types/scalar",
                                     "default": null,
@@ -1963,6 +2015,16 @@
                                     "$ref": "#/$defs/types/scalar",
                                     "default": null,
                                     "description": "Where this provider posts the identifier of a backchannel request once it has been answered (CIBA Core §7.1, §10.2); HTTPS, or plain HTTP on a loopback host, no redirect followed. It goes with a delivery mode where the provider calls the client, never alone, and never without one."
+                                },
+                                "backchannel_authentication_request_signing_alg": {
+                                    "$ref": "#/$defs/types/scalar",
+                                    "default": null,
+                                    "description": "The JWS algorithm every backchannel authentication request of this client is signed with (CIBA Core §4), among those backchannel_authentication_request_signing_alg_values_supported announces; a request unsigned, or signed otherwise, is refused invalid_request. It goes with a backchannel_token_delivery_mode, published keys and a request_object_signing_alg that admits it. Left out, a request is read under request_object_signing_alg."
+                                },
+                                "backchannel_user_code_parameter": {
+                                    "$ref": "#/$defs/types/boolean",
+                                    "default": false,
+                                    "description": "Whether this client supports the user_code of a backchannel authentication request (CIBA Core §4); it has no effect while the provider announces backchannel_user_code_parameter_supported false."
                                 },
                                 "resources": {
                                     "$ref": "#/$defs/types/array_null",
