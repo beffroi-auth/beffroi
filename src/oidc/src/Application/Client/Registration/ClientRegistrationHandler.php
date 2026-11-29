@@ -85,6 +85,7 @@ final readonly class ClientRegistrationHandler
             $this->endpoints->clientConfigurationFor($tenant, $clientId),
             $kept->drawnSecret,
             $registrationAccessToken,
+            $kept->provisioned,
         );
     }
 }

@@ -93,12 +93,10 @@ final readonly class RegistrationUnderThePolicy
         $ignored = $this->reader->unknownIn(new ClientMetadata($sent));
         $overridden = $this->reader->overriddenIn(new ClientMetadata($sent));
         $leftOut = [...$ignored, ...$overridden];
-        // A source of another kind keeps what it carries, and the reader refuses what it does not understand.
-        $understood = static fn (ClientMetadataSourceInterface $source): ClientMetadataSourceInterface => $source instanceof SentMembersInterface
-            ? $source->without($leftOut)
-            : $source;
-        $inFront = array_map($understood, $inFront);
-        $sent = array_map($understood, $sent);
+        $inFront = self::without($inFront, $leftOut);
+        $sent = self::without($sent, $leftOut);
+        $unshown = $this->reader->unshownPagesIn($clientId, new ClientMetadata($sent));
+        $sent = self::without($sent, $unshown);
 
         $registered = new ClientMetadata([...$sent, new SpecifiedDefaults()]);
         $method = $this->reader->authenticationMethodOf($clientId, $registered);
@@ -118,7 +116,8 @@ final readonly class RegistrationUnderThePolicy
             }
         }
 
-        $registration = $this->reader->read($clientId, $metadata, $secret !== null);
+        $read = $this->reader->readWithWhatItProvisions($clientId, $metadata, $secret !== null);
+        $registration = $read->registration;
         $this->tenantOffer->assertHolds($tenant, $registration, $metadata);
         $this->tenantKeys->assertHolds($tenant, $registration, $metadata);
         $this->sector->assertHolds($registration, $metadata);
@@ -137,6 +136,11 @@ final readonly class RegistrationUnderThePolicy
                 'client_id' => $clientId,
             ]);
         }
+        $this->leftOut(
+            'The client "{client_id}" registered pages off the hosts of its redirect URIs, left out of its registration (RFC 7591 section 5): {members}',
+            $clientId,
+            $unshown,
+        );
         $keptMetadata = self::described($sent);
         if ($statement !== null) {
             // Written last, so that no source in front answers another statement than the one the registration was read with.
@@ -149,6 +153,25 @@ final readonly class RegistrationUnderThePolicy
             $inFront === [] ? null : self::described($inFront),
             $secret,
             $drawn,
+            $read->provisioned,
+        );
+    }
+
+    /**
+     * A source of another kind keeps what it carries, and the reader refuses what it does not understand.
+     *
+     * @param list<ClientMetadataSourceInterface> $sources
+     * @param list<string> $members
+     *
+     * @return ($sources is non-empty-list ? non-empty-list<ClientMetadataSourceInterface> : list<ClientMetadataSourceInterface>)
+     */
+    private static function without(array $sources, array $members): array
+    {
+        return array_map(
+            static fn (ClientMetadataSourceInterface $source): ClientMetadataSourceInterface => $source instanceof SentMembersInterface
+                ? $source->without($members)
+                : $source,
+            $sources,
         );
     }
 

@@ -369,6 +369,80 @@ final class ClientRegistrationHandlerTest extends TestCase
         static::assertSame('HS256', $response->parameters()['token_endpoint_auth_signing_alg']);
     }
 
+    /**
+     * RFC 7591 §3.2.1, OIDC Registration §2
+     */
+    #[Test]
+    public function aClientIsAnsweredWhatTheProviderProvisionedForWhatItLeftOut(): void
+    {
+        // Given
+        $this->issue();
+
+        // When
+        $response = $this->handle(self::request());
+
+        // Then
+        $parameters = $response->parameters();
+        static::assertSame(['authorization_code'], $parameters['grant_types'] ?? null);
+        static::assertSame('client_secret_basic', $parameters['token_endpoint_auth_method'] ?? null);
+        static::assertSame($response->record->clientId, $parameters['client_name'] ?? null);
+        static::assertSame('web', $parameters['application_type'] ?? null);
+    }
+
+    /**
+     * RFC 7591 §3.2.1, decision 0043
+     */
+    #[Test]
+    public function aClientIsAnsweredNoMemberOfTheProviderItWasGivenByDefault(): void
+    {
+        // Given
+        $this->issue();
+
+        // When
+        $response = $this->handle(self::request());
+
+        // Then
+        static::assertArrayNotHasKey('access_token_format', $response->parameters());
+    }
+
+    /**
+     * RFC 7591 §3.2.1
+     */
+    #[Test]
+    public function whatTheClientSentIsAnsweredOverWhatTheProviderWouldHaveProvisioned(): void
+    {
+        // Given
+        $this->issue();
+
+        // When
+        $response = $this->handle(self::request([
+            'redirect_uris' => ['https://rp.example/cb'],
+            'client_name' => 'Invoice reader',
+        ]));
+
+        // Then
+        static::assertSame('Invoice reader', $response->parameters()['client_name'] ?? null);
+    }
+
+    /**
+     * RFC 7591 §3.2.1, §5
+     */
+    #[Test]
+    public function aClientIsNotAnsweredAPageItRegisteredOffTheHostsOfItsRedirectUris(): void
+    {
+        // Given
+        $this->issue();
+
+        // When
+        $response = $this->handle(self::request([
+            'redirect_uris' => ['https://rp.example/cb'],
+            'logo_uri' => 'https://cdn.example/logo.png',
+        ]));
+
+        // Then
+        static::assertArrayNotHasKey('logo_uri', $response->parameters());
+    }
+
     #[Test]
     public function aRequestThatAuthorisesNothingRegistersNothing(): void
     {

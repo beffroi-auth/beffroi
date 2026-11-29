@@ -58,6 +58,22 @@ final readonly class ClientMetadata
     }
 
     /**
+     * @return array<string, mixed> each member a provisioning source answers for, with its value
+     */
+    public function provisioned(): array
+    {
+        $provisioned = [];
+        foreach ($this->members() as $member) {
+            $source = $this->carrying($member);
+            if ($source instanceof ProvisionedMembersInterface) {
+                $provisioned[$member] = $source->members()[$member];
+            }
+        }
+
+        return $provisioned;
+    }
+
+    /**
      * @return list<string>
      */
     public function members(): array

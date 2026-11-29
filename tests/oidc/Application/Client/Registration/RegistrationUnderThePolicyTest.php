@@ -173,6 +173,170 @@ final class RegistrationUnderThePolicyTest extends TestCase
     }
 
     /**
+     * RFC 7591 §5
+     */
+    #[Test]
+    public function aPageTheClientRegistersOffTheHostsOfItsRedirectUrisIsLeftOut(): void
+    {
+        // When
+        $kept = $this->read([
+            'redirect_uris' => [self::REDIRECT_URI],
+            'logo_uri' => 'https://cdn.example/logo.png',
+            'policy_uri' => 'https://rp.example/policy',
+        ]);
+
+        // Then
+        static::assertSame(
+            [
+                'redirect_uris' => [self::REDIRECT_URI],
+                'policy_uri' => 'https://rp.example/policy',
+            ],
+            $kept->metadata,
+        );
+    }
+
+    /**
+     * RFC 7591 §2.2, §5
+     */
+    #[Test]
+    public function aPageInALanguageTheClientRegistersOffTheHostsOfItsRedirectUrisIsLeftOut(): void
+    {
+        // When
+        $kept = $this->read([
+            'redirect_uris' => [self::REDIRECT_URI],
+            'logo_uri#fr' => 'https://cdn.example/logo-fr.png',
+            'policy_uri#fr' => 'https://rp.example/politique',
+        ]);
+
+        // Then
+        static::assertSame(
+            [
+                'redirect_uris' => [self::REDIRECT_URI],
+                'policy_uri#fr' => 'https://rp.example/politique',
+            ],
+            $kept->metadata,
+        );
+    }
+
+    /**
+     * RFC 7591 §5
+     */
+    #[Test]
+    public function thePagesLeftOutAreNamedInTheLog(): void
+    {
+        // Given
+        $logger = new RecordingLogger();
+
+        // When
+        $this->read(
+            [
+                'redirect_uris' => [self::REDIRECT_URI],
+                'client_uri' => 'https://elsewhere.example/',
+                'tos_uri' => 'https://elsewhere.example/tos',
+            ],
+            logger: $logger,
+        );
+
+        // Then
+        static::assertSame(
+            [
+                [
+                    'level' => LogLevel::NOTICE,
+                    'message' => 'The client "{client_id}" registered pages off the hosts of its redirect URIs, left out of its registration (RFC 7591 section 5): {members}',
+                    'context' => [
+                        'client_id' => 'drawn-identifier',
+                        'members' => '"client_uri", "tos_uri"',
+                    ],
+                ],
+            ],
+            $logger->records,
+        );
+    }
+
+    /**
+     * RFC 7591 §2.2, §5
+     */
+    #[Test]
+    public function thePagesInALanguageLeftOutAreNamedInTheLog(): void
+    {
+        // Given
+        $logger = new RecordingLogger();
+
+        // When
+        $this->read(
+            [
+                'redirect_uris' => [self::REDIRECT_URI],
+                'tos_uri#de' => 'https://elsewhere.example/agb',
+            ],
+            logger: $logger,
+        );
+
+        // Then
+        static::assertSame('"tos_uri#de"', $logger->records[0]['context']['members'] ?? null);
+    }
+
+    /**
+     * RFC 7591 §2.3, §3.1.1, §5
+     */
+    #[Test]
+    public function aPageAnAuthorityAttestsOverOneTheClientSentOffTheHostsIsKept(): void
+    {
+        // When
+        $kept = $this->read(
+            [
+                'redirect_uris' => [self::REDIRECT_URI],
+                'logo_uri' => 'https://elsewhere.example/logo.png',
+            ],
+            inFront: [
+                new AttestedMembers([
+                    'logo_uri' => 'https://cdn.example/logo.png',
+                ]),
+            ],
+        );
+
+        // Then
+        static::assertSame('https://cdn.example/logo.png', $kept->metadata['logo_uri'] ?? null);
+    }
+
+    /**
+     * RFC 7591 §2.3, §5
+     */
+    #[Test]
+    public function aPageAnAuthorityAttestsOffTheHostsIsKept(): void
+    {
+        // When
+        $kept = $this->read(
+            [
+                'redirect_uris' => [self::REDIRECT_URI],
+            ],
+            inFront: [
+                new AttestedMembers([
+                    'logo_uri' => 'https://cdn.example/logo.png',
+                ]),
+            ],
+        );
+
+        // Then
+        static::assertSame('https://cdn.example/logo.png', $kept->metadata['logo_uri'] ?? null);
+    }
+
+    /**
+     * RFC 7591 §3.2.1
+     */
+    #[Test]
+    public function whatTheProviderProvisionedIsKeptApartFromWhatTheClientSent(): void
+    {
+        // When
+        $kept = $this->read([
+            'redirect_uris' => [self::REDIRECT_URI],
+        ]);
+
+        // Then
+        static::assertSame('drawn-identifier', $kept->provisioned['client_name'] ?? null);
+        static::assertArrayNotHasKey('client_name', $kept->metadata);
+    }
+
+    /**
      * RFC 7591 §2
      */
     #[Test]
@@ -338,6 +502,32 @@ final class RegistrationUnderThePolicyTest extends TestCase
                     'redirect_uris' => [self::REDIRECT_URI],
                     'scope' => 'openid a-scope-the-tenant-does-not-offer',
                     self::NOT_UNDERSTOOD => 'anything',
+                ],
+                logger: $logger,
+            );
+        } catch (InvalidClientMetadataException) {
+        }
+
+        // Then
+        static::assertSame([], $logger->records);
+    }
+
+    /**
+     * RFC 7591 §3.2.2, §5
+     */
+    #[Test]
+    public function aRefusedRegistrationLogsNothingOfThePagesItLeftOut(): void
+    {
+        // Given
+        $logger = new RecordingLogger();
+
+        // When
+        try {
+            $this->read(
+                [
+                    'redirect_uris' => [self::REDIRECT_URI],
+                    'scope' => 'openid a-scope-the-tenant-does-not-offer',
+                    'logo_uri' => 'https://cdn.example/logo.png',
                 ],
                 logger: $logger,
             );
