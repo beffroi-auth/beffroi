@@ -415,6 +415,45 @@ final class ClientConfigurationTest extends BrowserTestCase
         static::assertSame(Response::HTTP_METHOD_NOT_ALLOWED, $this->browser->getResponse()->getStatusCode());
     }
 
+    /**
+     * RFC 7592 §2, RFC 9110 §9.3.2
+     */
+    #[Test]
+    public function aHeadRequestIsAnsweredThatTheEndpointDoesNotServeIt(): void
+    {
+        // When
+        $this->browser->request(
+            'HEAD',
+            self::string($this->registered['registration_client_uri']),
+            server: $this->headers(self::string($this->registered['registration_access_token'])),
+        );
+
+        // Then
+        $response = $this->browser->getResponse();
+        static::assertSame(Response::HTTP_METHOD_NOT_ALLOWED, $response->getStatusCode());
+        static::assertSame('GET, PUT, DELETE', $response->headers->get('Allow'));
+    }
+
+    /**
+     * RFC 7592 §2.1
+     */
+    #[Test]
+    public function aHeadRequestRenewsNothing(): void
+    {
+        // Given
+        $this->browser->request(
+            'HEAD',
+            self::string($this->registered['registration_client_uri']),
+            server: $this->headers(self::string($this->registered['registration_access_token'])),
+        );
+
+        // When
+        $this->send('GET');
+
+        // Then
+        static::assertSame(Response::HTTP_OK, $this->browser->getResponse()->getStatusCode());
+    }
+
     private function anotherClient(): string
     {
         return self::string($this->register()['registration_client_uri']);

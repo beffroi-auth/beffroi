@@ -11,10 +11,11 @@ use Beffroi\Oidc\Exception\UnauthorizedBearerRequestException;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\AsController;
+use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
 use Symfony\Component\Routing\Attribute\Route;
 
 /**
- * RFC 7592 §2.1
+ * RFC 7592 §2.1, RFC 9110 §9.3.2
  */
 #[AsController]
 final readonly class ClientConfigurationReadController
@@ -25,15 +26,21 @@ final readonly class ClientConfigurationReadController
 
     public const string PATH = '/register/{' . self::CLIENT_ID . '}';
 
+    public const string METHOD = Request::METHOD_GET;
+
     public function __construct(
         private TenantProvider $tenants,
         private ClientConfigurationReader $reader,
     ) {
     }
 
-    #[Route(self::PATH, name: self::ROUTE, methods: ['GET'])]
+    #[Route(self::PATH, name: self::ROUTE, methods: [self::METHOD])]
     public function __invoke(Request $request, string $client_id): Response
     {
+        // The router serves HEAD on a GET route: a read renews the token, and HEAD would drop the body that carries it.
+        if ($request->isMethod(Request::METHOD_HEAD)) {
+            throw new MethodNotAllowedHttpException([self::METHOD, ClientConfigurationUpdateController::METHOD, ClientConfigurationDeleteController::METHOD]);
+        }
         try {
             $response = $this->reader->read($this->tenants->provide(), $client_id, $request->headers->get('Authorization'));
         } catch (UnauthorizedBearerRequestException $exception) {
