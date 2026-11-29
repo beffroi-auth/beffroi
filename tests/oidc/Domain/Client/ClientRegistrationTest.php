@@ -12,6 +12,7 @@ use Beffroi\Oidc\Domain\Client\Certificate\CertificateIdentityInterface;
 use Beffroi\Oidc\Domain\Client\Certificate\SubjectDistinguishedName;
 use Beffroi\Oidc\Domain\AuthorizationDetails\AuthorizationDetail;
 use Beffroi\Oidc\Domain\AuthorizationDetails\AuthorizationDetails;
+use Beffroi\Oidc\Domain\Client\ApplicationType\NativeApplication;
 use Beffroi\Oidc\Domain\Client\ClientPresentation;
 use Beffroi\Oidc\Domain\Client\ClientRegistration;
 use Beffroi\Oidc\Domain\Resource\ResourceIndicator;
@@ -482,6 +483,81 @@ final class ClientRegistrationTest extends TestCase
             redirectUris: [new RedirectUri(Clients::LOOPBACK_REDIRECT_URI)],
             postLogoutRedirectUris: [new RedirectUri('http://localhost/after-logout')],
         );
+    }
+
+    /**
+     * OIDC Registration §2
+     */
+    #[Test]
+    #[DataProvider('provideRedirectUrisANativeClientRegisters')]
+    public function aNativeClientIsSentBackInPlainHttpToTheLoopbackInterface(string $redirectUri): void
+    {
+        // When
+        $registration = self::native($redirectUri);
+
+        // Then
+        static::assertTrue($registration->hasRedirectUri($redirectUri));
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideRedirectUrisANativeClientRegisters(): iterable
+    {
+        yield 'localhost' => ['http://localhost:53127/callback'];
+        yield 'the IPv4 literal' => ['http://127.0.0.1:53127/callback'];
+        yield 'the IPv6 literal' => ['http://[::1]:53127/callback'];
+    }
+
+    /**
+     * OIDC Registration §2
+     */
+    #[Test]
+    #[DataProvider('provideRedirectUrisANativeClientDoesNotRegister')]
+    public function aNativeClientIsNeverSentBackElsewhere(string $redirectUri): void
+    {
+        // Then
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs(sprintf(
+            'The client "native-app" is a native application and registers "%s": a native client sends its browser back in plain HTTP to localhost, 127.0.0.1 or [::1] (OIDC Registration section 2).',
+            $redirectUri,
+        ));
+
+        // When
+        self::native($redirectUri);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideRedirectUrisANativeClientDoesNotRegister(): iterable
+    {
+        yield 'a host of its own over HTTPS' => ['https://app.example/callback'];
+        yield 'the loopback interface over HTTPS' => ['https://127.0.0.1/callback'];
+        yield 'a name under localhost' => ['http://app.localhost/callback'];
+        yield 'another address of the loopback block' => ['http://127.0.0.2/callback'];
+    }
+
+    /**
+     * OIDC Registration §2
+     */
+    #[Test]
+    public function aNativeClientMayEndASessionOnAPageOfItsOwn(): void
+    {
+        // When
+        $registration = new ClientRegistration(
+            'native-app',
+            new ClientPresentation('Native application'),
+            Methods::clientSecretBasic(),
+            true,
+            [new RedirectUri('http://127.0.0.1/callback')],
+            Shapes::jwt(),
+            postLogoutRedirectUris: [new RedirectUri('https://app.example/signed-out')],
+            applicationType: new NativeApplication(),
+        );
+
+        // Then
+        static::assertTrue($registration->hasPostLogoutRedirectUri('https://app.example/signed-out'));
     }
 
     /**
@@ -1282,6 +1358,19 @@ final class ClientRegistrationTest extends TestCase
     {
         yield 'no algorithm, any the provider verifies' => [new AnyRegisteredAlgorithm()];
         yield 'one algorithm' => [new OneRegisteredAlgorithm(Algorithms::es256())];
+    }
+
+    private static function native(string $redirectUri): ClientRegistration
+    {
+        return new ClientRegistration(
+            'native-app',
+            new ClientPresentation('Native application'),
+            Methods::clientSecretBasic(),
+            true,
+            [new RedirectUri($redirectUri)],
+            Shapes::jwt(),
+            applicationType: new NativeApplication(),
+        );
     }
 
     /**

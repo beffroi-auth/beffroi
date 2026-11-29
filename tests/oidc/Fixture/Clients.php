@@ -549,6 +549,7 @@ final class Clients
      * OIDC Core §9
      *
      * @param list<GrantTypeName>|null $grantTypes
+     * @param non-empty-string|null $assertionSigningAlgorithm
      */
     public static function withKeys(
         Tenant $tenant,
@@ -558,6 +559,7 @@ final class Clients
         ?ClientAuthenticationMethodInterface $method = null,
         ?array $grantTypes = null,
         ?string $sectorIdentifierUri = null,
+        ?string $assertionSigningAlgorithm = null,
     ): Client {
         return new Client(
             $tenant,
@@ -572,6 +574,7 @@ final class Clients
                 jwks: $jwksUri === null ? $jwks ?? ClientAssertions::publishedKeys() : null,
                 jwksUri: $jwksUri,
                 sectorIdentifierUri: $sectorIdentifierUri === null ? null : new ClientUri($sectorIdentifierUri),
+                assertionSigningAlgorithm: $assertionSigningAlgorithm,
             ),
         );
     }

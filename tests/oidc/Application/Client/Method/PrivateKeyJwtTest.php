@@ -415,6 +415,41 @@ final class PrivateKeyJwtTest extends TestCase
     }
 
     /**
+     * OIDC Registration §2
+     */
+    #[Test]
+    public function itRefusesAnAssertionSignedWithAnotherAlgorithmThanTheOneTheClientRegistered(): void
+    {
+        // Given
+        $this->clients->save(Clients::withKeys($this->tenant, 'rs256-client', assertionSigningAlgorithm: 'RS256'));
+        $assertion = ClientAssertions::signedWithKey(ClientAssertions::claims('rs256-client', $this->tenant->issuer->value, $this->context->receivedAt));
+
+        // When
+        $this->failToAuthenticate($assertion);
+
+        // Then
+        $this->assertRefused(ClientAuthenticationFailureReason::InvalidAssertion, 'rs256-client');
+    }
+
+    /**
+     * OIDC Registration §2
+     */
+    #[Test]
+    public function itAuthenticatesAnAssertionSignedWithTheAlgorithmTheClientRegistered(): void
+    {
+        // Given
+        $client = Clients::withKeys($this->tenant, 'es256-client', assertionSigningAlgorithm: 'ES256');
+        $this->clients->save($client);
+        $assertion = ClientAssertions::signedWithKey(ClientAssertions::claims('es256-client', $this->tenant->issuer->value, $this->context->receivedAt));
+
+        // When
+        $authenticated = $this->authenticate($assertion);
+
+        // Then
+        static::assertSame($client, $authenticated->client);
+    }
+
+    /**
      * RFC 7515 §4.1.11
      */
     #[Test]

@@ -23,6 +23,11 @@ final readonly class RedirectUri implements Stringable
     public ?string $origin;
 
     /**
+     * RFC 3986 §3.1, lowercased
+     */
+    public string $scheme;
+
+    /**
      * RFC 3986 §3.2.2, lowercased; null for a private-use scheme, which names no authority (RFC 8252 §7.1)
      */
     public ?string $host;
@@ -42,6 +47,7 @@ final readonly class RedirectUri implements Stringable
         $this->uri = PrivateUseUri::isOutsideTheWeb($value) ? new PrivateUseUri($value) : new ClientUri($value);
         $this->value = $value;
         $this->origin = $this->uri->origin;
+        $this->scheme = $this->uri->scheme;
         $this->host = $this->uri->host;
     }
 

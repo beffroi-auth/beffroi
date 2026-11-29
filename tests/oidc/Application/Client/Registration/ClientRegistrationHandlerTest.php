@@ -276,6 +276,28 @@ final class ClientRegistrationHandlerTest extends TestCase
         ]));
     }
 
+    /**
+     * OIDC Registration §2, RFC 7591 §3.2.1
+     */
+    #[Test]
+    public function aClientIsAnsweredItsApplicationTypeAndTheAlgorithmOfItsAssertions(): void
+    {
+        // Given
+        $this->issue();
+
+        // When
+        $response = $this->handle(self::request([
+            'redirect_uris' => ['http://127.0.0.1/cb'],
+            'application_type' => 'native',
+            'token_endpoint_auth_method' => 'client_secret_jwt',
+            'token_endpoint_auth_signing_alg' => 'HS256',
+        ]));
+
+        // Then
+        static::assertSame('native', $response->parameters()['application_type']);
+        static::assertSame('HS256', $response->parameters()['token_endpoint_auth_signing_alg']);
+    }
+
     #[Test]
     public function aRequestThatAuthorisesNothingRegistersNothing(): void
     {

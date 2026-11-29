@@ -79,6 +79,98 @@ final class ClientMetadataReaderTest extends TestCase
     }
 
     /**
+     * OIDC Registration §2
+     */
+    #[Test]
+    public function aClientThatNamesNoApplicationTypeIsAWebApplication(): void
+    {
+        // When
+        $registration = self::read([
+            'redirect_uris' => ['https://rp.example/cb'],
+        ]);
+
+        // Then
+        static::assertSame('web', $registration->applicationType->name());
+    }
+
+    /**
+     * OIDC Registration §2
+     */
+    #[Test]
+    public function aClientIsTheApplicationTypeItRegisters(): void
+    {
+        // When
+        $registration = self::read([
+            'redirect_uris' => ['http://127.0.0.1/cb'],
+            'application_type' => 'native',
+        ]);
+
+        // Then
+        static::assertSame('native', $registration->applicationType->name());
+    }
+
+    /**
+     * OIDC Registration §2
+     */
+    #[Test]
+    public function aClientThatNamesNoAssertionAlgorithmSignsWithAnyItsMethodVerifies(): void
+    {
+        // When
+        $registration = self::read([
+            'redirect_uris' => ['https://rp.example/cb'],
+            'token_endpoint_auth_method' => 'client_secret_jwt',
+        ]);
+
+        // Then
+        static::assertNull($registration->assertionSigningAlgorithm);
+    }
+
+    /**
+     * OIDC Registration §2
+     *
+     * @param array<string, mixed> $members
+     */
+    #[Test]
+    #[DataProvider('provideAssertionAlgorithmsAMethodVerifies')]
+    public function aClientSignsItsAssertionsWithTheAlgorithmItRegisters(array $members, string $algorithm, bool $secretIsHeld): void
+    {
+        // Given
+        $metadata = self::registered([
+            'redirect_uris' => ['https://rp.example/cb'],
+            ...$members,
+            'token_endpoint_auth_signing_alg' => $algorithm,
+        ]);
+
+        // When
+        $registration = Registrations::reader()->read('drawn', $metadata, $secretIsHeld);
+
+        // Then
+        static::assertSame($algorithm, $registration->assertionSigningAlgorithm);
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>, string, bool}>
+     */
+    public static function provideAssertionAlgorithmsAMethodVerifies(): iterable
+    {
+        yield 'a key' => [
+            [
+                'token_endpoint_auth_method' => 'private_key_jwt',
+                'jwks' => self::JWKS,
+            ],
+            'ES256',
+            false,
+        ];
+        yield 'a shared secret' => [
+            [
+                'token_endpoint_auth_method' => 'client_secret_jwt',
+            ],
+            'HS256',
+            true,
+        ];
+    }
+
+    /**
      * RFC 7591 §2
      */
     #[Test]
@@ -626,6 +718,65 @@ final class ClientMetadataReaderTest extends TestCase
             InvalidClientMetadataException::class,
             'jwks',
             'holds no EC key that is not reserved for signing',
+        ];
+        yield 'an application type OIDC Registration section 2 does not define' => [
+            [
+                'redirect_uris' => ['https://rp.example/cb'],
+                'application_type' => 'desktop',
+            ],
+            InvalidClientMetadataException::class,
+            'application_type',
+            'The application_type option of the client "drawn" must be one of: web, native.',
+        ];
+        yield 'a native application sent back over HTTPS' => [
+            [
+                'redirect_uris' => ['https://rp.example/cb'],
+                'application_type' => 'native',
+            ],
+            InvalidClientMetadataException::class,
+            null,
+            'is a native application and registers "https://rp.example/cb"',
+        ];
+        yield 'an assertion algorithm for a method that signs no assertion' => [
+            [
+                'redirect_uris' => ['https://rp.example/cb'],
+                'token_endpoint_auth_signing_alg' => 'RS256',
+            ],
+            InvalidClientMetadataException::class,
+            'token_endpoint_auth_signing_alg',
+            'The client "drawn" registers a token_endpoint_auth_signing_alg and authenticates with client_secret_basic, which signs no assertion (OIDC Registration section 2).',
+        ];
+        yield 'no signature on the assertions of a key' => [
+            [
+                'redirect_uris' => ['https://rp.example/cb'],
+                'token_endpoint_auth_method' => 'private_key_jwt',
+                'jwks' => self::JWKS,
+                'token_endpoint_auth_signing_alg' => 'none',
+            ],
+            InvalidClientMetadataException::class,
+            'token_endpoint_auth_signing_alg',
+            'The token_endpoint_auth_signing_alg option of the client "drawn" must be one of: RS256, PS256, ES256, EdDSA.',
+        ];
+        yield 'a shared secret signing the assertions of a key' => [
+            [
+                'redirect_uris' => ['https://rp.example/cb'],
+                'token_endpoint_auth_method' => 'private_key_jwt',
+                'jwks' => self::JWKS,
+                'token_endpoint_auth_signing_alg' => 'HS256',
+            ],
+            InvalidClientMetadataException::class,
+            'token_endpoint_auth_signing_alg',
+            'The token_endpoint_auth_signing_alg option of the client "drawn" must be one of: RS256, PS256, ES256, EdDSA.',
+        ];
+        yield 'a key signing the assertions of a shared secret' => [
+            [
+                'redirect_uris' => ['https://rp.example/cb'],
+                'token_endpoint_auth_method' => 'client_secret_jwt',
+                'token_endpoint_auth_signing_alg' => 'ES256',
+            ],
+            InvalidClientMetadataException::class,
+            'token_endpoint_auth_signing_alg',
+            'The token_endpoint_auth_signing_alg option of the client "drawn" must be one of: HS256.',
         ];
         yield 'a redirect URI with a fragment (oidcc-registration-regfrag)' => [
             [

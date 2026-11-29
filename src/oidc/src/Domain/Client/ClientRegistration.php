@@ -14,6 +14,8 @@ use function array_values;
 use Beffroi\Oidc\Domain\AuthorizationDetails\AuthorizationDetails;
 use Beffroi\Oidc\Domain\Ciba\DeliveryModeInterface;
 use Beffroi\Oidc\Domain\Ciba\NotifiesTheClientInterface;
+use Beffroi\Oidc\Domain\Client\ApplicationType\ApplicationTypeInterface;
+use Beffroi\Oidc\Domain\Client\ApplicationType\WebApplication;
 use Beffroi\Oidc\Domain\Client\Certificate\CertificateIdentityInterface;
 use Beffroi\Oidc\Domain\Client\RequestObject\AnyRegisteredAlgorithm;
 use Beffroi\Oidc\Domain\Client\RequestObject\RequestObjectSigningInterface;
@@ -86,6 +88,7 @@ final readonly class ClientRegistration
      * @param list<ResourceIndicator> $resources
      * @param list<string> $authorizationDetailsTypes
      * @param list<RequestUri> $requestUris
+     * @param non-empty-string|null $assertionSigningAlgorithm
      *
      * @throws InvalidArgumentException
      */
@@ -130,6 +133,8 @@ final readonly class ClientRegistration
         public ?string $softwareVersion = null,
         public bool $requiresDpopBoundTokens = false,
         ?ResponseFormat $introspectionResponse = null,
+        public ApplicationTypeInterface $applicationType = new WebApplication(),
+        public ?string $assertionSigningAlgorithm = null,
     ) {
         $this->allowedScopes = $allowedScopes ?? new Scopes([Scope::openid()]);
         $this->idToken = $idToken ?? ResponseFormat::signed();
@@ -368,6 +373,9 @@ final readonly class ClientRegistration
                 'The client "%s" names itself among its resources, and a token asked for a resource would be addressed to the client, which reads UserInfo with it (RFC 8707 section 2, OIDC Core section 5.3).',
                 $this->clientId,
             ));
+        }
+        foreach ($this->redirectUris as $redirectUri) {
+            $this->applicationType->assertAdmits($this->clientId, $redirectUri);
         }
         foreach ([...$this->redirectUris, ...$this->postLogoutRedirectUris] as $redirectUri) {
             if ($this->isPublic() && $redirectUri->isPlainHttpOnAName()) {
