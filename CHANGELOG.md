@@ -19,6 +19,10 @@ All notable changes to this project are documented in this file, in reverse chro
   queued by 0.1.0 reads back naming neither. One queued by 0.1.1 does not read back under 0.1.0: a rollback drains the
   lane of events, `async_priority_low`, first. `PushedAuthorizationRequestResolver` takes the clients of the tenant as
   its last, optional argument, and names no client without them.
+- `beffroi/tui`: `register` registers `http://127.0.0.1/callback/<path>` and `http://[::1]/callback/<path>`, the path
+  drawn for the registration so that no two profiles share a redirect URI (RFC 8252 §8.10), and no port. A profile
+  keeps them under `redirect_uris`; one written by 0.1.0, which names a single `redirect_uri` with a port, is read as
+  it is and needs no new registration.
 
 ### Deprecated
 
@@ -28,7 +32,7 @@ All notable changes to this project are documented in this file, in reverse chro
 
 ### Removed
 
-- Nothing.
+- `beffroi/tui`: the `--port` option of `register`. Each sign-in listens on a port the system hands it.
 
 ### Fixed
 
@@ -52,6 +56,15 @@ All notable changes to this project are documented in this file, in reverse chro
   its reason, and names the client that presented the reference only when the tenant holds it (decision 0062). A
   reference of another tenant is refused as `unknown_request_uri`, so that the journal of one tenant says nothing of
   another.
+- `beffroi/oidc`: the port of a redirect URI registered in plain HTTP on `127.0.0.1` or `[::1]` may differ from the
+  registered one for a confidential client as for a public one, at the authorization endpoint and at the end-session
+  endpoint (RFC 8252 §7.3): a confidential native client was held to the port it registered. The scheme, the host,
+  the path and the query are compared byte for byte, a name is held to the exact URI, and the token endpoint compares
+  the URI the code holds, port included (RFC 6749 §4.1.3).
+- `beffroi/tui`: a sign-in no longer fails when another program listens on the port the profile registered. It binds
+  a port the system hands it, on `127.0.0.1`, or on `[::1]` on a machine without the IPv4 loopback (RFC 8252 §7.3),
+  and sends that address and that port in the pushed request and at the token endpoint, which a provider of 0.1.1 or
+  later accepts for this confidential client and a provider of 0.1.0 refuses.
 
 ## 0.1.0 - 2026-11-26
 
