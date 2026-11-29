@@ -34,6 +34,11 @@ All notable changes to this project are documented in this file, in reverse chro
   (`UpstreamProvider::$author`), refusing a name the author does not hold. A client registration, declared or
   registered, refuses an identifier longer than the 255 characters an act names its client by, by the rule of its
   author (`AClient::holds()`).
+- `beffroi/beffroi`: the page of the acts of a person leaves out the user agent of a request without an address, the
+  console's or the schedule's, which names the command and the shell of the operator, and the archive leaves out its
+  user agent and its device (`null`): an act written before acts named their author says nothing of the operator
+  either. Once a kind of author is chosen, the page tells a person whose journal holds acts naming no author that they
+  are listed only under "All".
 - `beffroi/beffroi`, **upgrading**: stop the processes that dispatch messages, the planes of the provider, of the
   protocol and of the administration, then let the worker drain the four lanes, `async_priority_high`,
   `async_priority_medium`, `async_priority_low` and `async_notifications`, the logout tokens whose issue it retries
