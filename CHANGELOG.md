@@ -64,6 +64,8 @@ All notable changes to this project are documented in this file, in reverse chro
   what was left out from the response, which does not return it. A declared client with an unknown key still stops the
   start, a member of the provider is still refused from a client (decision 0043), and a mode of registration of
   another package that puts its own source in front of the request still has what it carries read strictly.
+- `beffroi/beffroi`: a registration or a replacement whose body is a JSON array is refused as a body that is no JSON
+  object (RFC 7591 section 3.1), where it was read as an object whose members are named by numbers.
 
 ## 0.1.0 - 2026-11-26
 
