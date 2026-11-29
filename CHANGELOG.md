@@ -104,7 +104,10 @@ All notable changes to this project are documented in this file, in reverse chro
   `default_acr_values`, `require_auth_time`, `request_object_encryption_alg`, `request_object_encryption_enc`,
   `introspection_signed_response_alg`, `introspection_encrypted_response_alg`, `introspection_encrypted_response_enc`,
   `backchannel_authentication_request_signing_alg` and `backchannel_user_code_parameter`. Each is read by the reader
-  of a registration, so a wrong value stops the start; a name tagged with a language (`client_name#fr`) is no node.
+  of a registration, so a value it refuses stops the start; an `introspection_signed_response_alg` the provider is
+  wired with but the tenant holds no key for starts all the same, and `beffroi:doctor` reports it for a client that
+  authenticates, the one that may introspect. `default_max_age` written as null is none, and below zero it stops the
+  start. A name tagged with a language (`client_name#fr`) is no node.
 
 ### Changed
 
@@ -150,7 +153,8 @@ All notable changes to this project are documented in this file, in reverse chro
   it was refused with `invalid_client_metadata` and no member. The rule, RFC 8252 section 8.3, does not change.
 - `beffroi/oidc`, `beffroi/beffroi`: a client registered under 0.1.1 with a member 0.1.0 does not read, such as
   `application_type` or `token_endpoint_auth_signing_alg`, is served as no client after a rollback to 0.1.0, whose
-  reader refuses a stored member it does not know.
+  reader refuses a stored member it does not know. A configuration that declares one of those members for a client
+  does not boot under 0.1.0, whose tree refuses a key it does not know.
 - `beffroi/oidc`: `ClientRegistration` takes `$defaultMaxAge` and `$defaultAcrValues` as optional arguments, after
   `$assertionSigningAlgorithm`.
   `DeviceApproval` takes an `ApprovalAuthenticationRequirement` as its last, optional argument, which the application
