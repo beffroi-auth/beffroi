@@ -21,6 +21,7 @@ use function count;
 use function explode;
 use function implode;
 use function in_array;
+use function is_int;
 use function is_string;
 use function parse_url;
 use function sprintf;
@@ -33,9 +34,11 @@ use Throwable;
 /**
  * Where the browser brings the authorization response back to this program (RFC 8252 §7.3): the loopback
  * interface named by its IP literal and never by a name (§8.3), at the first address the client registered that
- * the machine lets it listen on, IPv4 before IPv6, bound on that interface alone at a port the system hands this
- * sign-in, and answering the one redirection it waits for. The redirect URI of the sign-in is the registered one
- * at that address and that port, which the provider lets differ from the port the client registered.
+ * the machine lets it listen on, IPv4 before IPv6, bound on that interface alone, and answering the one
+ * redirection it waits for. A redirect URI that names a port is listened on at that port while nothing else holds
+ * it, so that a provider holding the client to that port still answers it; otherwise, and for a redirect URI with
+ * no port, at a port the system hands this sign-in. The redirect URI of the sign-in is the registered one at the
+ * address and the port listened on, which the provider lets differ from the port the client registered.
  *
  * The port is one anybody on this machine can see and reach, a local process as much as a page the browser shows,
  * so what reaches it is the response only when the caller says so, which it does by the state of the request
@@ -91,8 +94,7 @@ final readonly class LoopbackListener
     }
 
     /**
-     * Binds the address of the first redirect URI the system lets this program listen on, at port 0, which asks
-     * the system for a port free now; the port a URI names is not read.
+     * Binds the address of the first redirect URI the system lets this program listen on.
      *
      * @param non-empty-list<string> $redirectUris the redirect URIs the client registered, in the order they are tried
      * @param string $page the HTML the browser is answered once it brought the response back
@@ -104,9 +106,9 @@ final readonly class LoopbackListener
         $addresses = array_map(self::addressOf(...), $redirectUris);
         $refusals = [];
         $previous = null;
-        foreach ($addresses as [$host, $path]) {
+        foreach ($addresses as [$host, $registeredPort, $path]) {
             try {
-                $server = $sockets->listen(sprintf('%s:0', $host));
+                $server = self::listen($sockets, $host, $registeredPort);
             } catch (SocketException $exception) {
                 $refusals[] = sprintf('%s, %s', $host, $exception->getMessage());
                 $previous = $exception;
@@ -208,9 +210,28 @@ final readonly class LoopbackListener
     }
 
     /**
-     * The host of a redirect URI and its path.
+     * The port a redirect URI names while nothing else holds it, and otherwise port 0, which asks the system for a
+     * port free now.
      *
-     * @return array{string, string}
+     * @throws SocketException when the address cannot be listened on at all
+     */
+    private static function listen(ServerSocketFactory $sockets, string $host, int $registeredPort): ServerSocket
+    {
+        if ($registeredPort > 0) {
+            try {
+                return $sockets->listen(sprintf('%s:%d', $host, $registeredPort));
+            } catch (SocketException) {
+                // another program holds it, and the provider lets another port through
+            }
+        }
+
+        return $sockets->listen(sprintf('%s:0', $host));
+    }
+
+    /**
+     * The host of a redirect URI, the port it names, 0 when it names none, and its path.
+     *
+     * @return array{string, int, string}
      *
      * @throws CannotListenException when the URI is not one of the loopback interface named by its IP literal
      */
@@ -225,7 +246,7 @@ final readonly class LoopbackListener
             ));
         }
 
-        return [$host, is_string($parts['path'] ?? null) ? $parts['path'] : '/'];
+        return [$host, is_int($parts['port'] ?? null) ? $parts['port'] : 0, is_string($parts['path'] ?? null) ? $parts['path'] : '/'];
     }
 
     /**

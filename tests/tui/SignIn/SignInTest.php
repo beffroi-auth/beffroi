@@ -40,6 +40,7 @@ use function json_encode;
 use const JSON_THROW_ON_ERROR;
 use Jose\Component\Core\JWK;
 use function parse_url;
+use const PHP_URL_PORT;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use function sprintf;
@@ -178,6 +179,42 @@ final class SignInTest extends TestCase
     }
 
     /**
+     * RFC 8252 §7.3, RFC 6749 §3.1.2.3
+     */
+    #[Test]
+    public function aProfileThatRegisteredAPortNothingHoldsSendsItsRegisteredUri(): void
+    {
+        // Given
+        $registered = sprintf('http://127.0.0.1:%d/callback', self::aPortNothingHolds());
+
+        // When
+        $this->signIn(FakeProvider::profile(SigningKey::generate(), [$registered]));
+
+        // Then
+        static::assertSame($registered, $this->pushed('redirect_uri'));
+    }
+
+    /**
+     * RFC 8252 §7.3
+     */
+    #[Test]
+    public function aProfileWhosePortSomethingElseHoldsSendsThePortTheSystemHandedOver(): void
+    {
+        // Given
+        $taken = listen('127.0.0.1:0');
+        $port = (int) explode(':', $taken->getAddress()->toString())[1];
+
+        // When
+        $this->signIn(FakeProvider::profile(SigningKey::generate(), [sprintf('http://127.0.0.1:%d/callback', $port)]));
+
+        // Then
+        $taken->close();
+        $sent = $this->pushed('redirect_uri');
+        static::assertMatchesRegularExpression('#^http://127\.0\.0\.1:[1-9][0-9]*/callback$#D', $sent);
+        static::assertNotSame($port, parse_url($sent, PHP_URL_PORT));
+    }
+
+    /**
      * RFC 8252 §7.3
      */
     #[Test]
@@ -294,6 +331,15 @@ final class SignInTest extends TestCase
             $sockets,
             '<p>back</p>',
         )->start($profile ?? FakeProvider::profile(SigningKey::generate()), 'en');
+    }
+
+    private static function aPortNothingHolds(): int
+    {
+        $free = listen('127.0.0.1:0');
+        $port = (int) explode(':', $free->getAddress()->toString())[1];
+        $free->close();
+
+        return $port;
     }
 
     /**

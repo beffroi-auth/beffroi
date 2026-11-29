@@ -29,7 +29,9 @@ Every sign-in is held to the client side of FAPI 2.0 Security Profile §5.3.3:
 - the browser of the machine signs the administrator in at the provider, and comes back to the loopback interface,
   `http://127.0.0.1:<port>/callback/<path>`, or `http://[::1]:<port>/callback/<path>` on a machine without the IPv4
   loopback, at a port the system hands this sign-in (RFC 8252 §7.3), where only the response carrying the state of
-  the request is taken; the request and the exchange of the code name that address and that port;
+  the request is taken; the request and the exchange of the code name that address and that port. A profile whose
+  redirect URI names a port, as one registered with a port does, listens on that port while nothing else holds it,
+  and on a port the system hands the sign-in otherwise;
 - the response is read issuer first, then state; the code is exchanged with a DPoP proof, and a token that is not
   bound is refused; the ID token is validated (OIDC Core §3.1.3.7), its `acr` included;
 - the tokens are bound to a key drawn when the program starts and held in memory only, are never written, and are

@@ -155,7 +155,24 @@ final class LoopbackListenerTest extends TestCase
      * RFC 8252 §7.3
      */
     #[Test]
-    public function thePortARedirectUriNamesIsNotTheOneListenedOn(): void
+    public function aPortARedirectUriNamesIsListenedOnWhileNothingElseHoldsIt(): void
+    {
+        // Given
+        $port = self::aPortNothingHolds();
+
+        // When
+        $listener = LoopbackListener::on([sprintf('http://127.0.0.1:%d/callback', $port)], '', new ResourceServerSocketFactory());
+
+        // Then
+        $listener->close();
+        static::assertSame(sprintf('http://127.0.0.1:%d/callback', $port), $listener->redirectUri);
+    }
+
+    /**
+     * RFC 8252 §7.3
+     */
+    #[Test]
+    public function aPortARedirectUriNamesThatAnotherProgramHoldsGivesWayToOneTheSystemHandsOver(): void
     {
         // Given
         $taken = listen('127.0.0.1:0');
@@ -264,6 +281,15 @@ final class LoopbackListenerTest extends TestCase
     {
         // When / Then
         static::assertNotSame(LoopbackListener::redirectUrisToRegister(), LoopbackListener::redirectUrisToRegister());
+    }
+
+    private static function aPortNothingHolds(): int
+    {
+        $free = listen('127.0.0.1:0');
+        $port = (int) explode(':', $free->getAddress()->toString())[1];
+        $free->close();
+
+        return $port;
     }
 
     private function connect(): Socket
