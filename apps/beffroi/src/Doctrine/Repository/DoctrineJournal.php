@@ -20,6 +20,8 @@ use Beffroi\Core\Domain\Listing\Pagination;
 use Beffroi\Core\Port\ActsOfAPersonInterface;
 use Beffroi\Core\Port\CanCountActsInterface;
 use Beffroi\Core\Port\CanPageActsOfAPersonInterface;
+use Beffroi\Core\Port\HoldsActsNamingNoAuthorInterface;
+use Doctrine\ORM\QueryBuilder;
 use Beffroi\Core\Exception\RuntimeException;
 use Beffroi\Core\Port\JournalInterface;
 use SortDirection;
@@ -36,6 +38,7 @@ final readonly class DoctrineJournal extends DoctrineRepository implements
     JournalInterface,
     ActsOfAPersonInterface,
     CanPageActsOfAPersonInterface,
+    HoldsActsNamingNoAuthorInterface,
     CanCountActsInterface
 {
     public function __construct(
@@ -102,6 +105,33 @@ final readonly class DoctrineJournal extends DoctrineRepository implements
      */
     public function pageOfActs(User $user, JournalQuestion $question, Pagination $pagination): Listing
     {
+        $theirs = $this->actsAsked($user, $question);
+        if ($question->by !== null) {
+            new JournalAuthorType()
+                ->rowsOfKind($question->by)
+                ->narrow($theirs, 'a.author');
+        }
+
+        return $this->rows->of(
+            JournalEntry::class,
+            SelectionWithinAPeriod::narrow($theirs, 'a.occurredAt', $question->period),
+            'a.id',
+            $pagination,
+        );
+    }
+
+    public function holdsActsNamingNoAuthor(User $user, JournalQuestion $question): bool
+    {
+        $unnamed = SelectionWithinAPeriod::narrow($this->actsAsked($user, $question), 'a.occurredAt', $question->period)
+            ->andWhere('a.author IS NULL')
+            ->select('a.id')
+            ->setMaxResults(1);
+
+        return $unnamed->getQuery()->getOneOrNullResult() !== null;
+    }
+
+    private function actsAsked(User $user, JournalQuestion $question): QueryBuilder
+    {
         $theirs = $this->queryBuilder('a')
             ->where('a.tenant = :tenant')
             ->andWhere('a.subject = :subject')
@@ -120,18 +150,8 @@ final readonly class DoctrineJournal extends DoctrineRepository implements
                 ->setParameter('unlessTheirOwn', $question->unlessTheirOwn)
                 ->setParameter('themselves', [$user->subject->value, JournalAuthorType::written(new AnAdministrator($user->subject))]);
         }
-        if ($question->by !== null) {
-            new JournalAuthorType()
-                ->rowsOfKind($question->by)
-                ->narrow($theirs, 'a.author');
-        }
 
-        return $this->rows->of(
-            JournalEntry::class,
-            SelectionWithinAPeriod::narrow($theirs, 'a.occurredAt', $question->period),
-            'a.id',
-            $pagination,
-        );
+        return $theirs;
     }
 
     public function lastOf(User $user, array $acts, int $howMany): array

@@ -1101,6 +1101,10 @@
         <source>credential_change.backup_codes.renewed</source>
         <target>Rezervne kode vašega računa so bile obnovljene dne {when}.</target>
       </trans-unit>
+      <trans-unit id="credential_change.channel.changed" resname="credential_change.channel.changed">
+        <source>credential_change.channel.changed</source>
+        <target>{kind, select, email {E-poštni naslov vašega računa je bil spremenjen} phone_number {Telefonska številka vašega računa je bila spremenjena} other {Način stika z vami je bil spremenjen}} dne {when}.</target>
+      </trans-unit>
       <trans-unit id="c7a1e4f9b3" resname="locale.choose">
         <source>locale.choose</source>
         <target>Jezik</target>
@@ -1380,6 +1384,10 @@
       <trans-unit id="acts.filter.from_anywhere" resname="acts.filter.from_anywhere">
         <source>acts.filter.from_anywhere</source>
         <target>Vse</target>
+      </trans-unit>
+      <trans-unit id="acts.filter.unattributed" resname="acts.filter.unattributed">
+        <source>acts.filter.unattributed</source>
+        <target>Starejša dejavnost, ki ne pove, kdo jo je izvedel, je prikazana le pod {all}.</target>
       </trans-unit>
       <trans-unit id="account.acts.state" resname="account.acts.state">
         <source>account.acts.state</source>
@@ -1932,6 +1940,10 @@
       <trans-unit id="password.error.not_checked" resname="password.error.not_checked">
         <source>password.error.not_checked</source>
         <target>Gesla ni bilo mogoče preveriti. Poskusite znova.</target>
+      </trans-unit>
+      <trans-unit id="password.error.disallowed_character" resname="password.error.disallowed_character">
+        <source>password.error.disallowed_character</source>
+        <target>To geslo vsebuje neviden znak ali emodži, sestavljen iz več simbolov. Izberite drugo.</target>
       </trans-unit>
       <trans-unit id="password.error.not_confirmed" resname="password.error.not_confirmed">
         <source>password.error.not_confirmed</source>

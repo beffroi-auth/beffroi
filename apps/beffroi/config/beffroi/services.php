@@ -45,6 +45,8 @@ use App\Administration\RateLimitedPersonsBudget;
 use App\Doctor\ClientsSignedWithHeldKeys;
 use App\Doctor\ChainHoldsTogether;
 use App\Doctor\NotificationsLanePatience;
+use App\Doctor\PasswordsHashedAsTypedLeft;
+use App\Doctor\PasswordsUnderTheUnicodeOfTheBuild;
 use App\Doctor\UsernamesComparedByTheirForm;
 use Beffroi\Oidc\Application\Secret\SecretDrawer;
 use Beffroi\Oidc\Application\Secret\UserCodeDrawer;
@@ -55,12 +57,18 @@ use Beffroi\Core\Port\MonotonicClockInterface;
 use App\Account\ApplicationHoldings;
 use App\Ciba\QueuedPendingApprovalNotifier;
 use App\Credential\CredentialChangeChannels;
+use App\Credential\MailToTheReplacedAddressChannel;
+use App\Credential\RateLimitedChannelChangeWindow;
+use App\Credential\SmsToTheReplacedNumberChannel;
 use App\Credential\CredentialChangeNotices;
 use App\Credential\QueuedCredentialChangeNotifier;
 use App\Credential\WebPushCredentialChangeChannel;
 use App\Credential\MailCredentialChangeChannel;
 use App\Credential\SmsCredentialChangeChannel;
 use Beffroi\Core\Port\CredentialChangeNotifierInterface;
+use Beffroi\Core\Port\ChannelChangeWindowInterface;
+use Beffroi\Core\Port\ReplacedChannelNotifierInterface;
+use Beffroi\Core\Application\Notification\ChannelChangeNotice;
 use App\Cache\SeenOnce;
 use App\Client\ClientAssertionReplayGuard;
 use App\Client\SoftwareStatementReplayGuard;
@@ -356,8 +364,11 @@ use Beffroi\Core\Port\CanFindUnendedSessionsInterface;
 use Beffroi\Core\Port\CanPageActiveSessionsInterface;
 use Beffroi\Core\Port\CanPageActiveSubscriptionsInterface;
 use Beffroi\Core\Port\CanPageActsOfAPersonInterface;
+use Beffroi\Core\Port\HoldsActsNamingNoAuthorInterface;
 use Beffroi\Core\Port\CanPageChangesOfAPersonInterface;
+use Beffroi\Core\Port\CanCountPasswordsHashedAsTypedInterface;
 use Beffroi\Core\Port\CanPageCredentialsInterface;
+use Beffroi\Core\Port\PasswordsHashedAsTypedInterface;
 use App\Doctrine\Repository\DoctrineClaimHistory;
 use Beffroi\Core\Application\Archive\Chapter\ChangesChapter;
 use Beffroi\Core\Application\Identity\ClaimHistoryRetention;
@@ -1058,6 +1069,8 @@ return static function (ContainerConfigurator $container): void {
     $services->set(WebPushCredentialChangeChannel::class);
     $services->set(MailCredentialChangeChannel::class);
     $services->set(SmsCredentialChangeChannel::class);
+    $services->set(MailToTheReplacedAddressChannel::class);
+    $services->set(SmsToTheReplacedNumberChannel::class);
     $services->set(AccountAccess::class);
     $services->set(ProviderScript::class);
     // The home of the account shows these sections in the order they are wired.
@@ -1086,6 +1099,7 @@ return static function (ContainerConfigurator $container): void {
     $services->alias(JournalInterface::class, DoctrineJournal::class);
     $services->alias(ActsOfAPersonInterface::class, DoctrineJournal::class);
     $services->alias(CanPageActsOfAPersonInterface::class, DoctrineJournal::class);
+    $services->alias(HoldsActsNamingNoAuthorInterface::class, DoctrineJournal::class);
     $services->alias(CanCountActsInterface::class, DoctrineJournal::class);
     $services->set(JournalChain::class)->tag('beffroi.chain');
     $services->set(ClaimHistoryChain::class)->tag('beffroi.chain');
@@ -1252,6 +1266,8 @@ return static function (ContainerConfigurator $container): void {
     $services->set(InstanceStatistics::class);
     $services->set(ClientsSignedWithHeldKeys::class)->arg('$sources', tagged_iterator('beffroi.oidc.client_source'))->tag('beffroi.doctor_check');
     $services->set(UsernamesComparedByTheirForm::class)->tag('beffroi.doctor_check');
+    $services->set(PasswordsHashedAsTypedLeft::class)->tag('beffroi.doctor_check');
+    $services->set(PasswordsUnderTheUnicodeOfTheBuild::class)->tag('beffroi.doctor_check');
     foreach ([JournalChain::class, ClaimHistoryChain::class, DisclosureChain::class] as $chain) {
         $services->set('beffroi.doctor.chain.' . $chain, ChainHoldsTogether::class)->arg('$chain', service($chain))->tag('beffroi.doctor_check');
     }
@@ -1299,7 +1315,8 @@ return static function (ContainerConfigurator $container): void {
     // WebPushSection::CHANNEL_TAG is for a deployment's own channels; the provider tags none.
     $services->set(QueuedPendingApprovalNotifier::class);
     $services->alias(PendingApprovalNotifierInterface::class, QueuedPendingApprovalNotifier::class);
-    // The channels of the deployment, then web push, mail and SMS, each while its role is on.
+    // The channels of the deployment, then web push, mail and SMS, each while its role is on, mail and SMS each with the
+    // channel that reaches the address or the number a change replaced.
     $services->set('beffroi.pending_approval_channels', SwitchedServices::class)->args([
         inline_service(SwitchedServices::class)->args([
             inline_service(SwitchedServices::class)->args([
@@ -1317,7 +1334,8 @@ return static function (ContainerConfigurator $container): void {
         '$channels' => service('beffroi.pending_approval_channels'),
     ]);
     // WebPushSection::CREDENTIAL_CHANGE_CHANNEL_TAG is for a deployment's own channels; the provider tags none.
-    // The channels of the deployment, then web push, mail and SMS, each while its role is on.
+    // The channels of the deployment, then web push, mail and SMS, each while its role is on, mail and SMS each with the
+    // channel that reaches the address or the number a change replaced.
     $services->set(CredentialChangeChannels::class)->args([
         inline_service(SwitchedServices::class)->args([
             inline_service(SwitchedServices::class)->args([
@@ -1327,14 +1345,24 @@ return static function (ContainerConfigurator $container): void {
                     iterator([service(WebPushCredentialChangeChannel::class)]),
                 ]),
                 service(MailSection::ROLE),
-                iterator([service(MailCredentialChangeChannel::class)]),
+                iterator([service(MailCredentialChangeChannel::class), service(MailToTheReplacedAddressChannel::class)]),
             ]),
             service(SmsSection::ROLE),
-            iterator([service(SmsCredentialChangeChannel::class)]),
+            iterator([service(SmsCredentialChangeChannel::class), service(SmsToTheReplacedNumberChannel::class)]),
         ]),
     ]);
     $services->set(QueuedCredentialChangeNotifier::class);
     $services->alias(CredentialChangeNotifierInterface::class, QueuedCredentialChangeNotifier::class);
+    $services->alias(ReplacedChannelNotifierInterface::class, QueuedCredentialChangeNotifier::class);
+    // The figures of the window are the provider's: the limiter is built from them, never declared where a deployment
+    // could configure it; the store and the lock are those of the attempts.
+    $services->set(RateLimitedChannelChangeWindow::class)->args([
+        '$storage' => inline_service(CacheStorage::class)->args([service('cache.rate_limiter')]),
+        '$locks' => service('lock.factory'),
+        '$secret' => '%kernel.secret%',
+    ]);
+    $services->alias(ChannelChangeWindowInterface::class, RateLimitedChannelChangeWindow::class);
+    $services->set(ChannelChangeNotice::class);
     // An address is established by the code and the link sent there (NIST SP 800-63B-4 §4.2.1.2): each kind while the
     // channel that reaches it is on, the email address by mail and the phone number by SMS.
     $services->set(DoctrineEmailConfirmationRepository::class)->tag('beffroi.dead_records');
@@ -1496,6 +1524,8 @@ return static function (ContainerConfigurator $container): void {
     $services->alias(CredentialRepositoryInterface::class, DoctrineCredentialRepository::class);
     $services->alias(CanPageCredentialsInterface::class, DoctrineCredentialRepository::class);
     $services->alias(CanForgetCredentialsInterface::class, DoctrineCredentialRepository::class);
+    $services->alias(PasswordsHashedAsTypedInterface::class, DoctrineCredentialRepository::class);
+    $services->alias(CanCountPasswordsHashedAsTypedInterface::class, DoctrineCredentialRepository::class);
     $services->set(ConditionalCredentialWrite::class);
     $services->set(DoctrineTotpUses::class);
     $services->alias(TotpUsesInterface::class, DoctrineTotpUses::class);

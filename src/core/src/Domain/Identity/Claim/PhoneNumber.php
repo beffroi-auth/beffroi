@@ -10,7 +10,8 @@ use DateTimeImmutable;
 /**
  * OIDC Core §5.1
  *
- * Not a ProfileClaim: a number the person writes takes back the verification the previous one had.
+ * Not a ProfileClaim: a number the person writes takes back the verification the previous one had, and the number she
+ * holds, said again, keeps its own.
  */
 final readonly class PhoneNumber implements ClaimInterface
 {
@@ -26,6 +27,9 @@ final readonly class PhoneNumber implements ClaimInterface
 
     public function describe(User $user, ?string $value, DateTimeImmutable $now): void
     {
+        if ($value === $user->phoneNumber) {
+            return;
+        }
         $user->changePhoneNumber($value, false, $now);
     }
 

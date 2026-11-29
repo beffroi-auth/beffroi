@@ -1101,6 +1101,10 @@
         <source>credential_change.backup_codes.renewed</source>
         <target>The backup codes of your account were renewed on {when}.</target>
       </trans-unit>
+      <trans-unit id="credential_change.channel.changed" resname="credential_change.channel.changed">
+        <source>credential_change.channel.changed</source>
+        <target>{kind, select, email {The email address of your account was} phone_number {The phone number of your account was} other {A way of reaching you was}} changed on {when}.</target>
+      </trans-unit>
       <trans-unit id="c7a1e4f9b3" resname="locale.choose">
         <source>locale.choose</source>
         <target>Language</target>
@@ -1380,6 +1384,10 @@
       <trans-unit id="acts.filter.from_anywhere" resname="acts.filter.from_anywhere">
         <source>acts.filter.from_anywhere</source>
         <target>All</target>
+      </trans-unit>
+      <trans-unit id="acts.filter.unattributed" resname="acts.filter.unattributed">
+        <source>acts.filter.unattributed</source>
+        <target>Older activity that does not say who did it is listed only under {all}.</target>
       </trans-unit>
       <trans-unit id="account.acts.state" resname="account.acts.state">
         <source>account.acts.state</source>
@@ -1932,6 +1940,10 @@
       <trans-unit id="password.error.not_checked" resname="password.error.not_checked">
         <source>password.error.not_checked</source>
         <target>The password could not be checked. Try again.</target>
+      </trans-unit>
+      <trans-unit id="password.error.disallowed_character" resname="password.error.disallowed_character">
+        <source>password.error.disallowed_character</source>
+        <target>This password contains an invisible character or an emoji made of several symbols. Choose another one.</target>
       </trans-unit>
       <trans-unit id="password.error.not_confirmed" resname="password.error.not_confirmed">
         <source>password.error.not_confirmed</source>

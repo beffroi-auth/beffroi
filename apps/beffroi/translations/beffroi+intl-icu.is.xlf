@@ -1101,6 +1101,10 @@
         <source>credential_change.backup_codes.renewed</source>
         <target>Varakóðar reikningsins þíns voru endurnýjaðir {when}.</target>
       </trans-unit>
+      <trans-unit id="credential_change.channel.changed" resname="credential_change.channel.changed">
+        <source>credential_change.channel.changed</source>
+        <target>{kind, select, email {Netfangi reikningsins þíns var breytt} phone_number {Símanúmeri reikningsins þíns var breytt} other {Samskiptaleið við þig var breytt}} {when}.</target>
+      </trans-unit>
       <trans-unit id="c7a1e4f9b3" resname="locale.choose">
         <source>locale.choose</source>
         <target>Tungumál</target>
@@ -1380,6 +1384,10 @@
       <trans-unit id="acts.filter.from_anywhere" resname="acts.filter.from_anywhere">
         <source>acts.filter.from_anywhere</source>
         <target>Allt</target>
+      </trans-unit>
+      <trans-unit id="acts.filter.unattributed" resname="acts.filter.unattributed">
+        <source>acts.filter.unattributed</source>
+        <target>Eldri virkni sem segir ekki hver framkvæmdi hana birtist aðeins undir {all}.</target>
       </trans-unit>
       <trans-unit id="account.acts.state" resname="account.acts.state">
         <source>account.acts.state</source>
@@ -1932,6 +1940,10 @@
       <trans-unit id="password.error.not_checked" resname="password.error.not_checked">
         <source>password.error.not_checked</source>
         <target>Ekki tókst að athuga lykilorðið. Reyndu aftur.</target>
+      </trans-unit>
+      <trans-unit id="password.error.disallowed_character" resname="password.error.disallowed_character">
+        <source>password.error.disallowed_character</source>
+        <target>Þetta lykilorð inniheldur ósýnilegt tákn eða tjákn úr mörgum táknum. Veldu annað.</target>
       </trans-unit>
       <trans-unit id="password.error.not_confirmed" resname="password.error.not_confirmed">
         <source>password.error.not_confirmed</source>
