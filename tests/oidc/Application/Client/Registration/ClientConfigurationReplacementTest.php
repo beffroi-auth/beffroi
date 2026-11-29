@@ -8,6 +8,7 @@ use Beffroi\Core\Domain\Tenant\Tenant;
 use Beffroi\Core\Tests\Fixture\FakePasswordHasher;
 use Beffroi\Core\Tests\Fixture\Fixtures;
 use Beffroi\Oidc\Application\Client\Registration\ClientConfigurationAccess;
+use Beffroi\Oidc\Application\Client\Registration\ClientConfigurationReader;
 use Beffroi\Oidc\Application\Client\Registration\ClientConfigurationReplacement;
 use Beffroi\Oidc\Application\Client\Registration\RegistrationAccessTokenRenewal;
 use Beffroi\Oidc\Bridge\InMemory\InMemoryClientStore;
@@ -55,6 +56,8 @@ final class ClientConfigurationReplacementTest extends TestCase
     private InMemoryClientStore $clients;
 
     private string $digest;
+
+    private bool $overtaken = false;
 
     protected function setUp(): void
     {
@@ -637,6 +640,7 @@ final class ClientConfigurationReplacementTest extends TestCase
 
         // Then
         $this->expectException(UnauthorizedClientConfigurationException::class);
+        $this->expectExceptionMessageIs('invalid_token: The request does not carry the registration access token of this client (RFC 7592 section 2.3).');
 
         // When
         $this->replace(
@@ -678,6 +682,65 @@ final class ClientConfigurationReplacementTest extends TestCase
 
         // Then
         static::assertTrue($this->clients->findRecord($this->tenant, self::CLIENT_ID)?->isReadWith($this->digest));
+    }
+
+    /**
+     * RFC 7592 §2.2, Decision 0006
+     */
+    #[Test]
+    public function aReplacementAReadOvertookBetweenItsAccessAndItsRenewalIsRefused(): void
+    {
+        // Given
+        $this->register();
+
+        // Then
+        $this->expectException(UnauthorizedClientConfigurationException::class);
+        $this->expectExceptionMessageIs('invalid_token: The request does not carry the registration access token of this client (RFC 7592 section 2.3).');
+
+        // When
+        $this->replaceOvertaken();
+    }
+
+    /**
+     * RFC 7592 §2.2
+     */
+    #[Test]
+    public function aReplacementOvertakenWritesNothingOfWhatItCarried(): void
+    {
+        // Given
+        $this->register();
+
+        // When
+        try {
+            $this->replaceOvertaken();
+        } catch (UnauthorizedClientConfigurationException) {
+        }
+
+        // Then
+        static::assertSame(['https://rp.example/cb'], $this->clients->findRecord($this->tenant, self::CLIENT_ID)?->metadata['redirect_uris'] ?? null);
+    }
+
+    #[Test]
+    public function aReplacementBuiltWithoutARenewalIsWritten(): void
+    {
+        // Given
+        $this->register();
+
+        // When
+        new ClientConfigurationReplacement(
+            new ClientConfigurationAccess($this->clients),
+            Registrations::reader(),
+            RegistrationPolicies::controlled(),
+            Registrations::underThePolicy(),
+            $this->clients,
+            new Endpoints(),
+        )->replace($this->tenant, self::CLIENT_ID, new RegistrationRequest([
+            'client_id' => self::CLIENT_ID,
+            'redirect_uris' => ['https://rp.example/elsewhere'],
+        ], 'Bearer ' . self::TOKEN));
+
+        // Then
+        static::assertSame(['https://rp.example/elsewhere'], $this->clients->findRecord($this->tenant, self::CLIENT_ID)?->metadata['redirect_uris'] ?? null);
     }
 
     #[Test]
@@ -772,6 +835,44 @@ final class ClientConfigurationReplacementTest extends TestCase
             new Endpoints(),
             new RegistrationAccessTokenRenewal(Secrets::drawer(), $store ?? $this->clients),
         )->replace($this->tenant, self::CLIENT_ID, new RegistrationRequest($members, 'Bearer ' . self::TOKEN));
+    }
+
+    /**
+     * A replacement to other redirect URIs whose endpoint is named while a read, made with the same token, renews it.
+     *
+     * @throws UnauthorizedClientConfigurationException
+     */
+    private function replaceOvertaken(): void
+    {
+        $renewal = new RegistrationAccessTokenRenewal(Secrets::drawer(), $this->clients);
+        $endpoints = static::createStub(ClientConfigurationEndpointInterface::class);
+        $endpoints
+            ->method('clientConfigurationFor')
+            ->willReturnCallback(function () use ($renewal): string {
+                if (! $this->overtaken) {
+                    $this->overtaken = true;
+                    new ClientConfigurationReader(new ClientConfigurationAccess($this->clients), new Endpoints(), $renewal)->read(
+                        $this->tenant,
+                        self::CLIENT_ID,
+                        'Bearer ' . self::TOKEN,
+                    );
+                }
+
+                return 'https://id.acme.example/register/' . self::CLIENT_ID;
+            });
+
+        new ClientConfigurationReplacement(
+            new ClientConfigurationAccess($this->clients),
+            Registrations::reader(),
+            RegistrationPolicies::controlled(),
+            Registrations::underThePolicy(),
+            $this->clients,
+            $endpoints,
+            $renewal,
+        )->replace($this->tenant, self::CLIENT_ID, new RegistrationRequest([
+            'client_id' => self::CLIENT_ID,
+            'redirect_uris' => ['https://rp.example/elsewhere'],
+        ], 'Bearer ' . self::TOKEN));
     }
 
     private function hashed(): HashedClientSecret

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Beffroi\Oidc\Bridge\InMemory;
 
 use function array_filter;
+use function array_map;
 use function array_find;
 use function array_values;
 use Beffroi\Core\Domain\Tenant\Tenant;
@@ -14,6 +15,10 @@ use Beffroi\Oidc\Domain\Client\Registration\ClientRetention;
 use Beffroi\Oidc\Port\RenewedRegistrationStoreInterface;
 use Beffroi\Oidc\Port\UnusedClientsInterface;
 
+/**
+ * It keeps a copy of what it is handed and hands out copies, as a database keeps rows: a caller that changes a record
+ * and never saves it, or loses a renewal, changes nothing stored.
+ */
 final class InMemoryClientStore implements RenewedRegistrationStoreInterface, UnusedClientsInterface
 {
     /**
@@ -21,29 +26,21 @@ final class InMemoryClientStore implements RenewedRegistrationStoreInterface, Un
      */
     public private(set) array $records = [];
 
-    /**
-     * The digest of the registration access token each record was last saved with, by the identifier of its row: the
-     * records are the objects the callers change, so what they held when saved is kept apart.
-     *
-     * @var array<string, string>
-     */
-    private array $savedDigests = [];
-
     public function save(ClientRecord $record): void
     {
-        $this->savedDigests[$record->id->toRfc4122()] = $record->registrationAccessTokenDigest;
         $this->records = [
             ...array_values(array_filter(
                 $this->records,
                 static fn (ClientRecord $kept): bool => ! $kept->id->equals($record->id),
             )),
-            $record,
+            clone $record,
         ];
     }
 
     public function saveRenewed(ClientRecord $record, string $presentedDigest, string $renewedDigest): bool
     {
-        if (($this->savedDigests[$record->id->toRfc4122()] ?? null) !== $presentedDigest) {
+        $stored = array_find($this->records, static fn (ClientRecord $kept): bool => $kept->id->equals($record->id));
+        if ($stored === null || $stored->registrationAccessTokenDigest !== $presentedDigest) {
             return false;
         }
         $record->renewRegistrationAccessToken($renewedDigest);
@@ -54,10 +51,12 @@ final class InMemoryClientStore implements RenewedRegistrationStoreInterface, Un
 
     public function findRecord(Tenant $tenant, string $clientId): ?ClientRecord
     {
-        return array_find(
+        $record = array_find(
             $this->records,
             static fn (ClientRecord $record): bool => $record->belongsTo($tenant) && $record->clientId === $clientId,
         );
+
+        return $record === null ? null : clone $record;
     }
 
     public function unusedIn(Tenant $tenant, ClientRetention $retention, int $limit): array
@@ -74,12 +73,11 @@ final class InMemoryClientStore implements RenewedRegistrationStoreInterface, Un
             ),
         ));
 
-        return $limit < 1 ? [] : array_slice($unused, 0, $limit);
+        return $limit < 1 ? [] : array_map(static fn (ClientRecord $record): ClientRecord => clone $record, array_slice($unused, 0, $limit));
     }
 
     public function remove(ClientRecord $record): void
     {
-        unset($this->savedDigests[$record->id->toRfc4122()]);
         $this->records = array_values(array_filter(
             $this->records,
             static fn (ClientRecord $kept): bool => ! $kept->id->equals($record->id),

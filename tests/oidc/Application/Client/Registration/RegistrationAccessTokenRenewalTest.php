@@ -100,6 +100,7 @@ final class RegistrationAccessTokenRenewalTest extends TestCase
 
         // Then
         $this->expectException(UnauthorizedClientConfigurationException::class);
+        $this->expectExceptionMessageIs('invalid_token: The request does not carry the registration access token of this client (RFC 7592 section 2.3).');
 
         // When
         $renewal->renew($this->record, DrawnSecret::digestOf(self::TOKEN));

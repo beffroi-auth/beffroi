@@ -39,6 +39,8 @@ final class ClientConfigurationReaderTest extends TestCase
 
     private InMemoryClientStore $clients;
 
+    private ?string $overtaking = null;
+
     protected function setUp(): void
     {
         $this->tenant = Fixtures::tenant();
@@ -128,6 +130,7 @@ final class ClientConfigurationReaderTest extends TestCase
 
         // Then
         $this->expectException(UnauthorizedClientConfigurationException::class);
+        $this->expectExceptionMessageIs('invalid_token: The request does not carry the registration access token of this client (RFC 7592 section 2.3).');
 
         // When
         $this->read('Bearer ' . self::TOKEN);
@@ -145,6 +148,7 @@ final class ClientConfigurationReaderTest extends TestCase
 
         // Then
         $this->expectException(UnauthorizedClientConfigurationException::class);
+        $this->expectExceptionMessageIs('invalid_token: The request does not carry the registration access token of this client (RFC 7592 section 2.3).');
 
         // When
         $this->read('Bearer ' . self::TOKEN, $store);
@@ -174,6 +178,36 @@ final class ClientConfigurationReaderTest extends TestCase
         static::assertTrue($this->clients->findRecord($this->tenant, self::CLIENT_ID)?->isReadWith(DrawnSecret::digestOf(self::TOKEN)));
     }
 
+    /**
+     * RFC 7592 §2.1, Decision 0006
+     */
+    #[Test]
+    public function aReadAnotherReadOvertookBetweenItsAccessAndItsRenewalIsRefused(): void
+    {
+        // Then
+        $this->expectException(UnauthorizedClientConfigurationException::class);
+        $this->expectExceptionMessageIs('invalid_token: The request does not carry the registration access token of this client (RFC 7592 section 2.3).');
+
+        // When
+        $this->readOvertaken();
+    }
+
+    /**
+     * RFC 7592 §2.1
+     */
+    #[Test]
+    public function aReadOvertakenLeavesTheClientUnderTheTokenTheOtherReadWasAnswered(): void
+    {
+        // When
+        try {
+            $this->readOvertaken();
+        } catch (UnauthorizedClientConfigurationException) {
+        }
+
+        // Then
+        static::assertTrue($this->clients->findRecord($this->tenant, self::CLIENT_ID)?->isReadWith(DrawnSecret::digestOf($this->overtaking ?? '')));
+    }
+
     #[Test]
     public function aReaderBuiltWithoutARenewalAnswersNoToken(): void
     {
@@ -196,6 +230,29 @@ final class ClientConfigurationReaderTest extends TestCase
 
         // When
         $this->read(null);
+    }
+
+    /**
+     * A read whose endpoint is named while another read, made with the same token, renews it.
+     *
+     * @throws UnauthorizedClientConfigurationException
+     */
+    private function readOvertaken(): void
+    {
+        $endpoints = static::createStub(ClientConfigurationEndpointInterface::class);
+        $endpoints
+            ->method('clientConfigurationFor')
+            ->willReturnCallback(function (): string {
+                $this->overtaking ??= $this->read('Bearer ' . self::TOKEN)->registrationAccessToken;
+
+                return 'https://id.acme.example/register/' . self::CLIENT_ID;
+            });
+
+        new ClientConfigurationReader(
+            new ClientConfigurationAccess($this->clients),
+            $endpoints,
+            new RegistrationAccessTokenRenewal(Secrets::drawer(), $this->clients),
+        )->read($this->tenant, self::CLIENT_ID, 'Bearer ' . self::TOKEN);
     }
 
     private function read(?string $header, ?RenewedRegistrationStoreInterface $store = null): ClientInformationResponse

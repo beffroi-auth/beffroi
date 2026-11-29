@@ -153,7 +153,8 @@ All notable changes to this project are documented in this file, in reverse chro
   it. `RenewedRegistrationStoreInterface` extends `ClientStoreInterface` with the renewal, and `DoctrineClientRepository`
   and `InMemoryClientStore` implement it; the application aliases it to the store of `ClientStoreInterface`, so a
   deployment that replaces that store replaces it with one that renews. `ClientConfigurationAccess::grantedConfiguration()`
-  answers the client with the digest of the token presented.
+  answers the client with the digest of the token presented. `InMemoryClientStore` keeps a copy of each record it is
+  handed and hands out copies, as a database keeps rows: a record changed and never saved changes nothing it stores.
 
 ### Deprecated
 
