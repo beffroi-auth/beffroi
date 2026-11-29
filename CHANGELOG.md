@@ -27,9 +27,10 @@ All notable changes to this project are documented in this file, in reverse chro
 - `beffroi/core`: `UserSource` names what created the person by a `CreatorInterface`, `CreatedByAnUpstreamProvider` or
   `CreatedByADirectory`, in place of `$provider`; the document of an upstream source is unchanged, and is read back by
   `StoredUserSource` from the kinds of creator the wiring holds (`CreatorKindInterface`) in place of
-  `UserSource::fromDocument()`. A quoted local part is read unquoted when two addresses are compared
-  (`EmailAddress::unquoted()`, RFC 5322 §3.2.4), in the core and in the blind index of an address: a deployment that
-  holds an address with a quoted local part runs `beffroi:user:reindex` once after upgrading. A confirmation is offered
+  `UserSource::fromDocument()`. A local part quoted whole is read unquoted when two addresses are compared
+  (`EmailAddress::unquoted()`, RFC 5322 §3.2.4), in the core and in the blind index of an address, and one quoted in
+  part, such as `"alice".x`, is no address (RFC 5322 §3.4.1). `BlindIndexedColumns::DERIVATION` is 2, so that a
+  deployment of an earlier build of 0.2 derives the tags of its persons again at start. A confirmation is offered
   for an address whose verification the source does not hold (`UserSource::holdsTheVerificationOf()`), which a
   directory never does.
 - `beffroi/core`, **a change of behaviour**: an address a person of a directory or of an upstream provider holds is
@@ -39,7 +40,8 @@ All notable changes to this project are documented in this file, in reverse chro
 - `beffroi/beffroi`: the administration API answers `409 conflict` to an address a person of a directory or of an
   upstream provider holds, and writes the source of a person as an object, `{"kind": "directory", "name": "Entra ID"}`,
   `"provider"` for an upstream provider and `"local"` with no name, where it wrote a string: the TUI 0.2.0 or later
-  reads it, and an older TUI refuses the account of a person. `beffroi:user:show` says the source with its kind,
+  reads it, and an older TUI refuses the account of a person, as the TUI 0.2.0 refuses it from a server of 0.1, whose
+  `source` is the string. `beffroi:user:show` says the source with its kind,
   `upstream provider "…"` or `directory "…"`, in place of the bare name.
 - `beffroi/core`: every act of the journal and every change of a claim names its author, of one of seven kinds
   (decision 0066): the person, an administrator of the tenant by the subject of their account, a client by its
