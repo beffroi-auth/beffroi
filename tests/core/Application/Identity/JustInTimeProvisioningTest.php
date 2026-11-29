@@ -924,32 +924,32 @@ final class JustInTimeProvisioningTest extends TestCase
     }
 
     /**
-     * beffroi/saml S-56
+     * beffroi/saml S-56, SAML Metadata §2.2.1
      */
     #[Test]
-    public function aProviderThatMapsGroupsUnderANameNoAuthorCanHoldIsRefusedBeforeAnythingIsWritten(): void
+    public function theLongestEntityIdThatMapsGroupsNamesItselfTheAuthorOfTheMemberships(): void
     {
         // Given
-        $provider = new UpstreamProvider('https://idp.acme.example/' . str_repeat('a', 240), [new EmailDomain('acme.example')]);
+        $entityId = 'https://idp.acme.example/' . str_repeat('a', 999);
+        $provider = new UpstreamProvider($entityId, [new EmailDomain('acme.example')]);
 
         // When
-        try {
-            $this->provisioning->personNamedBy(
-                $this->tenant,
-                $provider,
-                self::SUBJECT,
-                new EmailAddress(self::ADDRESS),
-                [],
-                Fixtures::context(),
-                null,
-                $this->members(),
-                ['staff'],
-            );
-        } catch (InvalidArgumentException) {
-        }
+        $this->provisioning->personNamedBy(
+            $this->tenant,
+            $provider,
+            self::SUBJECT,
+            new EmailAddress(self::ADDRESS),
+            [],
+            Fixtures::context(),
+            null,
+            $this->members(),
+            ['staff'],
+        );
 
         // Then
-        static::assertSame(0, $this->writes->units);
+        $announced = $this->events->of(GroupMembershipAdded::class);
+        static::assertCount(1, $announced);
+        static::assertEquals(new AnUpstreamProvider($entityId), $announced[0]->author);
     }
 
     /**
