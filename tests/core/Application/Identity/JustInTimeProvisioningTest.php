@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Beffroi\Core\Tests\Application\Identity;
 
+use Beffroi\Core\Tests\Fixture\AddressesOneAtATime;
+use Beffroi\Core\Application\Identity\HeldAddresses;
 use function array_map;
 use function str_repeat;
 use Beffroi\Core\Application\Identity\FederatedDomains;
@@ -99,6 +101,8 @@ final class JustInTimeProvisioningTest extends TestCase
 
     private InMemoryGroupMembershipRepository $memberships;
 
+    private AddressesOneAtATime $sections;
+
     protected function setUp(): void
     {
         $this->tenant = Fixtures::tenant();
@@ -108,6 +112,7 @@ final class JustInTimeProvisioningTest extends TestCase
         $this->events = new RecordingEventDispatcher();
         $this->clock = new MockClock('2026-10-22T09:00:00+00:00');
         $this->writes = new WritesAsTheyCome();
+        $this->sections = new AddressesOneAtATime($this->writes);
         $credentials = new InMemoryCredentialRepository();
         $this->provisioner = new UserProvisioner(
             $this->users,
@@ -199,6 +204,38 @@ final class JustInTimeProvisioningTest extends TestCase
 
         // Then
         static::assertFalse($alice->source->holds('birthdate'));
+    }
+
+    /**
+     * Decision 0063, spec/scim.md P-14
+     */
+    #[Test]
+    public function aFirstSignInWritesThePersonUnderTheLockOfTheirAddress(): void
+    {
+        // When
+        $this->signIn();
+
+        // Then
+        static::assertSame([[self::ADDRESS], [1]], [$this->sections->entered, $this->sections->unitsWithin]);
+    }
+
+    /**
+     * Decision 0063, spec/scim.md P-14
+     */
+    #[Test]
+    public function aNewAddressALaterSignInSaysIsWrittenUnderItsLock(): void
+    {
+        // Given
+        $this->signIn();
+
+        // When
+        $this->signIn('alice.liddell@acme.example');
+
+        // Then
+        static::assertSame(
+            [[self::ADDRESS, 'alice.liddell@acme.example'], [1, 1]],
+            [$this->sections->entered, $this->sections->unitsWithin],
+        );
     }
 
     #[Test]
@@ -1150,6 +1187,7 @@ final class JustInTimeProvisioningTest extends TestCase
             $writes ?? $this->writes,
             $uuids,
             new UpstreamMemberships($this->memberships, $memberships ?? $this->memberships, new SymfonyUuidGenerator(), $this->clock),
+            new HeldAddresses($users ?? $this->users, $this->sections),
         );
     }
 
