@@ -33,6 +33,12 @@ All notable changes to this project are documented in this file, in reverse chro
   `RedirectUri` sends the browser to. `RedirectUri::formActionSource()` names what a `form-action` directive lets a form
   end at, the origin or the scheme of a private-use URI, and `RedirectUri::receivesAFormPost()` whether a form post
   response may be sent there.
+- `beffroi/oidc`: a registration reads `application_type` and `token_endpoint_auth_signing_alg` (OIDC Registration
+  section 2), and answers them when the client sent them. A client is a web application when it names none; a native
+  one is sent back only in plain HTTP to `localhost`, `127.0.0.1` or `[::1]`. The algorithm is one the method of the
+  client verifies, so never `none`, `HS256` for `client_secret_jwt` and an asymmetric one for `private_key_jwt`, and a
+  client assertion signed with another is refused wherever the client authenticates. `ClientRegistration` takes
+  `$applicationType` and `$assertionSigningAlgorithm` as its last, optional arguments.
 
 ### Changed
 
