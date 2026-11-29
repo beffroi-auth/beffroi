@@ -284,7 +284,7 @@ final readonly class ClientMetadataReader
                 $this->applicationType($clientId, $metadata),
                 $this->assertionSigningAlgorithm($clientId, $metadata),
                 $this->defaultMaxAge($clientId, $metadata),
-                $this->stringList($clientId, 'default_acr_values', $metadata),
+                $this->defaultAcrValues($clientId, $metadata),
             );
         } catch (InvalidArgumentException $exception) {
             throw $exception instanceof UnreadableClientMetadataException
@@ -394,6 +394,28 @@ final readonly class ClientMetadataReader
         }
 
         return $seconds;
+    }
+
+    /**
+     * OIDC Registration §2
+     *
+     * @throws InvalidClientMetadataException
+     *
+     * @return list<string>
+     */
+    private function defaultAcrValues(string $clientId, ClientMetadata $metadata): array
+    {
+        $option = 'default_acr_values';
+        $values = $this->stringList($clientId, $option, $metadata);
+        if (in_array('', $values, true)) {
+            throw new InvalidClientMetadataException(
+                $option,
+                $metadata->sourceOf($option),
+                sprintf('The %s option of the client "%s" names no empty acr value (OIDC Registration section 2).', $option, $clientId),
+            );
+        }
+
+        return $values;
     }
 
     /**

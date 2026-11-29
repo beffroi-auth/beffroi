@@ -24,18 +24,22 @@ final readonly class AuthenticationContextRequest
     ) {
     }
 
+    /**
+     * OIDC Registration §2: an acr claim request that names no class overrides nothing.
+     */
     public static function of(AuthorizationRequest $request): self
     {
         $claim = $request->claims?->idToken['acr'] ?? null;
-        if ($claim === null) {
+        $named = $claim === null ? [] : $claim->values ?? ($claim->value === null ? [] : [$claim->value]);
+        if ($claim === null || $named === []) {
             return self::voluntary($request->acrValues, $request->client->registration);
         }
 
-        return new self($claim->values ?? ($claim->value === null ? [] : [$claim->value]), $claim->essential);
+        return new self($named, $claim->essential);
     }
 
     /**
-     * OIDC Core §3.1.2.1, OIDC Registration §2: the acr_values of a request, or else the default_acr_values of its client.
+     * OIDC Registration §2
      *
      * @param list<string> $acrValues
      */

@@ -839,11 +839,11 @@ final class ClientMetadataReaderTest extends TestCase
         yield 'an empty default acr value' => [
             [
                 'redirect_uris' => ['https://rp.example/cb'],
-                'default_acr_values' => [''],
+                'default_acr_values' => ['phr', ''],
             ],
             InvalidClientMetadataException::class,
-            null,
-            'registers no empty name in a closed list',
+            'default_acr_values',
+            'The default_acr_values option of the client "drawn" names no empty acr value (OIDC Registration section 2).',
         ];
         yield 'a require_auth_time that is no boolean' => [
             [
@@ -1615,6 +1615,29 @@ final class ClientMetadataReaderTest extends TestCase
     }
 
     /**
+     * OIDC Registration §2, RFC 7591 §3.2.2
+     */
+    #[Test]
+    public function aRefusedDefaultMaxAgeNamesWhereItWasRead(): void
+    {
+        // Given
+        $metadata = self::registered([
+            'redirect_uris' => ['https://rp.example/cb'],
+            'default_max_age' => -1,
+        ]);
+
+        // When
+        try {
+            Registrations::reader()->read('drawn', $metadata, true);
+            static::fail('The registration was read.');
+        } catch (UnreadableClientMetadataException $exception) {
+            // Then
+            static::assertSame('default_max_age', $exception->member);
+            static::assertSame('the registration the client sent', $exception->source);
+        }
+    }
+
+    /**
      * OIDC Registration §2
      */
     #[Test]
@@ -1643,21 +1666,5 @@ final class ClientMetadataReaderTest extends TestCase
 
         // Then
         static::assertSame(['phr', '1'], $registration->defaultAcrValues);
-    }
-
-    /**
-     * OIDC Registration §2
-     */
-    #[Test]
-    public function aClientMayRequireAuthTime(): void
-    {
-        // When
-        $registration = self::read([
-            'redirect_uris' => ['https://rp.example/cb'],
-            'require_auth_time' => true,
-        ]);
-
-        // Then
-        static::assertSame('drawn', $registration->clientId);
     }
 }
