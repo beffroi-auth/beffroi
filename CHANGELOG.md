@@ -43,9 +43,6 @@ All notable changes to this project are documented in this file, in reverse chro
   keeps them under `redirect_uris`; one written by 0.1.0, which names a single `redirect_uri` with a port, is read as
   it is and needs no new registration. A profile registered by this client against a provider of 0.1.0 does not sign
   in there: that provider holds a confidential client to the port it registered, and the profile names none.
-- `beffroi/oidc`: `IntrospectionHandler` signs a JWT response through `ClientDocumentIssuer`, which takes the place of
-  its `JwsSignerInterface` and `SignatureAlgorithmsInterface` arguments; `ClientRegistration` takes the format of the
-  introspection responses as its last, optional argument, signed with the default algorithm when it is omitted.
 - `beffroi/oidc`: the discovery document announces under `introspection_signing_alg_values_supported` every algorithm
   the tenant holds a key for, where it announced the default one alone, and announces
   `introspection_encryption_alg_values_supported` and `introspection_encryption_enc_values_supported` (RFC 9701
