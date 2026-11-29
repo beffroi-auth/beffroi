@@ -244,7 +244,9 @@ All notable changes to this project are documented in this file, in reverse chro
   0.1.0 stored until its next replacement: registered by a mode that reads no statement, it is still answered the
   statement it sent on a read, and loses it at that replacement; registered on a statement that a replacement under
   0.1.0 overwrote or dropped, it keeps what that replacement left; registered on a statement that itself carried a
-  `software_statement`, it keeps the one carried, which 0.1.0 stored in place of the statement verified.
+  `software_statement`, it keeps the one carried, which 0.1.0 stored in place of the statement verified, when that
+  value is a string. A carried value that is no string, such as a number, is still answered on a read, and is dropped
+  at the next replacement, which the log mentions only when that replacement sends it back.
 
 ## 0.1.0 - 2026-11-26
 
