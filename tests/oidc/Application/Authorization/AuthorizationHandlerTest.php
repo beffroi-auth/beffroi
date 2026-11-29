@@ -383,6 +383,27 @@ final class AuthorizationHandlerTest extends TestCase
     }
 
     /**
+     * RFC 8252 §7.1, §8.6
+     */
+    #[Test]
+    public function aPublicClientOnAPrivateUseSchemeIsAskedAgainDespiteAConsentInForce(): void
+    {
+        // Given
+        $request = Requests::authorization(Clients::public(
+            $this->tenant,
+            'native-app',
+            redirectUris: [new RedirectUri('com.example.app:/oauth2redirect/example-provider')],
+        ));
+        $this->consents->save(new Consent(Uuid::v7(), $this->alice, $request->client, new Scopes([Scope::openid()]), Fixtures::now()));
+
+        // When
+        $decision = $this->handler->begin($request, $this->session(), $this->context);
+
+        // Then
+        static::assertNull($this->consentRequired($decision, ConsentRequirement::NotGranted)->interaction->consent);
+    }
+
+    /**
      * RFC 8252 §8.6, OIDC Core §3.1.2.6
      */
     #[Test]

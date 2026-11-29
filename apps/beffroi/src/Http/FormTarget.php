@@ -11,8 +11,9 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Event\ResponseEvent;
 
 /**
- * Adds to "form-action" the origins a form of the interaction plane may end at (CSP Level 3 §6.1, §6.3.2): a browser
- * checks that directive over the whole redirect chain of a submission, the redirection to a client included.
+ * Adds to "form-action" the origins a form of the interaction plane may end at, or the scheme of a client that has
+ * none (CSP Level 3 §6.1, §6.3.2): a browser checks that directive over the whole redirect chain of a submission, the
+ * redirection to a client included.
  */
 final readonly class FormTarget
 {
@@ -27,9 +28,12 @@ final readonly class FormTarget
         $this->completion = new PolicyCompletion(self::ATTRIBUTE, self::DIRECTIVE);
     }
 
+    /**
+     * @throws LogicException when what the URI names is neither an origin nor the scheme of a private-use URI
+     */
     public function mayEndAt(Request $request, RedirectUri $uri): void
     {
-        $this->mayReach($request, $uri->origin);
+        $this->completion->mayReachSource($request, $uri->formActionSource());
     }
 
     /**

@@ -50,6 +50,11 @@ use function sprintf;
 final class ClientRegistrationTest extends TestCase
 {
     /**
+     * RFC 8252 §7.1
+     */
+    private const string PRIVATE_USE = 'com.example.app:/oauth2redirect/example-provider';
+
+    /**
      * RFC 9126 §6
      */
     #[Test]
@@ -216,6 +221,7 @@ final class ClientRegistrationTest extends TestCase
             ['https://app.example/callback', Clients::LOOPBACK_REDIRECT_URI],
             Clients::LOOPBACK_REDIRECT_URI,
         ];
+        yield 'a private-use scheme, which any application of the device may claim' => [[self::PRIVATE_USE], self::PRIVATE_USE];
     }
 
     /**
@@ -269,6 +275,8 @@ final class ClientRegistrationTest extends TestCase
         yield 'a public client on the loopback interface' => [Methods::none(), Clients::LOOPBACK_REDIRECT_URI, false];
         yield 'a public client on the port it was given' => [Methods::none(), 'http://127.0.0.1:53127/callback', false];
         yield 'a confidential client on the loopback interface' => [Methods::clientSecretBasic(), Clients::LOOPBACK_REDIRECT_URI, true];
+        yield 'a public client on a private-use scheme' => [Methods::none(), self::PRIVATE_USE, false];
+        yield 'a confidential client on a private-use scheme' => [Methods::clientSecretBasic(), self::PRIVATE_USE, true];
     }
 
     /**
@@ -299,6 +307,50 @@ final class ClientRegistrationTest extends TestCase
         yield 'a public client on the loopback interface too' => [Methods::none(), ['https://app.example/callback', Clients::LOOPBACK_REDIRECT_URI], false];
         yield 'a public client that registers no redirect URI' => [Methods::none(), [], true];
         yield 'a confidential client on the loopback interface' => [Methods::clientSecretBasic(), [Clients::LOOPBACK_REDIRECT_URI], true];
+        yield 'a public client on a private-use scheme too' => [Methods::none(), ['https://app.example/callback', self::PRIVATE_USE], false];
+    }
+
+    /**
+     * RFC 6749 §3.1.2.3, RFC 8252 §7.1
+     */
+    #[Test]
+    #[DataProvider('provideRequestsOnAPrivateUseScheme')]
+    public function aPublicClientIsAnsweredOnItsPrivateUseRedirectUriAsRegisteredAndNowhereElse(string $requested, bool $registered): void
+    {
+        // Given
+        $registration = self::registration(Methods::none(), [self::PRIVATE_USE]);
+
+        // When / Then
+        static::assertSame($registered, $registration->hasRedirectUri($requested));
+    }
+
+    /**
+     * @return iterable<string, array{string, bool}>
+     */
+    public static function provideRequestsOnAPrivateUseScheme(): iterable
+    {
+        yield 'as registered' => [self::PRIVATE_USE, true];
+        yield 'another path' => ['com.example.app:/oauth2redirect/other', false];
+        yield 'the scheme in capitals' => ['com.example.App:/oauth2redirect/example-provider', false];
+        yield 'an authority in place of the single slash' => ['com.example.app://oauth2redirect/example-provider', false];
+    }
+
+    /**
+     * RP-Initiated Logout §2, RFC 8252 §7.1
+     */
+    #[Test]
+    #[DataProvider('provideRequestsOnAPrivateUseScheme')]
+    public function aPublicClientIsSentBackToItsPrivateUsePostLogoutRedirectUriAsRegisteredAndNowhereElse(string $requested, bool $registered): void
+    {
+        // Given
+        $client = Clients::public(
+            Fixtures::tenant(),
+            redirectUris: [new RedirectUri('com.example.app:/oauth2redirect/signed-in')],
+            postLogoutRedirectUris: [new RedirectUri(self::PRIVATE_USE)],
+        );
+
+        // When / Then
+        static::assertSame($registered, $client->registration->hasPostLogoutRedirectUri($requested));
     }
 
     /**

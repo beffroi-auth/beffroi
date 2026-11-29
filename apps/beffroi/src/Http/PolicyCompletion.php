@@ -56,13 +56,17 @@ final readonly class PolicyCompletion
      */
     public function mayReach(Request $request, string $origin): void
     {
-        $origin = SourceOrigin::of($origin);
-        $origins = $this->named($request);
-        if (in_array($origin, $origins, true)) {
-            return;
-        }
-        $origins[] = $origin;
-        $request->attributes->set($this->attribute, $origins);
+        $this->addSource($request, SourceOrigin::of($origin));
+    }
+
+    /**
+     * An origin, or the scheme of a private-use URI, which has none.
+     *
+     * @throws LogicException when the value is neither
+     */
+    public function mayReachSource(Request $request, string $source): void
+    {
+        $this->addSource($request, SourceScheme::isOne($source) ? $source : SourceOrigin::of($source));
     }
 
     public function complete(ResponseEvent $event): void
@@ -150,6 +154,16 @@ final readonly class PolicyCompletion
         }
 
         return $sources;
+    }
+
+    private function addSource(Request $request, string $source): void
+    {
+        $origins = $this->named($request);
+        if (in_array($source, $origins, true)) {
+            return;
+        }
+        $origins[] = $source;
+        $request->attributes->set($this->attribute, $origins);
     }
 
     /**
