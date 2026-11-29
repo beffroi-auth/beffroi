@@ -216,7 +216,7 @@
                 "symfony/key-management": "8.2.*",
                 "symfony/uid": "8.2.*",
                 "web-auth/webauthn-lib": "^5.3.15",
-                "web-token/jwt-library": "^4.2.7"
+                "web-token/jwt-library": "^4.3.0"
             },
             "type": "library",
             "extra": {
@@ -258,7 +258,7 @@
                 "beffroi/core": "self.version",
                 "php": ">=8.4",
                 "spomky-labs/pki-framework": "^1.2.1",
-                "web-token/jwt-library": "^4.2.7"
+                "web-token/jwt-library": "^4.3.0"
             },
             "type": "library",
             "extra": {
