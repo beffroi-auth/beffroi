@@ -14,6 +14,18 @@ All notable changes to this project are documented in this file, in reverse chro
   `ClientRegistration::identityIsAssuredAt()` and `identityIsAssuredAtEveryRedirectUri()`, which say whether the
   redirect URI of a request assures the identity of the client (RFC 8252 section 8.6).
   `SharedIdentity::isSharedThrough()` reads it for an authorization request.
+- `beffroi/oidc`, `beffroi/beffroi`: a client registers a redirect URI and a post-logout redirect URI of a private-use
+  scheme, which RFC 8252 section 7 has the provider offer a native application, such as
+  `com.example.app:/oauth2redirect/example-provider`: a scheme other than `http` and `https` whose name holds a period,
+  a single slash after it, no fragment, compared byte for byte and on no other port. The configuration and dynamic
+  registration (`invalid_redirect_uri`) refuse a scheme without a period, an authority and a fragment, each naming its
+  section. A public client sent back there is asked consent at every request (RFC 8252 section 8.6), a pairwise one
+  names its `sector_identifier_uri`, and a request in `form_post` or `form_post.jwt` to it is refused with
+  `invalid_request`. Every other URI of a client keeps its rules.
+- `beffroi/oidc`: `PrivateUseUri`, and `RedirectionEndpointInterface`, which it and `ClientUri` implement, what a
+  `RedirectUri` sends the browser to. `RedirectUri::formActionSource()` names what a `form-action` directive lets a form
+  end at, the origin or the scheme of a private-use URI, and `RedirectUri::receivesAFormPost()` whether a form post
+  response may be sent there.
 
 ### Changed
 
@@ -31,6 +43,10 @@ All notable changes to this project are documented in this file, in reverse chro
 - `beffroi/oidc`, `beffroi/beffroi`: a declared public client that registers a redirect URI other than HTTPS, the
   loopback interface, can no longer carry `requires_consent: false`: the start fails, with a message naming RFC 8252
   section 8.6.
+- `beffroi/oidc`: `RedirectUri::$origin` and `RedirectUri::$host` are `null` for a private-use scheme, which has
+  neither. `ServedResponseModesInterface` has `postsAForm()`, which an implementation answers for every mode it serves,
+  and `RequestedResponseMode::of()` and `assertItIsTheOneDelivered()` take the redirect URI of the request as their last
+  argument.
 
 ### Deprecated
 
