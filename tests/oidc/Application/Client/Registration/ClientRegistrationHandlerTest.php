@@ -435,6 +435,29 @@ final class ClientRegistrationHandlerTest extends TestCase
     }
 
     /**
+     * RFC 7591 §3.2.1
+     */
+    #[Test]
+    public function aClientIsAnsweredTheStatementVerifiedAndNotOneItCarries(): void
+    {
+        // Given
+        $policies = self::createStub(ClientRegistrationPolicyInterface::class);
+        $policies->method('policyFor')->willReturn(Policies::attested([SoftwareStatements::authority()]));
+        $statement = SoftwareStatements::statement((string) $this->tenant->issuer, Fixtures::now(), [
+            'software_statement' => 'a-statement-the-statement-carries',
+        ]);
+
+        // When
+        $response = $this->handle(new RegistrationRequest([
+            'redirect_uris' => ['https://rp.example/cb'],
+            'software_statement' => $statement,
+        ]), $policies);
+
+        // Then
+        static::assertSame($statement, $response->parameters()['software_statement'] ?? null);
+    }
+
+    /**
      * RFC 7591 §3.1.1
      */
     #[Test]

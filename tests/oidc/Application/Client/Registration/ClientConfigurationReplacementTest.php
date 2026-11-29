@@ -562,7 +562,7 @@ final class ClientConfigurationReplacementTest extends TestCase
         ]);
 
         // Then
-        static::assertSame(self::STATEMENT, $response->record->metadata['software_statement'] ?? null);
+        static::assertSame(self::STATEMENT, $response->parameters()['software_statement'] ?? null);
     }
 
     /**
@@ -601,7 +601,7 @@ final class ClientConfigurationReplacementTest extends TestCase
         ]);
 
         // Then
-        static::assertArrayNotHasKey('software_statement', $response->record->metadata);
+        static::assertArrayNotHasKey('software_statement', $response->parameters());
     }
 
     /**
@@ -621,7 +621,7 @@ final class ClientConfigurationReplacementTest extends TestCase
         ]);
 
         // Then
-        static::assertArrayNotHasKey('software_statement', $response->record->metadata);
+        static::assertArrayNotHasKey('software_statement', $response->parameters());
     }
 
     /**
