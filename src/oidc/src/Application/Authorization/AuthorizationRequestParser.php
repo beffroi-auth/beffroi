@@ -69,7 +69,9 @@ final readonly class AuthorizationRequestParser
         if (! $client->registration->hasRedirectUri($redirectUri)) {
             throw new InvalidRequestException('The redirect_uri parameter is not registered for this client.');
         }
-        return new RedirectTarget($client, new RedirectUri($redirectUri), $request->state(), $this->responseMode->of($parameters));
+        $registered = new RedirectUri($redirectUri);
+
+        return new RedirectTarget($client, $registered, $request->state(), $this->responseMode->of($parameters, $registered));
     }
 
     private static function assertResolved(RequestParameters $request): void
@@ -97,7 +99,7 @@ final readonly class AuthorizationRequestParser
         if ($request->required('response_type') !== ResponseTypeNames::CODE) {
             throw new UnsupportedResponseTypeException('Only the code response type is supported.');
         }
-        $this->responseMode->assertItIsTheOneDelivered($request, $target->responseMode);
+        $this->responseMode->assertItIsTheOneDelivered($request, $target->responseMode, $target->redirectUri);
 
         $interaction = RequestedInteraction::of($request);
 

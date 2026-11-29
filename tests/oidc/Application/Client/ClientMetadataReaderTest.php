@@ -20,6 +20,7 @@ use Beffroi\Oidc\Domain\Client\Metadata\DeploymentDefaults;
 use Beffroi\Oidc\Domain\Client\Metadata\RegisteredMembers;
 use Beffroi\Oidc\Domain\Client\Metadata\SpecifiedDefaults;
 use Beffroi\Oidc\Domain\Client\ClientRegistration;
+use Beffroi\Oidc\Domain\Client\RedirectUri;
 use Beffroi\Oidc\Exception\InvalidClientMetadataException;
 use Beffroi\Oidc\Exception\InvalidRedirectUriException;
 use Beffroi\Oidc\Exception\UnreadableClientMetadataException;
@@ -42,6 +43,11 @@ use function str_repeat;
  */
 final class ClientMetadataReaderTest extends TestCase
 {
+    /**
+     * RFC 8252 §7.1
+     */
+    private const string PRIVATE_USE = 'com.example.app:/oauth2redirect/example-provider';
+
     /**
      * RFC 7517 §5
      *
@@ -543,6 +549,43 @@ final class ClientMetadataReaderTest extends TestCase
             'dpop_bound_access_tokens',
             'must be a boolean',
         ];
+        yield 'a redirect URI of a private-use scheme without a period (RFC 8252 section 8.4)' => [
+            [
+                'redirect_uris' => ['myapp:/callback'],
+                'token_endpoint_auth_method' => 'none',
+            ],
+            InvalidRedirectUriException::class,
+            'redirect_uris',
+            '(RFC 8252 section 8.4, RFC 7595 section 3.8)',
+        ];
+        yield 'a redirect URI of a private-use scheme with an authority (RFC 8252 section 7.1)' => [
+            [
+                'redirect_uris' => ['com.example.app://callback'],
+                'token_endpoint_auth_method' => 'none',
+            ],
+            InvalidRedirectUriException::class,
+            'redirect_uris',
+            '(RFC 8252 section 7.1, RFC 3986 section 3.2)',
+        ];
+        yield 'a redirect URI of a private-use scheme with a fragment (RFC 6749 section 3.1.2)' => [
+            [
+                'redirect_uris' => ['com.example.app:/callback#x'],
+                'token_endpoint_auth_method' => 'none',
+            ],
+            InvalidRedirectUriException::class,
+            'redirect_uris',
+            'must not carry a fragment (RFC 6749 section 3.1.2)',
+        ];
+        yield 'a post-logout redirect URI of a private-use scheme without a period' => [
+            [
+                'redirect_uris' => [self::PRIVATE_USE],
+                'post_logout_redirect_uris' => ['myapp:/signed-out'],
+                'token_endpoint_auth_method' => 'none',
+            ],
+            InvalidRedirectUriException::class,
+            'post_logout_redirect_uris',
+            '(RFC 8252 section 8.4, RFC 7595 section 3.8)',
+        ];
         yield 'an introspection algorithm the provider is not wired with' => [
             [
                 'redirect_uris' => ['https://rp.example/cb'],
@@ -1014,6 +1057,43 @@ final class ClientMetadataReaderTest extends TestCase
 
         // Then
         static::assertSame('https://rp.example/' . $member, (string) self::pageOf($registration, $member));
+    }
+
+    /**
+     * RFC 8252 §7.1, RP-Initiated Logout §2
+     */
+    #[Test]
+    public function aClientRegistersTheUrisOfAPrivateUseSchemeItIsSentBackTo(): void
+    {
+        // When
+        $registration = self::read([
+            'redirect_uris' => [self::PRIVATE_USE],
+            'post_logout_redirect_uris' => ['com.example.app:/oauth2redirect/signed-out'],
+        ]);
+
+        // Then
+        static::assertSame([self::PRIVATE_USE], array_map(static fn (RedirectUri $uri): string => $uri->value, $registration->redirectUris));
+        static::assertSame(
+            ['com.example.app:/oauth2redirect/signed-out'],
+            array_map(static fn (RedirectUri $uri): string => $uri->value, $registration->postLogoutRedirectUris),
+        );
+    }
+
+    /**
+     * RFC 7591 §5, RFC 8252 §7.1
+     */
+    #[Test]
+    #[DataProvider('providePages')]
+    public function aPageAClientSentBackToAPrivateUseSchemeAloneRegistersIsReadAsNone(string $member): void
+    {
+        // When
+        $registration = self::read([
+            'redirect_uris' => [self::PRIVATE_USE],
+            $member => 'https://app.example.com/' . $member,
+        ]);
+
+        // Then
+        static::assertNull(self::pageOf($registration, $member));
     }
 
     /**

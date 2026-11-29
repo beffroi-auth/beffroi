@@ -346,6 +346,33 @@ final class ClientRegistrationTest extends BrowserTestCase
             'must not carry a fragment',
         ];
 
+        yield 'a redirection URI of a private-use scheme without a period (RFC 8252 section 8.4)' => [
+            [
+                'redirect_uris' => ['myapp:/callback'],
+                'token_endpoint_auth_method' => 'none',
+            ],
+            'invalid_redirect_uri',
+            '(RFC 8252 section 8.4, RFC 7595 section 3.8)',
+        ];
+
+        yield 'a redirection URI of a private-use scheme with an authority (RFC 8252 section 7.1)' => [
+            [
+                'redirect_uris' => ['com.example.app://callback'],
+                'token_endpoint_auth_method' => 'none',
+            ],
+            'invalid_redirect_uri',
+            '(RFC 8252 section 7.1, RFC 3986 section 3.2)',
+        ];
+
+        yield 'a redirection URI of a private-use scheme with a fragment (RFC 6749 section 3.1.2)' => [
+            [
+                'redirect_uris' => ['com.example.app:/callback#x'],
+                'token_endpoint_auth_method' => 'none',
+            ],
+            'invalid_redirect_uri',
+            'must not carry a fragment (RFC 6749 section 3.1.2)',
+        ];
+
         yield 'a redirection URI whose host carries a directive of a policy (RFC 3986 section 3.2.2)' => [
             [
                 'redirect_uris' => ['https://registered.test;sandbox/callback'],

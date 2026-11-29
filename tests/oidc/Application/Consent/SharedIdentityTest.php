@@ -120,6 +120,12 @@ final class SharedIdentityTest extends TestCase
     public static function provideClientsSentBackWhereAnyProgramMayListen(): iterable
     {
         yield 'on the loopback interface alone' => [static fn (User $user): Client => Clients::native($user->tenant)];
+        yield 'on a private-use scheme, which any application of the device may claim' => [
+            static fn (User $user): Client => Clients::public(
+                $user->tenant,
+                redirectUris: [new RedirectUri('com.example.app:/oauth2redirect/example-provider')],
+            ),
+        ];
         yield 'on the loopback interface beside HTTPS' => [
             static fn (User $user): Client => Clients::public(
                 $user->tenant,

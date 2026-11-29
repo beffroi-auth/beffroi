@@ -1153,6 +1153,35 @@ final class ConfigurationClientRepositoryTest extends TestCase
             ],
             'requires_consent cannot be false (RFC 8252 section 8.6)',
         ];
+        yield 'a private-use scheme without a period (RFC 8252 §8.4)' => [
+            [
+                'redirect_uris' => ['myapp:/callback'],
+                'token_endpoint_auth_method' => 'none',
+            ],
+            'The URI "myapp:/callback" registered for a client is neither HTTPS nor of a private-use scheme, whose name holds a period, being the reverse of a domain name its application controls, such as com.example.app (RFC 8252 section 8.4, RFC 7595 section 3.8).',
+        ];
+        yield 'a private-use scheme with an authority (RFC 8252 §7.1)' => [
+            [
+                'redirect_uris' => ['com.example.app://callback'],
+                'token_endpoint_auth_method' => 'none',
+            ],
+            'The URI "com.example.app://callback" registered for a client is of a private-use scheme, which names no authority: a single slash follows the scheme (RFC 8252 section 7.1, RFC 3986 section 3.2).',
+        ];
+        yield 'a private-use scheme with a fragment (RFC 6749 §3.1.2)' => [
+            [
+                'redirect_uris' => ['com.example.app:/callback#x'],
+                'token_endpoint_auth_method' => 'none',
+            ],
+            'The URI "com.example.app:/callback#x" registered for a client must not carry a fragment (RFC 6749 section 3.1.2).',
+        ];
+        yield 'public client on a private-use scheme without the consent requirement (RFC 8252 §8.6)' => [
+            [
+                'redirect_uris' => ['com.example.app:/oauth2redirect/example-provider'],
+                'token_endpoint_auth_method' => 'none',
+                'requires_consent' => false,
+            ],
+            'requires_consent cannot be false (RFC 8252 section 8.6)',
+        ];
         yield 'client_name not a string' => [
             $base
                 + [

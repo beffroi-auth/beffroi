@@ -67,7 +67,7 @@ final class ClientUriTest extends TestCase
         yield 'password only' => ['https://:pw@rp.example/cb', 'credentials'];
         yield 'plain http on a public host' => ['http://rp.example/cb', 'HTTPS'];
         yield 'plain http on a host that only starts with localhost' => ['http://localhost.evil.example/cb', 'HTTPS'];
-        yield 'custom scheme of a native app (RFC 8252 §7.1, out of scope)' => ['com.example.app:/oauth2redirect', 'absolute URI'];
+        yield 'a private-use scheme, which a redirection URI alone may use (RFC 8252 §7.1)' => ['com.example.app:/oauth2redirect', 'absolute URI'];
     }
 
     /**

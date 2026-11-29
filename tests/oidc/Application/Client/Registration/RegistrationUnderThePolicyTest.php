@@ -43,6 +43,11 @@ final class RegistrationUnderThePolicyTest extends TestCase
 
     private const string SECTOR_IDENTIFIER_URI = 'https://sector.example/redirect_uris.json';
 
+    /**
+     * RFC 8252 §7.1
+     */
+    private const string PRIVATE_USE = 'com.example.app:/oauth2redirect/example-provider';
+
     private const string JWKS_URI = 'https://terminal.example/jwks.json';
 
     private const string BACKCHANNEL_GRANT = 'urn:openid:params:grant-type:ciba';
@@ -606,6 +611,48 @@ final class RegistrationUnderThePolicyTest extends TestCase
             'token_endpoint_auth_method' => 'client_secret_basic',
             'subject_type' => 'pairwise',
         ], grants: Grants::servedWithDeviceCode());
+    }
+
+    /**
+     * OIDC Core §8.1, RFC 8252 §7.1
+     */
+    #[Test]
+    public function aPairwiseClientSentBackToAPrivateUseSchemeWithoutADocumentIsRefused(): void
+    {
+        // Then
+        $this->expectException(InvalidClientMetadataException::class);
+        $this->expectExceptionMessageIsOrContains('a redirection URI that names no host (RFC 8252 section 7.1), so it registers a sector_identifier_uri');
+
+        // When
+        $this->read([
+            'redirect_uris' => [self::PRIVATE_USE],
+            'token_endpoint_auth_method' => 'none',
+            'subject_type' => 'pairwise',
+        ]);
+    }
+
+    /**
+     * OIDC Registration §5, RFC 8252 §7.1
+     */
+    #[Test]
+    public function aPairwiseClientSentBackToAPrivateUseSchemeRegistersTheSectorItsDocumentBacks(): void
+    {
+        // Given
+        $documents = new FakeSectorIdentifierDocumentFetcher([self::PRIVATE_USE]);
+
+        // When
+        $this->read([
+            'redirect_uris' => [self::PRIVATE_USE],
+            'token_endpoint_auth_method' => 'none',
+            'subject_type' => 'pairwise',
+            'sector_identifier_uri' => self::SECTOR_IDENTIFIER_URI,
+        ], documents: $documents);
+
+        // Then
+        static::assertSame([self::SECTOR_IDENTIFIER_URI], array_map(
+            static fn (ClientUri $read): string => $read->value,
+            $documents->fetched,
+        ));
     }
 
     #[Test]

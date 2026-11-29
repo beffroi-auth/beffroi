@@ -11,7 +11,7 @@ use Symfony\Component\HttpFoundation\Response;
 /**
  * JARM §2.1, OAuth 2.0 Form Post Response Mode §2
  */
-final readonly class SignedFormPostResponseRenderer implements SignsTheAnswerInterface
+final readonly class SignedFormPostResponseRenderer implements SignsTheAnswerInterface, PostsAFormInterface
 {
     public function __construct(
         private ResponseDocumentIssuer $documents,

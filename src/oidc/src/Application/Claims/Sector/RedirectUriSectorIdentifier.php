@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Beffroi\Oidc\Application\Claims\Sector;
 
-use function array_keys;
 use function array_map;
+use function array_unique;
 use function count;
 use Beffroi\Oidc\Domain\Claims\SectorIdentifier;
 use Beffroi\Oidc\Domain\Client\ClientRegistration;
@@ -33,22 +33,23 @@ final readonly class RedirectUriSectorIdentifier implements SectorIdentifierSour
         if (! $this->standsForTheSector($registration)) {
             return null;
         }
-        $hosts = [];
-        foreach ($registration->redirectUris as $redirectUri) {
-            $hosts[$redirectUri->host] = true;
-        }
+        $hosts = array_map(
+            static fn (RedirectUri $redirectUri): string => self::hostOf($registration, $redirectUri),
+            $registration->redirectUris,
+        );
         if ($registration->initiateLoginUri !== null) {
-            $hosts[$registration->initiateLoginUri->host] = true;
+            $hosts[] = $registration->initiateLoginUri->host;
         }
-        if (count($hosts) !== 1) {
+        $distinct = array_unique($hosts);
+        if (count($distinct) !== 1) {
             throw new InvalidArgumentException(sprintf(
                 'The client "%s" registers redirection and login URIs on %s, so it registers a sector_identifier_uri to say which sector its subject identifiers belong to (OIDC Core section 8.1).',
                 $registration->clientId,
-                implode(' and ', array_keys($hosts)),
+                implode(' and ', $distinct),
             ));
         }
 
-        return new SectorIdentifier($registration->redirectUris[0]->host);
+        return new SectorIdentifier($hosts[0]);
     }
 
     /**
@@ -65,6 +66,20 @@ final readonly class RedirectUriSectorIdentifier implements SectorIdentifierSour
         }
 
         return $uris;
+    }
+
+    /**
+     * @throws InvalidArgumentException for a URI that names no host
+     */
+    private static function hostOf(ClientRegistration $registration, RedirectUri $redirectUri): string
+    {
+        return (
+            $redirectUri->host ?? throw new InvalidArgumentException(sprintf(
+                'The client "%s" registers "%s", a redirection URI that names no host (RFC 8252 section 7.1), so it registers a sector_identifier_uri to say which sector its subject identifiers belong to (OIDC Core section 8.1).',
+                $registration->clientId,
+                $redirectUri->value,
+            ))
+        );
     }
 
     private function standsForTheSector(ClientRegistration $registration): bool
