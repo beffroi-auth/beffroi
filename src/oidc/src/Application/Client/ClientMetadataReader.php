@@ -164,8 +164,8 @@ final readonly class ClientMetadataReader
         'default_acr_values',
         // Read and kept: every ID token carries "auth_time", so a client that requires it is served as any other.
         'require_auth_time',
-        // Never read as metadata: kept as sent, so that a registration answers unmodified the statement it was read
-        // with (RFC 7591 section 3.2.1).
+        // Never read as metadata: kept as the mode of registration read it, so that a registration answers unmodified
+        // the statement it was read with (RFC 7591 section 3.2.1).
         'software_statement',
         ...CertificateIdentities::NAMES,
     ];

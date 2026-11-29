@@ -87,10 +87,8 @@ final readonly class RegistrationUnderThePolicy
         bool $administration = false,
         ?string $statement = null,
     ): KeptRegistration {
+        $carried = $members[SoftwareStatementAuthorization::MEMBER] ?? null;
         unset($members[SoftwareStatementAuthorization::MEMBER]);
-        if ($statement !== null) {
-            $members[SoftwareStatementAuthorization::MEMBER] = $statement;
-        }
         $sent = [...$inFront, new RegisteredMembers($members)];
         $ignored = $this->reader->unknownIn(new ClientMetadata($sent));
         // A source of another kind keeps what it carries, and the reader refuses what it does not understand.
@@ -128,9 +126,19 @@ final readonly class RegistrationUnderThePolicy
                 'members' => implode(', ', array_map(static fn (string $member): string => '"' . $member . '"', $ignored)),
             ]);
         }
+        if ($carried !== null && $carried !== $statement) {
+            $this->logger->notice('The client "{client_id}" sent a software_statement nobody read, left out of its registration (RFC 7591 section 3.1.1).', [
+                'client_id' => $clientId,
+            ]);
+        }
+        $kept = self::described($sent);
+        if ($statement !== null) {
+            // Written last, so that no source in front answers another statement than the one the registration was read with.
+            $kept[SoftwareStatementAuthorization::MEMBER] = $statement;
+        }
 
         return new KeptRegistration(
-            self::described($sent),
+            $kept,
             $assigned->members(),
             $inFront === [] ? null : self::described($inFront),
             $secret,
