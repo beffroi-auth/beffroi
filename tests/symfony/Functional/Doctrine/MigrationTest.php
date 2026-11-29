@@ -90,6 +90,7 @@ use DoctrineMigrations\Version20261124110000;
 use DoctrineMigrations\Version20261128140000;
 use DoctrineMigrations\Version20261128141800;
 use DoctrineMigrations\Version20261128200000;
+use DoctrineMigrations\Version20261128210000;
 use DoctrineMigrations\Version20261128220000;
 use function implode;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -188,6 +189,7 @@ final class MigrationTest extends DatabaseTestCase
         Version20261128140000::class,
         Version20261128141800::class,
         Version20261128200000::class,
+        Version20261128210000::class,
         Version20261128220000::class,
     ];
 
