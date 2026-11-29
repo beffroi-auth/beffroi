@@ -9,6 +9,7 @@ use Beffroi\Core\Exception\InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use function sprintf;
 
 final class EmailAddressTest extends TestCase
 {
@@ -27,6 +28,8 @@ final class EmailAddressTest extends TestCase
     {
         yield 'ascii' => ['alice@acme.example'];
         yield 'unicode local part' => ['zoé@acme.example'];
+        yield 'a local part quoted whole, RFC 5322 §3.2.4' => ['"alice"@acme.example'];
+        yield 'a local part quoted whole that holds a quoted quote' => ['"al\\"ice"@acme.example'];
     }
 
     #[Test]
@@ -49,6 +52,31 @@ final class EmailAddressTest extends TestCase
         yield 'no at sign' => ['alice.acme.example'];
         yield 'no domain' => ['alice@'];
         yield 'space' => ['alice smith@acme.example'];
+    }
+
+    /**
+     * RFC 5322 §3.2.4, §3.4.1
+     */
+    #[Test]
+    #[DataProvider('provideLocalPartsQuotedInPart')]
+    public function aLocalPartQuotedInPartIsRefused(string $value): void
+    {
+        // Then
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs(sprintf('"%s" is not a valid email address: its local part is quoted whole or not at all.', $value));
+
+        // When
+        new EmailAddress($value);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideLocalPartsQuotedInPart(): iterable
+    {
+        yield 'a word quoted first' => ['"alice".x@acme.example'];
+        yield 'a word quoted last' => ['alice."x"@acme.example'];
+        yield 'two quoted words' => ['"alice"."x"@acme.example'];
     }
 
     /**
