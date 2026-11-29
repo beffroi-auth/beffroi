@@ -238,9 +238,12 @@ All notable changes to this project are documented in this file, in reverse chro
   would renew the token and answer no body to carry it.
 - `beffroi/oidc`: a `software_statement` is kept and answered only as the one the registration was read with (RFC 7591
   sections 3.1.1 and 3.2.1). A tenant whose mode reads no statement ignores the one a client sends, where it kept and
-  answered it unverified, and a replacement keeps the statement the registration was read with, whatever the request
-  carries in its place. A client registered before 0.1.1 by a mode that read no statement loses the one it sent at its
-  next replacement.
+  answered it unverified, and the channel `registration` names it, never its value. A statement never attests a
+  `software_statement` of its own: what is answered is the statement verified. A replacement keeps the statement the
+  registration was read with, whatever the request carries in its place. A client registered under 0.1.0 keeps what
+  0.1.0 stored until its next replacement: registered by a mode that reads no statement, it is still answered the
+  statement it sent on a read, and loses it at that replacement; registered on a statement that a replacement under
+  0.1.0 overwrote or dropped, it keeps what that replacement left.
 
 ## 0.1.0 - 2026-11-26
 
