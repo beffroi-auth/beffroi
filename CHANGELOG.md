@@ -8,6 +8,8 @@ All notable changes to this project are documented in this file, in reverse chro
 
 - `beffroi/oidc`: `ClientMetadataReader::unknownIn()` names the members of a registration the provider does not
   understand, and `SentMembersInterface`, which `RegisteredMembers` and `AttestedMembers` implement, leaves them out.
+- `beffroi/beffroi`: the log channel `registration`, which production writes to the standard error as it comes, in
+  JSON, from the level `notice`.
 
 ### Changed
 
@@ -20,9 +22,8 @@ All notable changes to this project are documented in this file, in reverse chro
   queued by 0.1.0 reads back naming neither. One queued by 0.1.1 does not read back under 0.1.0: a rollback drains the
   lane of events, `async_priority_low`, first. `PushedAuthorizationRequestResolver` takes the clients of the tenant as
   its last, optional argument, and names no client without them.
-- `beffroi/oidc`: `RegistrationUnderThePolicy` takes a PSR-3 logger as its last, optional argument. What a mode of
-  registration puts in front of the members a client sent, `AuthorizedRegistration::$inFront`, and what
-  `ClientRecord::attestation()` returns, are lists of `SentMembersInterface`.
+- `beffroi/oidc`: `RegistrationUnderThePolicy` takes a PSR-3 logger as its last, optional argument, which the
+  application gives the channel `registration`.
 
 ### Deprecated
 
@@ -56,11 +57,13 @@ All notable changes to this project are documented in this file, in reverse chro
   its reason, and names the client that presented the reference only when the tenant holds it (decision 0062). A
   reference of another tenant is refused as `unknown_request_uri`, so that the journal of one tenant says nothing of
   another.
-- `beffroi/oidc`, `beffroi/beffroi`: a registration, and the replacement of one, leave out the client metadata the
-  provider does not understand, in the request as in a software statement, and name it in the log, as RFC 7591
-  section 2 asks; they were refused with `invalid_client_metadata`. The response does not return what was left out.
-  A declared client with an unknown key still stops the start, and a member of the provider is still refused from a
-  client (decision 0043).
+- `beffroi/oidc`, `beffroi/beffroi`: a registration, and the replacement of one, ignore the client metadata the
+  provider does not understand, as RFC 7591 section 2 asks, in the request as in a software statement: it is left out
+  of what is kept and answered, where it was refused with `invalid_client_metadata`, and the channel `registration`
+  names it, never its value. This includes a `client_id` or a `client_secret` sent to create a client. A client learns
+  what was left out from the response, which does not return it. A declared client with an unknown key still stops the
+  start, a member of the provider is still refused from a client (decision 0043), and a mode of registration of
+  another package that puts its own source in front of the request still has what it carries read strictly.
 
 ## 0.1.0 - 2026-11-26
 
