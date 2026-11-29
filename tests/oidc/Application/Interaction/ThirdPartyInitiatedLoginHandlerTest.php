@@ -13,6 +13,7 @@ use Beffroi\Oidc\Application\Interaction\ThirdPartyInitiatedLoginHandler;
 use Beffroi\Oidc\Bridge\InMemory\InMemoryClientRepository;
 use Beffroi\Oidc\Bridge\InMemory\InMemoryConsentRepository;
 use Beffroi\Oidc\Domain\Client\Client;
+use Beffroi\Oidc\Domain\Client\RedirectUri;
 use Beffroi\Oidc\Domain\Consent\Consent;
 use Beffroi\Oidc\Domain\Scope\Scope;
 use Beffroi\Oidc\Domain\Scope\Scopes;
@@ -180,6 +181,28 @@ final class ThirdPartyInitiatedLoginHandlerTest extends TestCase
 
         // Then
         static::assertSame(self::INITIATE_LOGIN_URI . self::ISSUED_BY_THIS_PROVIDER, $login->location());
+    }
+
+    /**
+     * RFC 8252 §8.6
+     */
+    #[Test]
+    public function aPublicClientThatRegisteredTheLoopbackInterfaceIsSentOnWithNoHintDespiteAConsent(): void
+    {
+        // Given
+        $tenant = Fixtures::tenant();
+        $user = Fixtures::user($tenant);
+        $client = Clients::withThirdPartyInitiatedLogin(
+            $tenant,
+            redirectUris: [new RedirectUri(self::REDIRECT_URI), new RedirectUri(Clients::LOOPBACK_REDIRECT_URI)],
+        );
+        $handler = self::handlerFor($tenant, $client, consenting: $user);
+
+        // When
+        $login = $handler->handle($tenant, self::CLIENT_ID, $user) ?? static::fail('There is a login to begin.');
+
+        // Then
+        static::assertNull($login->loginHint);
     }
 
     /**
