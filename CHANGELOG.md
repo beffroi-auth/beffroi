@@ -69,11 +69,12 @@ All notable changes to this project are documented in this file, in reverse chro
   whatever it is encrypted with, or unencrypted, as section 2 allows.
 - `beffroi/oidc`: a registration reads `backchannel_authentication_request_signing_alg` and
   `backchannel_user_code_parameter` (CIBA Core 1.0 section 4), and answers them as registered. The algorithm is one
-  the provider announces, never `none`, needs published keys, and must be one the client's
-  `request_object_signing_alg` accepts; a signed backchannel authentication request of that client signed with
-  another one is refused (`ClientRegistration::$backchannelAuthenticationRequestSigning`, a new last optional
-  argument). A client that registers none is read as before. `backchannel_user_code_parameter` is a boolean without
-  effect while the provider announces `backchannel_user_code_parameter_supported` false.
+  the provider announces, never `none`, is registered with a backchannel token delivery mode, needs published keys,
+  and must be one the client's `request_object_signing_alg` reads objects signed with; a signed backchannel
+  authentication request of that client signed with another one is refused
+  (`ClientRegistration::$backchannelAuthenticationRequestSigning`, a new last optional argument). A client that
+  registers none is read as before. `backchannel_user_code_parameter` is a boolean without effect while the provider
+  announces `backchannel_user_code_parameter_supported` false.
 
 ### Changed
 
@@ -138,6 +139,8 @@ All notable changes to this project are documented in this file, in reverse chro
   optional argument, and keeps it with the page it waits for. `LoginTarget::sendToSignInAgain()` sends a person whose
   session is too old for an approval to the login and keeps the moment for that approval alone, which
   `askedToSignInAgainAt()` reads back and `forgetAskedToSignInAgain()` clears once that approval is answered.
+- `beffroi/oidc`: `RequestObjectSigningInterface` declares `readsObjectsSignedWith()`, whether an object signed with
+  a wired algorithm is read, which an implementation of another package adds.
 
 ### Deprecated
 
