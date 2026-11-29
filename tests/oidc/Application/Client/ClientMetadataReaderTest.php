@@ -79,6 +79,32 @@ final class ClientMetadataReaderTest extends TestCase
     }
 
     /**
+     * RFC 8252 §8.3, RFC 7591 §3.2.2
+     */
+    #[Test]
+    public function aPublicClientSentBackToLocalhostInPlainHttpIsRefusedItsRedirectUri(): void
+    {
+        // Given
+        $metadata = self::registered([
+            'redirect_uris' => ['http://localhost/cb'],
+            'token_endpoint_auth_method' => 'none',
+        ]);
+
+        // When
+        try {
+            Registrations::reader()->read('drawn', $metadata);
+            static::fail('The registration was read.');
+        } catch (InvalidRedirectUriException $exception) {
+            // Then
+            static::assertSame('redirect_uris', $exception->member);
+            static::assertSame(
+                'The client "drawn" is public and sends its browser back to "http://localhost/cb" in plain HTTP: a public client registers the loopback interface by its IP literal, 127.0.0.1 or [::1], and never by a name (RFC 8252 section 8.3).',
+                $exception->getMessage(),
+            );
+        }
+    }
+
+    /**
      * OIDC Registration §2
      */
     #[Test]

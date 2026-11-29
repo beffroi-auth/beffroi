@@ -454,7 +454,7 @@ final class ClientRegistrationTest extends TestCase
     public function aPublicClientInPlainHttpNamesTheLoopbackLiteral(string $value): void
     {
         // Then
-        $this->expectException(InvalidArgumentException::class);
+        $this->expectException(InvalidRedirectUriException::class);
         $this->expectExceptionMessageIsOrContains('never by a name (RFC 8252 section 8.3)');
 
         // When
@@ -472,19 +472,25 @@ final class ClientRegistrationTest extends TestCase
         yield 'another address of the loopback block' => ['http://127.0.0.2/callback'];
     }
 
+    /**
+     * RFC 8252 §8.3, RFC 7591 §3.2.2
+     */
     #[Test]
     public function aPublicClientInPlainHttpNamesTheLoopbackLiteralAtTheEndOfASessionToo(): void
     {
-        // Then
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessageIsOrContains('never by a name (RFC 8252 section 8.3)');
-
         // When
-        Clients::public(
-            Fixtures::tenant(),
-            redirectUris: [new RedirectUri(Clients::LOOPBACK_REDIRECT_URI)],
-            postLogoutRedirectUris: [new RedirectUri('http://localhost/after-logout')],
-        );
+        try {
+            Clients::public(
+                Fixtures::tenant(),
+                redirectUris: [new RedirectUri(Clients::LOOPBACK_REDIRECT_URI)],
+                postLogoutRedirectUris: [new RedirectUri('http://localhost/after-logout')],
+            );
+            static::fail('The registration was built.');
+        } catch (InvalidRedirectUriException $exception) {
+            // Then
+            static::assertSame('post_logout_redirect_uris', $exception->member);
+            static::assertStringContainsString('never by a name (RFC 8252 section 8.3)', $exception->getMessage());
+        }
     }
 
     /**
@@ -585,25 +591,31 @@ final class ClientRegistrationTest extends TestCase
     }
 
     /**
-     * RFC 8252 §8.3, OIDC Registration §2
+     * RFC 8252 §8.3, OIDC Registration §2, RFC 7591 §3.2.2
      */
     #[Test]
     public function aPublicNativeClientNamesTheLoopbackLiteralRatherThanLocalhost(): void
     {
-        // Then
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessageIs('The client "native-app" is public and sends its browser back to "http://localhost/callback" in plain HTTP: a public client registers the loopback interface by its IP literal, 127.0.0.1 or [::1], and never by a name (RFC 8252 section 8.3).');
-
         // When
-        new ClientRegistration(
-            'native-app',
-            new ClientPresentation('Native application'),
-            Methods::none(),
-            false,
-            [new RedirectUri('http://localhost/callback')],
-            Shapes::jwt(),
-            applicationType: new NativeApplication(),
-        );
+        try {
+            new ClientRegistration(
+                'native-app',
+                new ClientPresentation('Native application'),
+                Methods::none(),
+                false,
+                [new RedirectUri('http://localhost/callback')],
+                Shapes::jwt(),
+                applicationType: new NativeApplication(),
+            );
+            static::fail('The registration was built.');
+        } catch (InvalidRedirectUriException $exception) {
+            // Then
+            static::assertSame('redirect_uris', $exception->member);
+            static::assertSame(
+                'The client "native-app" is public and sends its browser back to "http://localhost/callback" in plain HTTP: a public client registers the loopback interface by its IP literal, 127.0.0.1 or [::1], and never by a name (RFC 8252 section 8.3).',
+                $exception->getMessage(),
+            );
+        }
     }
 
     /**

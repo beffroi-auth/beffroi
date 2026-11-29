@@ -27,6 +27,7 @@ use Beffroi\Oidc\Domain\Scope\Scopes;
 use Beffroi\Oidc\Domain\Token\TokenAudience;
 use Beffroi\Oidc\Exception\InvalidArgumentException;
 use Beffroi\Oidc\Exception\InvalidClientMetadataException;
+use Beffroi\Oidc\Exception\InvalidRedirectUriException;
 use function implode;
 use function in_array;
 use function preg_match;
@@ -384,13 +385,15 @@ final readonly class ClientRegistration
         foreach ($this->redirectUris as $redirectUri) {
             $this->applicationType->assertAdmits($this->clientId, $redirectUri);
         }
-        foreach ([...$this->redirectUris, ...$this->postLogoutRedirectUris] as $redirectUri) {
-            if ($this->isPublic() && $redirectUri->isPlainHttpOnAName()) {
-                throw new InvalidArgumentException(sprintf(
-                    'The client "%s" is public and sends its browser back to "%s" in plain HTTP: a public client registers the loopback interface by its IP literal, 127.0.0.1 or [::1], and never by a name (RFC 8252 section 8.3).',
-                    $this->clientId,
-                    $redirectUri->value,
-                ));
+        foreach (['redirect_uris' => $this->redirectUris, 'post_logout_redirect_uris' => $this->postLogoutRedirectUris] as $member => $redirectUris) {
+            foreach ($redirectUris as $redirectUri) {
+                if ($this->isPublic() && $redirectUri->isPlainHttpOnAName()) {
+                    throw new InvalidRedirectUriException($member, null, sprintf(
+                        'The client "%s" is public and sends its browser back to "%s" in plain HTTP: a public client registers the loopback interface by its IP literal, 127.0.0.1 or [::1], and never by a name (RFC 8252 section 8.3).',
+                        $this->clientId,
+                        $redirectUri->value,
+                    ));
+                }
             }
         }
         if (! $this->requiresPkce && $this->isPublic()) {
