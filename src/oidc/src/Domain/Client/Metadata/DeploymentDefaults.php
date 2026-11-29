@@ -7,7 +7,7 @@ namespace Beffroi\Oidc\Domain\Client\Metadata;
 /**
  * The defaults of a client a deployment declares, never of one that registers itself (SpecifiedDefaults).
  */
-final readonly class DeploymentDefaults implements ProvisionedMembersInterface
+final readonly class DeploymentDefaults implements ClientMetadataSourceInterface
 {
     /**
      * @var non-empty-list<string>
