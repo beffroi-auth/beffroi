@@ -62,6 +62,11 @@ All notable changes to this project are documented in this file, in reverse chro
   approves, as a backchannel request asks one for its `acr_values`. `require_auth_time` needs nothing more: every ID
   token carries `auth_time`. A client declared in the configuration cannot set the three members, which no node of the
   configuration carries.
+- `beffroi/oidc`: a registration reads `request_object_encryption_alg` and `request_object_encryption_enc` (OpenID
+  Connect Registration 1.0 section 2), the `alg` among the key encryption algorithms and the `enc` among the content
+  encryption ones the provider announces for request objects, an `enc` refused without its `alg` and an `alg` alone
+  read as the encryption of the other documents is, and answers them as registered. A request object is still read
+  whatever it is encrypted with, or unencrypted, as section 2 allows.
 
 ### Changed
 
@@ -89,9 +94,10 @@ All notable changes to this project are documented in this file, in reverse chro
   `introspection_encryption_alg_values_supported` and `introspection_encryption_enc_values_supported` (RFC 9701
   section 7).
 - `beffroi/oidc`: an `id_token_encrypted_response_alg`, `userinfo_encrypted_response_alg`,
-  `authorization_encrypted_response_alg` or `introspection_encrypted_response_alg` registered without its `enc` takes
-  A128CBC-HS256, the default OpenID Connect Registration section 2, JARM section 3 and RFC 9701 section 6 name, when
-  the provider is wired with it, and is refused otherwise, as it always was by the application, which does not wire it.
+  `authorization_encrypted_response_alg`, `introspection_encrypted_response_alg` or `request_object_encryption_alg`
+  registered without its `enc` takes A128CBC-HS256, the default OpenID Connect Registration section 2, JARM section 3
+  and RFC 9701 section 6 name, when the provider is wired with it, and is refused otherwise, as it always was by the
+  application, which does not wire it.
 - `beffroi/oidc`: `IntrospectionHandler` takes an `IntrospectionResponseIssuer` as its last, optional argument, which
   the application wires. Without it, a response is signed as 0.1.0 signed it, and a client that registered how its
   responses are signed or encrypted, which no client of 0.1.0 could, is refused with a `LogicException` rather than
