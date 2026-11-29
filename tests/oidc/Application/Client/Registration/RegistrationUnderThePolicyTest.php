@@ -6,6 +6,7 @@ namespace Beffroi\Oidc\Tests\Application\Client\Registration;
 
 use Beffroi\Core\Tests\Fixture\FakePasswordHasher;
 use Beffroi\Core\Tests\Fixture\Fixtures;
+use Beffroi\Core\Tests\Fixture\RecordingLogger;
 use Beffroi\Oidc\Application\Client\Registration\KeptRegistration;
 use Beffroi\Oidc\Domain\Client\ClientSecretInterface;
 use Beffroi\Oidc\Domain\Client\Metadata\AttestedMembers;
@@ -28,6 +29,8 @@ use function array_map;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
+use Psr\Log\LogLevel;
 
 /**
  * RFC 7591 §3.2.1
@@ -43,6 +46,8 @@ final class RegistrationUnderThePolicyTest extends TestCase
     private const string JWKS_URI = 'https://terminal.example/jwks.json';
 
     private const string BACKCHANNEL_GRANT = 'urn:openid:params:grant-type:ciba';
+
+    private const string NOT_UNDERSTOOD = 'a_member_of_a_later_specification';
 
     #[Test]
     public function aClientWhoseMethodProvesNoSecretIsHandedNone(): void
@@ -133,6 +138,141 @@ final class RegistrationUnderThePolicyTest extends TestCase
             ],
             $kept->attested,
         );
+    }
+
+    /**
+     * RFC 7591 §2
+     */
+    #[Test]
+    public function aMemberThisProviderDoesNotUnderstandIsLeftOutOfWhatTheClientSent(): void
+    {
+        // When
+        $kept = $this->read([
+            'redirect_uris' => [self::REDIRECT_URI],
+            self::NOT_UNDERSTOOD => 'anything',
+        ]);
+
+        // Then
+        static::assertSame(
+            [
+                'redirect_uris' => [self::REDIRECT_URI],
+            ],
+            $kept->metadata,
+        );
+    }
+
+    /**
+     * RFC 7591 §2, §2.3
+     */
+    #[Test]
+    public function aMemberThisProviderDoesNotUnderstandIsLeftOutOfWhatAStatementSigned(): void
+    {
+        // When
+        $kept = $this->read(
+            [
+                'redirect_uris' => [self::REDIRECT_URI],
+            ],
+            inFront: [
+                new AttestedMembers([
+                    'client_name' => 'Invoice reader, attested',
+                    self::NOT_UNDERSTOOD => 'anything',
+                ]),
+            ],
+        );
+
+        // Then
+        static::assertSame(
+            [
+                'client_name' => 'Invoice reader, attested',
+            ],
+            $kept->attested,
+        );
+    }
+
+    /**
+     * RFC 7591 §2
+     */
+    #[Test]
+    public function theMembersThisProviderDoesNotUnderstandAreNamedInTheLog(): void
+    {
+        // Given
+        $logger = new RecordingLogger();
+
+        // When
+        $this->read(
+            [
+                'redirect_uris' => [self::REDIRECT_URI],
+                self::NOT_UNDERSTOOD => 'anything',
+            ],
+            inFront: [
+                new AttestedMembers([
+                    'software_roles' => ['payments'],
+                ]),
+            ],
+            logger: $logger,
+        );
+
+        // Then
+        static::assertSame(
+            [
+                [
+                    'level' => LogLevel::NOTICE,
+                    'message' => 'The client "{client_id}" sent members this provider does not understand, left out of its registration (RFC 7591 section 2): {members}',
+                    'context' => [
+                        'client_id' => 'drawn-identifier',
+                        'members' => '"software_roles", "' . self::NOT_UNDERSTOOD . '"',
+                    ],
+                ],
+            ],
+            $logger->records,
+        );
+    }
+
+    /**
+     * RFC 7591 §2, §3.2.2
+     */
+    #[Test]
+    public function aRefusedRegistrationLogsNothingOfWhatItLeftOut(): void
+    {
+        // Given
+        $logger = new RecordingLogger();
+
+        // When
+        try {
+            $this->read(
+                [
+                    'redirect_uris' => [self::REDIRECT_URI],
+                    'scope' => 'openid a-scope-the-tenant-does-not-offer',
+                    self::NOT_UNDERSTOOD => 'anything',
+                ],
+                logger: $logger,
+            );
+        } catch (InvalidClientMetadataException) {
+        }
+
+        // Then
+        static::assertSame([], $logger->records);
+    }
+
+    /**
+     * RFC 7591 §2
+     */
+    #[Test]
+    public function aRegistrationThisProviderUnderstandsWhollyLogsNothing(): void
+    {
+        // Given
+        $logger = new RecordingLogger();
+
+        // When
+        $this->read(
+            [
+                'redirect_uris' => [self::REDIRECT_URI],
+            ],
+            logger: $logger,
+        );
+
+        // Then
+        static::assertSame([], $logger->records);
     }
 
     /**
@@ -519,10 +659,12 @@ final class RegistrationUnderThePolicyTest extends TestCase
         ?ClientRegistrationPolicy $policy = null,
         array $inFront = [],
         ?GrantedMembers $granted = null,
+        ?LoggerInterface $logger = null,
     ): KeptRegistration {
         return Registrations::underThePolicy(
             Registrations::reader(grants: $grants, subjects: Subjects::bothKinds()),
             documents: $documents,
+            logger: $logger,
         )->read(Fixtures::tenant(), 'drawn-identifier', $inFront, $members, $policy, $held, $granted);
     }
 }

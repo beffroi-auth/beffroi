@@ -6,6 +6,10 @@ All notable changes to this project are documented in this file, in reverse chro
 
 ### Added
 
+- `beffroi/oidc`: `ClientMetadataReader::unknownIn()` names the members of a registration the provider does not
+  understand, and `SentMembersInterface`, which `RegisteredMembers` and `AttestedMembers` implement, leaves them out.
+- `beffroi/beffroi`: the log channel `registration`, which production writes to the standard error as it comes, in
+  JSON, from the level `notice`.
 - `beffroi/oidc`: `RedirectUri::provesItsRecipient()`, true of an HTTPS redirect URI only, and
   `ClientRegistration::identityIsAssuredAt()` and `identityIsAssuredAtEveryRedirectUri()`, which say whether the
   redirect URI of a request assures the identity of the client (RFC 8252 section 8.6).
@@ -22,6 +26,8 @@ All notable changes to this project are documented in this file, in reverse chro
   queued by 0.1.0 reads back naming neither. One queued by 0.1.1 does not read back under 0.1.0: a rollback drains the
   lane of events, `async_priority_low`, first. `PushedAuthorizationRequestResolver` takes the clients of the tenant as
   its last, optional argument, and names no client without them.
+- `beffroi/oidc`: `RegistrationUnderThePolicy` takes a PSR-3 logger as its last, optional argument, which the
+  application gives the channel `registration`.
 - `beffroi/oidc`, `beffroi/beffroi`: a declared public client that registers a redirect URI other than HTTPS, the
   loopback interface, can no longer carry `requires_consent: false`: the start fails, with a message naming RFC 8252
   section 8.6.
@@ -58,6 +64,19 @@ All notable changes to this project are documented in this file, in reverse chro
   its reason, and names the client that presented the reference only when the tenant holds it (decision 0062). A
   reference of another tenant is refused as `unknown_request_uri`, so that the journal of one tenant says nothing of
   another.
+- `beffroi/oidc`, `beffroi/beffroi`: a registration, and the replacement of one, ignore the client metadata the
+  provider does not understand, as RFC 7591 section 2 asks, in the request as in a software statement: it is left out
+  of what is kept and answered, where it was refused with `invalid_client_metadata`, and the channel `registration`
+  names it, never its value. This includes a `client_id` or a `client_secret` sent to create a client. A client learns
+  what was left out from the response, which does not return it. A declared client with an unknown key still stops the
+  start, a member of the provider is still refused from a client (decision 0043), and a mode of registration of
+  another package that puts its own source in front of the request still has what it carries read strictly.
+- `beffroi/beffroi`: a registration or a replacement whose body is a JSON array is refused as a body that is no JSON
+  object (RFC 7591 section 3.1), where it was read as an object whose members are named by numbers.
+- `beffroi/oidc`: a client registered on a software statement is read back with what the statement signed in front
+  of what it sent, as it was read at its registration: a `client_uri`, `logo_uri`, `policy_uri` or `tos_uri` an
+  authority attests counts wherever it is (RFC 7591 sections 2.3 and 5), where it was read back as self-asserted and
+  shown as absent off the hosts of the redirect URIs.
 - `beffroi/oidc`: a request of a public client sent back to the loopback interface is processed as if no consent had
   been given, as RFC 8252 section 8.6 asks: the consent page is shown at each request, `prompt=none` is answered
   `consent_required`, and a `login_hint` or a third-party initiated login names nobody to that client. Any program of
