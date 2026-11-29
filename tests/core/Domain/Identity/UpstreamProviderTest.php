@@ -14,6 +14,7 @@ use Beffroi\Core\Tests\Fixture\Fixtures;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use function str_repeat;
 use Symfony\Component\Uid\Uuid;
 
 /**
@@ -21,6 +22,8 @@ use Symfony\Component\Uid\Uuid;
  */
 final class UpstreamProviderTest extends TestCase
 {
+    private const string NO_AUTHOR = 'An upstream provider is named by the name the deployment declares it under, plain text, never blank and at most 1024 characters.';
+
     private const string PROVIDER = 'https://idp.acme.example/saml';
 
     #[Test]
@@ -30,7 +33,7 @@ final class UpstreamProviderTest extends TestCase
         $provider = new UpstreamProvider(self::PROVIDER, [new EmailDomain('Acme.Example'), new EmailDomain('acme.test'), new EmailDomain('ACME.EXAMPLE')]);
 
         // Then
-        static::assertEquals([new EmailDomain('acme.example'), new EmailDomain('acme.test')], $provider->domains);
+        static::assertEquals([new EmailDomain('acme.example'), new EmailDomain('acme.test')], $provider->domains->all);
     }
 
     #[Test]
@@ -63,7 +66,9 @@ final class UpstreamProviderTest extends TestCase
      */
     public static function provideWhatIsNotAProvider(): iterable
     {
-        yield 'unnamed' => ['', [], 'An upstream provider is named.'];
+        yield 'unnamed' => ['', [], self::NO_AUTHOR];
+        yield 'named by a control character' => ["https://idp.acme.example/\x07", [], self::NO_AUTHOR];
+        yield 'named longer than an author holds' => ['https://idp.acme.example/' . str_repeat('a', 1000), [], self::NO_AUTHOR];
         yield 'the address among the claims of the profile' => [
             self::PROVIDER,
             ['email'],

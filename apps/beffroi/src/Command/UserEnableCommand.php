@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Command;
 
+use Beffroi\Core\Domain\Author\TheHost;
 use App\Http\RequestContextFactory;
 use Beffroi\Core\Application\Identity\PersonEnabling;
 use function sprintf;
@@ -30,7 +31,7 @@ final readonly class UserEnableCommand
 
     public function __invoke(
         SymfonyStyle $io,
-        #[Argument(description: 'The username of the person, as "beffroi:user:show" names them.')]
+        #[Argument(description: 'The username of the person, as "beffroi:user:show" names them, or their identifier.')]
         string $username,
     ): int {
         $tenant = $this->tenant->orTold($io);
@@ -42,7 +43,7 @@ final readonly class UserEnableCommand
             return Command::FAILURE;
         }
 
-        if (! $this->enabling->enable($user, $this->contexts->fromConsole(self::NAME))) {
+        if (! $this->enabling->enable($user, new TheHost(), $this->contexts->fromConsole(self::NAME))) {
             $io->note(sprintf('The user "%s" was enabled already: nothing changed.', PrintedText::inBlock($user->username)));
 
             return Command::SUCCESS;

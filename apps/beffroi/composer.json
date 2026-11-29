@@ -9,12 +9,13 @@
         "ext-intl": "*",
         "ext-zip": "*",
         "bacon/bacon-qr-code": "^3.1.1",
-        "beffroi/core": "0.1.x-dev",
-        "beffroi/oidc": "0.1.x-dev",
-        "beffroi/saml": "0.1.x-dev",
-        "beffroi/saml2-bindings": "0.1.x-dev",
-        "beffroi/saml2-model": "0.1.x-dev",
-        "beffroi/xml-security": "0.1.x-dev",
+        "beffroi/core": "0.2.x-dev",
+        "beffroi/oidc": "0.2.x-dev",
+        "beffroi/saml": "0.2.x-dev",
+        "beffroi/saml2-bindings": "0.2.x-dev",
+        "beffroi/saml2-model": "0.2.x-dev",
+        "beffroi/scim": "0.2.x-dev",
+        "beffroi/xml-security": "0.2.x-dev",
         "doctrine/dbal": "^4.6",
         "doctrine/doctrine-bundle": "^3.4.2",
         "doctrine/doctrine-migrations-bundle": "^4.0.1",
@@ -147,6 +148,10 @@
         "name": "beffroi-saml",
         "type": "path",
         "url": "../../src/saml"
+    },{
+        "name": "beffroi-scim",
+        "type": "path",
+        "url": "../../src/scim"
     },{
         "name": "beffroi-saml2-bindings",
         "type": "path",

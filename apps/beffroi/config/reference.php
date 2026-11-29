@@ -2053,6 +2053,9 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         passkey_attestation_own_roots?: Param|string|list<scalar|Param|null>,
  *         passkey_compromised_models?: Param|string|array<string, scalar|Param|null>,
  *     },
+ *     directories?: Param|string|array<string, array{ // Default: []
+ *         domains?: list<scalar|Param|null>,
+ *     }>,
  *     keys?: array{ // Where the keys of the tenants live: sealed by the KMS named here, stored as files until a table takes over (architecture §3.3).
  *         kms?: scalar|Param|null, // Name of the KMS client that seals the private keys, an entry of "key_management.clients", the configuration of KeyManagementBundle (a DSN there, or the members of a composite client); the KMS keeps, it never signs.
  *         key_id?: scalar|Param|null, // The key of that KMS the keys of the tenants are sealed under (backend-specific: the id of a sodium key, a Vault transit key name, an ARN); "{tenant}" stands for the slug of the tenant, one master key each.
@@ -2317,6 +2320,9 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *                 map?: array<string, scalar|Param|null>,
  *             },
  *         }>,
+ *     },
+ *     scim?: bool|array{ // SCIM 2.0 (beffroi/scim, spec/scim.md): the service provider of RFC 7643 and RFC 7644 that the directories of the tenant push its persons and groups to, under /scim/v2 on the protocol plane, switched by "enabled", which may be an environment variable, read when the container builds what the module changes. Disabled, the default, nothing of the module is built and no path under /scim/v2 reaches the router, so that every one answers the 404 of an unknown path, whatever its method.
+ *         enabled?: bool|Param, // Default: false
  *     },
  * }
  * @psalm-type ConfigType = array{

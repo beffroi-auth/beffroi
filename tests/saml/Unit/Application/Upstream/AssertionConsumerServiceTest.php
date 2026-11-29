@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Beffroi\Saml\Tests\Unit\Application\Upstream;
 
+use Beffroi\Core\Tests\Fixture\ChannelChangeNotices;
+use Beffroi\Core\Tests\Fixture\AddressesOneAtATime;
+use Beffroi\Core\Application\Identity\HeldAddresses;
 use Beffroi\Core\Application\Credential\ActiveCredentials;
 use Beffroi\Core\Application\Credential\ActivePassword;
 use Beffroi\Core\Application\Credential\BreachedPasswordRefusal;
@@ -33,6 +36,7 @@ use Beffroi\Core\Tests\Fixture\BreachedPasswordsOfARecord;
 use Beffroi\Core\Tests\Fixture\FixedClaims;
 use Beffroi\Core\Tests\Fixture\Fixtures;
 use Beffroi\Core\Tests\Fixture\RecordingEventDispatcher;
+use Beffroi\Core\Tests\Fixture\ReservedUsernamesOfARecord;
 use Beffroi\Core\Tests\Fixture\WritesAsTheyCome;
 use Beffroi\Saml\Application\Upstream\AssertionConsumerService;
 use Beffroi\Saml\Domain\Metadata\MetadataLocation;
@@ -607,13 +611,22 @@ final class AssertionConsumerServiceTest extends TestCase
                     new SymfonyUuidGenerator(),
                     $this->clock,
                     new FixedClaims(),
+                    ChannelChangeNotices::recordedBy(),
                 ),
                 new IdentityLinker($identities, new SymfonyUuidGenerator(), $this->clock),
                 new RecordingEventDispatcher(),
                 $this->clock,
                 new WritesAsTheyCome(),
                 new SymfonyUuidGenerator(),
-                new UpstreamMemberships($this->memberships, $this->memberships, new SymfonyUuidGenerator(), $this->clock),
+                new UpstreamMemberships(
+                    $this->memberships,
+                    Fixtures::membershipWrites($this->users, $this->memberships),
+                    new SymfonyUuidGenerator(),
+                    $this->clock,
+                ),
+                new ReservedUsernamesOfARecord(),
+                ChannelChangeNotices::recordedBy(),
+                new HeldAddresses($this->users, new AddressesOneAtATime()),
             ),
         );
     }

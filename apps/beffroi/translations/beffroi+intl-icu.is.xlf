@@ -1101,6 +1101,10 @@
         <source>credential_change.backup_codes.renewed</source>
         <target>Varakóðar reikningsins þíns voru endurnýjaðir {when}.</target>
       </trans-unit>
+      <trans-unit id="credential_change.channel.changed" resname="credential_change.channel.changed">
+        <source>credential_change.channel.changed</source>
+        <target>{kind, select, email {Netfangi reikningsins þíns var breytt} phone_number {Símanúmeri reikningsins þíns var breytt} other {Samskiptaleið við þig var breytt}} {when}.</target>
+      </trans-unit>
       <trans-unit id="c7a1e4f9b3" resname="locale.choose">
         <source>locale.choose</source>
         <target>Tungumál</target>
@@ -1329,9 +1333,41 @@
         <source>acts.from</source>
         <target>Uppruni</target>
       </trans-unit>
-      <trans-unit id="acts.by_an_administrator" resname="acts.by_an_administrator">
-        <source>acts.by_an_administrator</source>
+      <trans-unit id="author.person" resname="author.person">
+        <source>author.person</source>
+        <target>Þú</target>
+      </trans-unit>
+      <trans-unit id="author.administrator" resname="author.administrator">
+        <source>author.administrator</source>
         <target>Stjórnandi hjá fyrirtækinu þínu</target>
+      </trans-unit>
+      <trans-unit id="author.directory.named" resname="author.directory.named">
+        <source>author.directory.named</source>
+        <target>Skráin {name}</target>
+      </trans-unit>
+      <trans-unit id="author.client" resname="author.client">
+        <source>author.client</source>
+        <target>Forrit</target>
+      </trans-unit>
+      <trans-unit id="author.directory" resname="author.directory">
+        <source>author.directory</source>
+        <target>Skrá</target>
+      </trans-unit>
+      <trans-unit id="author.upstream" resname="author.upstream">
+        <source>author.upstream</source>
+        <target>Auðkennisveita</target>
+      </trans-unit>
+      <trans-unit id="author.upstream.named" resname="author.upstream.named">
+        <source>author.upstream.named</source>
+        <target>Innskráning í gegnum {name}</target>
+      </trans-unit>
+      <trans-unit id="author.unauthenticated" resname="author.unauthenticated">
+        <source>author.unauthenticated</source>
+        <target>Einhver sem var ekki innskráður</target>
+      </trans-unit>
+      <trans-unit id="author.host" resname="author.host">
+        <source>author.host</source>
+        <target>Þessi þjónusta</target>
       </trans-unit>
       <trans-unit id="acts.none" resname="acts.none">
         <source>acts.none</source>
@@ -1349,9 +1385,9 @@
         <source>acts.filter.from_anywhere</source>
         <target>Allt</target>
       </trans-unit>
-      <trans-unit id="acts.filter.from_a_request" resname="acts.filter.from_a_request">
-        <source>acts.filter.from_a_request</source>
-        <target>Vafri eða forrit</target>
+      <trans-unit id="acts.filter.unattributed" resname="acts.filter.unattributed">
+        <source>acts.filter.unattributed</source>
+        <target>Eldri virkni sem segir ekki hver framkvæmdi hana birtist aðeins undir {all}.</target>
       </trans-unit>
       <trans-unit id="account.acts.state" resname="account.acts.state">
         <source>account.acts.state</source>
@@ -1384,6 +1420,10 @@
       <trans-unit id="act.session.ended" resname="act.session.ended">
         <source>act.session.ended</source>
         <target>Lotu lokið</target>
+      </trans-unit>
+      <trans-unit id="act.session_tokens.revoked" resname="act.session_tokens.revoked">
+        <source>act.session_tokens.revoked</source>
+        <target>Forrit skráð út með lotunni</target>
       </trans-unit>
       <trans-unit id="act.credential.enrolled" resname="act.credential.enrolled">
         <source>act.credential.enrolled</source>
@@ -1516,6 +1556,14 @@
       <trans-unit id="profile.nothing" resname="profile.nothing">
         <source>profile.nothing</source>
         <target>Ekkert</target>
+      </trans-unit>
+      <trans-unit id="profile.held_by.provider" resname="profile.held_by.provider">
+        <source>profile.held_by.provider</source>
+        <target>Í umsjá auðkennisveitunnar {name}</target>
+      </trans-unit>
+      <trans-unit id="profile.held_by.directory" resname="profile.held_by.directory">
+        <source>profile.held_by.directory</source>
+        <target>Í umsjá skrárinnar {name}</target>
       </trans-unit>
       <trans-unit id="profile.birthdate.example" resname="profile.birthdate.example">
         <source>profile.birthdate.example</source>
@@ -1713,10 +1761,6 @@
         <source>changes.title</source>
         <target>Breytingasaga</target>
       </trans-unit>
-      <trans-unit id="changes.by_you" resname="changes.by_you">
-        <source>changes.by_you</source>
-        <target>Þú</target>
-      </trans-unit>
       <trans-unit id="changes.none_matching" resname="changes.none_matching">
         <source>changes.none_matching</source>
         <target>Engin breyting passar við síurnar.</target>
@@ -1904,6 +1948,10 @@
       <trans-unit id="password.error.not_checked" resname="password.error.not_checked">
         <source>password.error.not_checked</source>
         <target>Ekki tókst að athuga lykilorðið. Reyndu aftur.</target>
+      </trans-unit>
+      <trans-unit id="password.error.disallowed_character" resname="password.error.disallowed_character">
+        <source>password.error.disallowed_character</source>
+        <target>Þetta lykilorð inniheldur ósýnilegt tákn eða tjákn úr mörgum táknum. Veldu annað.</target>
       </trans-unit>
       <trans-unit id="password.error.not_confirmed" resname="password.error.not_confirmed">
         <source>password.error.not_confirmed</source>

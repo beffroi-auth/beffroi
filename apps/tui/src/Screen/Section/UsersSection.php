@@ -31,6 +31,7 @@ use function array_map;
 use function array_slice;
 use function array_values;
 use function implode;
+use function is_string;
 use function rawurlencode;
 use function sprintf;
 use Symfony\Component\Tui\Event\SubmitEvent;
@@ -1050,6 +1051,22 @@ final class UsersSection implements SectionInterface
     }
 
     /**
+     * What created the person (decision 0063): its kind by the string the catalogue names after it, then the name the
+     * deployment declares it under.
+     */
+    private static function source(?Document $source, SectionContext $context): string
+    {
+        if ($source === null) {
+            return '-';
+        }
+        $kind = $source->nullableString('kind');
+        $told = $context->named('user.source', $kind) ?? TerminalText::line($kind ?? '-')->value;
+        $name = $source->nullableString('name');
+
+        return $name === null ? $told : sprintf('%s %s', $told, TerminalText::line($name)->value);
+    }
+
+    /**
      * @return list<Definition>
      */
     private static function person(Document $person, SectionContext $context): array
@@ -1057,7 +1074,7 @@ final class UsersSection implements SectionInterface
         $definitions = [
             new Definition($context->translate('user.username'), TerminalText::line($person->nullableString('username') ?? '-')->value),
             new Definition($context->translate('user.enabled'), $context->yesOrNo($person->nullableBool('enabled'))),
-            new Definition($context->translate('user.source'), TerminalText::line($person->nullableString('source') ?? '-')->value),
+            new Definition($context->translate('user.source'), self::source($person->nested('source'), $context)),
             new Definition($context->translate('user.created_at'), ApiMoment::of($person->nullableString('created_at'))),
             new Definition($context->translate('user.groups'), self::groups($person, $context)),
             new Definition($context->translate('user.subject'), TerminalText::line($person->nullableString('subject') ?? '-')->value),
@@ -1144,6 +1161,26 @@ final class UsersSection implements SectionInterface
         ];
     }
 
+    /**
+     * Who did the act, by their kind as the catalogue names it (`author.<kind>`) and what names them among their kind:
+     * the subject of an administrator, the identifier of a client, the name of a directory (decision 0066).
+     */
+    private static function author(?Document $author, SectionContext $context): string
+    {
+        if ($author === null) {
+            return '-';
+        }
+        $kind = $author->nullableString('kind');
+        $said = [$context->named('author', $kind) ?? TerminalText::line($kind ?? '-')->value];
+        foreach ($author->members as $member => $value) {
+            if ($member !== 'kind' && is_string($value)) {
+                $said[] = TerminalText::line($value)->value;
+            }
+        }
+
+        return implode(' ', $said);
+    }
+
     private static function count(?int $count): string
     {
         return $count === null ? '-' : (string) $count;
@@ -1161,7 +1198,7 @@ final class UsersSection implements SectionInterface
             ApiMoment::short($act->nullableString('occurred_at')),
             $name === null ? '-' : $context->act($name),
             TerminalText::line($act->nullableString('client') ?? '-')->value,
-            TerminalText::line($act->nullableString('author') ?? '-')->value,
+            self::author($act->nested('author'), $context),
             TerminalText::line($provenance?->nullableString('address') ?? '-')->value,
             TerminalText::line($provenance?->nullableString('place') ?? '-')->value,
         ];

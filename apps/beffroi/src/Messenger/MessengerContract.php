@@ -10,6 +10,7 @@ use App\Message\Event;
 use App\Message\Notification;
 use App\Message\Query;
 use App\Message\SyncMessage;
+use App\Message\VersionRaise;
 use Beffroi\Core\Domain\Event\DomainEventInterface;
 
 /**
@@ -27,6 +28,22 @@ final readonly class MessengerContract
     public const string FAILURE_DSN = 'doctrine://default?table_name=' . self::FAILURE_TABLE . '&queue_name=' . self::FAILURE_TRANSPORT;
 
     public const string FAILURE_TABLE = 'messenger_messages';
+
+    /**
+     * The transport of the raises of a version, a queue of the database whatever the lanes are, so that a raise is a row
+     * of the transaction of the write that asks for it (VersionRaise).
+     */
+    public const string VERSION_RAISES = 'version_raises';
+
+    public const string VERSION_RAISES_DSN = 'doctrine://default?table_name=' . self::FAILURE_TABLE . '&queue_name=' . self::VERSION_RAISES;
+
+    /**
+     * The schedule of the notices of decision 0049: a minute, then twice as long each time, an hour at most, thirty-one
+     * attempts over twenty-five hours, which rides out an outage of the database a lane would not wait for.
+     *
+     * @var array{max_retries: int, delay: int, multiplier: int, max_delay: int} milliseconds
+     */
+    public const array VERSION_RAISES_RETRIES = ['max_retries' => 30, 'delay' => 60_000, 'multiplier' => 2, 'max_delay' => 3_600_000];
 
     /**
      * The table of the queues is created by a migration, as the owner of the tables: a transport that created it at its
@@ -77,6 +94,7 @@ final readonly class MessengerContract
     {
         return [
             Command::class => 'async_priority_medium',
+            VersionRaise::class => self::VERSION_RAISES,
             Event::class => 'async_priority_low',
             DomainEventInterface::class => 'async_priority_low',
             Notification::class => 'async_notifications',
@@ -101,6 +119,11 @@ final readonly class MessengerContract
                     : ['max_retries' => 4, 'delay' => 1000, 'max_delay' => 30_000, 'multiplier' => 4],
             ];
         }
+        $transports[self::VERSION_RAISES] = [
+            'dsn' => self::VERSION_RAISES_DSN,
+            'options' => self::TRANSPORT_OPTIONS,
+            'retry_strategy' => self::VERSION_RAISES_RETRIES,
+        ];
         $transports[self::FAILURE_TRANSPORT] = ['dsn' => self::FAILURE_DSN, 'options' => self::TRANSPORT_OPTIONS];
 
         return [

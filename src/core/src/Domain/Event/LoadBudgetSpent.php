@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Beffroi\Core\Domain\Event;
 
+use Beffroi\Core\Domain\Author\AuthorInterface;
+use Beffroi\Core\Domain\Author\AnUnauthenticatedCaller;
+use Beffroi\Core\Domain\Author\AClient;
 use DateTimeImmutable;
 use Beffroi\Core\Domain\Journal\JournalEntry;
 use Beffroi\Core\Domain\Session\RequestContext;
@@ -40,6 +43,14 @@ final class LoadBudgetSpent implements MayConcernAClientInterface, SaysWhyItWasR
     public function name(): string
     {
         return self::NAME;
+    }
+
+    /**
+     * The client the request authenticated as, when it did, or whoever sent it (decision 0066).
+     */
+    public function author(): AuthorInterface
+    {
+        return $this->client === null ? new AnUnauthenticatedCaller() : new AClient($this->client);
     }
 
     public function refusalReason(): string

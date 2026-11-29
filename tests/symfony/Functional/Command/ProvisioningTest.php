@@ -4,14 +4,17 @@ declare(strict_types=1);
 
 namespace App\Tests\Symfony\Functional\Command;
 
+use App\Command\UserReindexCommand;
 use function array_map;
 use function explode;
 use App\Tests\Symfony\Functional\MessageHandler\RecordingEventHandler;
+use Beffroi\Core\Domain\Author\TheHost;
 use Beffroi\Core\Bridge\Password\Algorithm\Argon2id;
 use Beffroi\Core\Domain\Credential\PasswordCredential;
 use Beffroi\Core\Domain\Event\PersonCreated;
 use Beffroi\Core\Domain\Event\TenantKeyRotated;
 use Beffroi\Core\Domain\Event\TenantKeyStaged;
+use Beffroi\Core\Domain\Identity\EmailAddress;
 use Beffroi\Core\Domain\Identity\Profile;
 use Beffroi\Core\Domain\Identity\Subject;
 use Beffroi\Core\Domain\Identity\User;
@@ -404,10 +407,10 @@ final class ProvisioningTest extends ConsoleTestCase
     }
 
     /**
-     * Decision 0022
+     * Decisions 0022 and 0066
      */
     #[Test]
-    public function theCreationOfAUserIsAnActOfTheirsThatNamesNoAdministrator(): void
+    public function theCreationOfAUserIsAnActOfTheirsThatNamesTheHost(): void
     {
         // When
         self::console('beffroi:user:create', [
@@ -417,8 +420,8 @@ final class ProvisioningTest extends ConsoleTestCase
         // Then
         $user = self::service('test.beffroi.users', UserRepositoryInterface::class)
             ->findByUsername(self::tenant(), 'bob') ?? static::fail('The user is not stored.');
-        static::assertSame([[$user->subject->value, null]], array_map(
-            static fn (JournalEntry $act): array => [$act->subject?->value, $act->author?->value],
+        static::assertEquals([[$user->subject->value, new TheHost()]], array_map(
+            static fn (JournalEntry $act): array => [$act->subject?->value, $act->author],
             self::entityManager()->getRepository(JournalEntry::class)->findBy(['act' => PersonCreated::NAME]),
         ));
     }
@@ -474,6 +477,75 @@ final class ProvisioningTest extends ConsoleTestCase
     }
 
     /**
+     * Decision 0063
+     */
+    #[Test]
+    public function aDescriptionOfAClaimADirectoryHoldsIsRefusedNamingIt(): void
+    {
+        // Given
+        $user = User::create(
+            Uuid::v7(),
+            self::tenant(),
+            new Subject('alice-subject'),
+            'alice',
+            self::now(),
+            source: UserSource::directory('Entra ID', ['email', 'given_name']),
+        );
+        $user->updateProfile(new Profile(givenName: 'Alice'), self::now());
+        self::service('test.beffroi.users', UserRepositoryInterface::class)->save($user);
+
+        // When
+        $tester = self::console('beffroi:user:profile', [
+            'username' => 'alice',
+            '--given-name' => 'Alicia',
+        ]);
+
+        // Then
+        static::assertSame(Command::INVALID, $tester->getStatusCode(), $tester->getDisplay());
+        static::assertStringContainsString('The directory "Entra ID" created this person and holds "given_name"', self::flattened($tester));
+    }
+
+    /**
+     * Decision 0063
+     */
+    #[Test]
+    #[DataProvider('provideSourcesThatHoldAnAddressAlone')]
+    public function aPersonIsNotCreatedWithAnAddressAPersonOfAProviderOrOfADirectoryHolds(UserSource $source): void
+    {
+        // Given
+        self::service('test.beffroi.users', UserRepositoryInterface::class)
+            ->save(User::create(
+                Uuid::v7(),
+                self::tenant(),
+                new Subject('bob-subject'),
+                'bob',
+                self::now(),
+                new EmailAddress('bob@acme.example'),
+                true,
+                $source,
+            ));
+
+        // When
+        $tester = self::console('beffroi:user:create', [
+            'username' => 'bobby',
+            '--email' => 'bob@acme.example',
+        ]);
+
+        // Then
+        static::assertSame(Command::FAILURE, $tester->getStatusCode(), $tester->getDisplay());
+        static::assertNull(self::service('test.beffroi.users', UserRepositoryInterface::class)->findByUsername(self::tenant(), 'bobby'));
+    }
+
+    /**
+     * @return iterable<string, array{UserSource}>
+     */
+    public static function provideSourcesThatHoldAnAddressAlone(): iterable
+    {
+        yield 'a directory' => [UserSource::directory('Entra ID', ['email'])];
+        yield 'an upstream provider' => [UserSource::upstream('https://idp.acme.example/saml', ['email'])];
+    }
+
+    /**
      * Decision 0002
      */
     #[Test]
@@ -508,6 +580,84 @@ final class ProvisioningTest extends ConsoleTestCase
         // Then
         static::assertSame(Command::FAILURE, $tester->getStatusCode());
         static::assertStringContainsString('A user named "carol" already exists', $tester->getDisplay());
+    }
+
+    /**
+     * RFC 8265 §3.3.4, RFC 7643 §4.1.1
+     */
+    #[Test]
+    public function aUsernameComparingEqualToATakenOneIsNotTakenTwice(): void
+    {
+        // Given
+        self::console('beffroi:user:create', [
+            'username' => 'carol',
+        ]);
+
+        // When
+        $tester = self::console('beffroi:user:create', [
+            'username' => 'CAROL',
+        ]);
+
+        // Then
+        static::assertSame(Command::FAILURE, $tester->getStatusCode());
+        static::assertStringContainsString('A user named "CAROL" already exists', $tester->getDisplay());
+    }
+
+    /**
+     * RFC 8265 §3.3, RFC 8264 §4.2.3
+     */
+    #[Test]
+    public function aUsernameTheProfileRefusesIsRefused(): void
+    {
+        // When
+        $tester = self::console('beffroi:user:create', [
+            'username' => "carol\u{1F642}",
+        ]);
+
+        // Then
+        static::assertSame(Command::INVALID, $tester->getStatusCode());
+        static::assertStringContainsString('U+1F642 is none of them', self::flattened($tester));
+    }
+
+    /**
+     * RFC 8265 §3.3.4: a person of 0.1 named "Bob" is found under that name as written only until the reindex, which a
+     * second "bob" would collide with.
+     */
+    #[Test]
+    public function noPersonIsCreatedWhileTheUsernamesOfTheTenantAreNotAllComparedByTheirForm(): void
+    {
+        // Given
+        self::personOf01('Bob', 'bob');
+
+        // When
+        $tester = self::console('beffroi:user:create', [
+            'username' => 'bob',
+        ]);
+
+        // Then
+        static::assertSame(Command::FAILURE, $tester->getStatusCode());
+        static::assertStringContainsString('No person is created or renamed in the tenant', self::flattened($tester));
+    }
+
+    /**
+     * RFC 8265 §3.3.4, RFC 7644 §5: the name a pair the reindex set aside shares leads to nobody, and nobody takes it.
+     */
+    #[Test]
+    public function theUsernameAPairTheReindexSetAsideSharesIsNotTaken(): void
+    {
+        // Given
+        self::personOf01('alice', 'alice');
+        self::personOf01('Alice', 'other-alice');
+        self::console(UserReindexCommand::NAME);
+
+        // When
+        $tester = self::console('beffroi:user:create', [
+            'username' => 'ALICE',
+        ]);
+
+        // Then
+        static::assertSame(Command::FAILURE, $tester->getStatusCode());
+        static::assertStringContainsString('A user named "ALICE" already exists', self::flattened($tester));
     }
 
     #[Test]
@@ -683,6 +833,24 @@ final class ProvisioningTest extends ConsoleTestCase
         static::assertSame('Alice Liddell', self::displayed($tester, 'Name'));
         static::assertSame('+44 1865 000000 (unverified)', self::displayed($tester, 'Phone number'));
         static::assertStringNotContainsString('is described', $tester->getDisplay(true));
+    }
+
+    /**
+     * RFC 8265 §3.3.4: a person no username finds, whom beffroi:user:reindex set aside, is named by their identifier.
+     */
+    #[Test]
+    public function aUserIsShownByTheirIdentifier(): void
+    {
+        // Given
+        $alice = self::user('alice', 'alice-subject');
+
+        // When
+        $tester = self::console('beffroi:user:show', [
+            'username' => $alice->id->toRfc4122(),
+        ]);
+
+        // Then
+        static::assertSame('alice-subject', self::displayed($tester, 'Subject'));
     }
 
     #[Test]
@@ -870,6 +1038,31 @@ final class ProvisioningTest extends ConsoleTestCase
         static::assertFalse(
             self::service('test.beffroi.password_hasher', PasswordHasherInterface::class)->verify($credential->hash, 'the first password posed'),
         );
+    }
+
+    /**
+     * RFC 8265 §4.1, §4.3, RFC 8264 §4.3
+     */
+    #[Test]
+    public function aPasswordTheProfileRefusesIsRefusedWithWhatItBreaks(): void
+    {
+        // Given
+        $user = self::user('alice');
+
+        // When
+        $tester = self::console(
+            'beffroi:user:set-password',
+            [
+                'username' => 'alice',
+                '--password-stdin' => true,
+            ],
+            ["my cat is a \u{0009}by and a long one"],
+        );
+
+        // Then
+        static::assertSame(Command::INVALID, $tester->getStatusCode());
+        static::assertStringContainsString('no control character', $tester->getDisplay());
+        static::assertSame([], self::service('test.beffroi.credentials', CredentialRepositoryInterface::class)->findByUser($user, PasswordCredential::class));
     }
 
     /**

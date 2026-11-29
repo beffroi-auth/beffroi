@@ -75,6 +75,30 @@ final class InMemoryRepositoriesTest extends TestCase
         static::assertNotSame($this->alice, $this->users->findByUsername($this->other, 'alice'));
     }
 
+    /**
+     * RFC 8265 §3.3.4: as the storage holds a username written before the profile applied.
+     */
+    #[Test]
+    public function aUsernameAsWrittenFindsThePersonWrittenSoBeforeOneComparingAsIt(): void
+    {
+        // Given
+        $written = Fixtures::user($this->tenant, 'Alice', 'other-alice-subject');
+        $this->users->save($written);
+
+        // When / Then
+        static::assertSame($written, $this->users->findByUsername($this->tenant, 'Alice'));
+    }
+
+    /**
+     * RFC 8265 §3.3.4
+     */
+    #[Test]
+    public function anotherSpellingOfAUsernameFindsThePersonWhoseUsernameComparesAsIt(): void
+    {
+        // When / Then
+        static::assertSame($this->alice, $this->users->findByUsername($this->tenant, 'ALICE'));
+    }
+
     #[Test]
     public function aUsernameOfAnotherTenantIsNotFound(): void
     {
@@ -170,5 +194,63 @@ final class InMemoryRepositoriesTest extends TestCase
 
         // When / Then
         static::assertNull($repository->findByExternalId($this->tenant, PasswordCredential::class, '$argon2id$x'));
+    }
+
+    /**
+     * Decision 0065
+     */
+    #[Test]
+    public function aTenantHoldsAPasswordHashedAsTypedWhileOneOfItsPersonsDoes(): void
+    {
+        // Given
+        $repository = new InMemoryCredentialRepository();
+        $repository->save(Fixtures::hashedAsTyped(Fixtures::password($this->alice)));
+
+        // When / Then
+        static::assertTrue($repository->remainIn($this->tenant));
+    }
+
+    /**
+     * Decision 0065
+     */
+    #[Test]
+    public function aTenantWhosePasswordsWereAllPosedUnderTheProfileHoldsNoneHashedAsTyped(): void
+    {
+        // Given
+        $repository = new InMemoryCredentialRepository();
+        $repository->save(Fixtures::password($this->alice));
+
+        // When / Then
+        static::assertFalse($repository->remainIn($this->tenant));
+    }
+
+    /**
+     * Decision 0065
+     */
+    #[Test]
+    public function thePasswordsHashedAsTypedOfATenantAreCountedWithoutThoseOfAnother(): void
+    {
+        // Given
+        $repository = new InMemoryCredentialRepository();
+        $repository->save(Fixtures::hashedAsTyped(Fixtures::password($this->alice)));
+        $repository->save(Fixtures::password(Fixtures::user($this->tenant, 'carol', 'carol-subject')));
+        $repository->save(Fixtures::hashedAsTyped(Fixtures::password(Fixtures::user($this->other, 'bob', 'bob-subject'))));
+
+        // When / Then
+        static::assertSame(1, $repository->countIn($this->tenant));
+    }
+
+    /**
+     * Decision 0065
+     */
+    #[Test]
+    public function aPasswordHashedAsTypedInAnotherTenantIsNotOneOfThisTenant(): void
+    {
+        // Given
+        $repository = new InMemoryCredentialRepository();
+        $repository->save(Fixtures::hashedAsTyped(Fixtures::password(Fixtures::user($this->other, 'bob', 'bob-subject'))));
+
+        // When / Then
+        static::assertFalse($repository->remainIn($this->tenant));
     }
 }

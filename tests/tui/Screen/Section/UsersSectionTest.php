@@ -76,6 +76,25 @@ final class UsersSectionTest extends TestCase
         ]);
     }
 
+    /**
+     * Decision 0063
+     */
+    #[Test]
+    public function theSourceOfAPersonIsSaidByItsKindAndItsName(): void
+    {
+        // Given
+        $this->screen = new SignedInScreen(['/users?username=alice' => [...self::alice(), 'source' => ['kind' => 'provider', 'name' => 'workforce']]]);
+        $this->screen->open('section.users');
+        $this->screen->press("\t");
+        $this->screen->type('alice');
+
+        // When
+        $this->screen->press("\r");
+
+        // Then
+        static::assertStringContainsString('identity provider workforce', $this->screen->screen());
+    }
+
     #[Test]
     public function aUsernameThatNamesNobodyIsSaidSo(): void
     {
@@ -162,6 +181,38 @@ final class UsersSectionTest extends TestCase
             $this->screen->requestsTo('/users/0193-alice/sessions'),
             preg_match('/2026-11-04 09:00 +sign-ins +oidc-demo/', $screen),
         ]);
+    }
+
+    /**
+     * Decision 0066
+     */
+    #[Test]
+    public function theJournalSaysWhoDidAnActByTheirKindAndWhatNamesThem(): void
+    {
+        // Given
+        $this->screen = new SignedInScreen([
+            '/users?username=alice' => self::alice(),
+            '/users/0193-alice/journal' => [
+                'acts' => [[
+                    'id' => 'act-1',
+                    'act' => 'person.disabled',
+                    'occurred_at' => '2026-11-04T09:00:00Z',
+                    'client' => null,
+                    'author' => ['kind' => 'directory', 'name' => 'Entra'],
+                    'provenance' => ['address' => '203.0.113.4', 'user_agent' => 'Firefox', 'place' => null],
+                ]],
+            ],
+        ]);
+        $this->screen->open('section.users');
+        $this->screen->press("\t");
+        $this->screen->type('alice');
+        $this->screen->press("\r");
+
+        // When
+        $this->screen->press('j');
+
+        // Then
+        static::assertStringContainsString('directory Entra', $this->screen->screen());
     }
 
     /**
@@ -1175,7 +1226,7 @@ final class UsersSectionTest extends TestCase
             'subject' => 'subject-of-alice',
             'username' => 'alice',
             'enabled' => true,
-            'source' => 'local',
+            'source' => ['kind' => 'local', 'name' => null],
             'created_at' => '2026-10-01T08:00:00Z',
             'claims' => ['name' => 'Alice Liddell', 'email' => 'alice@example.com'],
             'groups' => [['name' => 'administrators', 'source' => 'local']],
@@ -1215,7 +1266,7 @@ final class UsersSectionTest extends TestCase
             'subject' => 'subject-of-alice',
             'username' => 'alice',
             'enabled' => true,
-            'source' => 'local',
+            'source' => ['kind' => 'local', 'name' => null],
             'created_at' => '2026-10-01T08:00:00Z',
             'claims' => $claims,
         ];
@@ -1249,7 +1300,7 @@ final class UsersSectionTest extends TestCase
             'subject' => 'subject-of-dave',
             'username' => 'dave',
             'enabled' => true,
-            'source' => 'local',
+            'source' => ['kind' => 'local', 'name' => null],
             'created_at' => '2026-11-04T10:00:00Z',
             'claims' => [],
             'groups' => [],

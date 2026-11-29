@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Beffroi\Core\Tests\Application\Identity;
 
+use Beffroi\Core\Tests\Fixture\ChannelChangeNotices;
+use Beffroi\Core\Tests\Fixture\RecordingCredentialChangeNotifier;
 use Beffroi\Core\Domain\Identity\UpstreamProvider;
 use Beffroi\Core\Domain\Identity\EmailDomain;
 use Beffroi\Core\Bridge\InMemory\InMemoryUpstreamProviders;
@@ -74,6 +76,8 @@ final class UserProvisionerTest extends TestCase
 
     private FixedClaims $claims;
 
+    private RecordingCredentialChangeNotifier $notifier;
+
     protected function setUp(): void
     {
         $this->tenant = Fixtures::tenant();
@@ -83,6 +87,7 @@ final class UserProvisionerTest extends TestCase
         $this->clock = new MockClock('2026-09-15T12:00:00+00:00');
         $this->upstreamProviders = new InMemoryUpstreamProviders();
         $this->claims = new FixedClaims([new Zoneinfo(), new Locale(self::KNOWN_LOCALES)]);
+        $this->notifier = new RecordingCredentialChangeNotifier();
         $breaches = BreachedPasswordsOfARecord::holding([self::BREACHED]);
         $this->provisioner = $this->provisionerAsking($breaches);
     }
@@ -150,6 +155,32 @@ final class UserProvisionerTest extends TestCase
 
         // When
         $this->provisioner->create($this->tenant, 'alice ');
+    }
+
+    /**
+     * RFC 8265 §3.3.4, RFC 7643 §4.1.1
+     */
+    #[Test]
+    #[DataProvider('provideSpellingsOfAlice')]
+    public function aSecondPersonWhoseUsernameComparesEqualToTheFirstIsRefused(string $spelling): void
+    {
+        // Given
+        $this->provisioner->create($this->tenant, 'alice');
+
+        // Then
+        $this->expectException(UserAlreadyExistsException::class);
+
+        // When
+        $this->provisioner->create($this->tenant, $spelling);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideSpellingsOfAlice(): iterable
+    {
+        yield 'in capitals' => ['ALICE'];
+        yield 'in fullwidth letters' => ["\u{FF41}\u{FF4C}\u{FF49}\u{FF43}\u{FF45}"];
     }
 
     #[Test]
@@ -236,6 +267,58 @@ final class UserProvisionerTest extends TestCase
         static::assertNull($user->phoneNumber);
         static::assertFalse($user->phoneNumberVerified);
         static::assertNull($user->address);
+    }
+
+    /**
+     * Decision 0049, NIST SP 800-63A-4 §5.3, CNIL délibération n° 2022-100 point 55
+     */
+    #[Test]
+    public function aNumberTheOperatorChangesIsToldToTheOneItReplaced(): void
+    {
+        // Given
+        $user = $this->provisioner->create($this->tenant, 'alice');
+        $user->changePhoneNumber('+44 1865 000000', true, $this->clock->now());
+
+        // When
+        $this->provisioner->setProfile($user, Profile::empty(), '+44 1865 999999');
+
+        // Then
+        static::assertSame(['+44 1865 000000'], $this->notifier->replacedValues());
+    }
+
+    /**
+     * Decision 0049, NIST SP 800-63A-4 §5.3
+     */
+    #[Test]
+    public function aVerificationTheOperatorTakesAwayThenAChangeTellsTheNumberThatWasVerified(): void
+    {
+        // Given
+        $user = $this->provisioner->create($this->tenant, 'alice');
+        $user->changePhoneNumber('+44 1865 000000', true, $this->clock->now());
+        $this->provisioner->setProfile($user, Profile::empty(), '+44 1865 000000');
+
+        // When
+        $this->provisioner->setProfile($user, Profile::empty(), '+44 1865 999999');
+
+        // Then
+        static::assertSame(['+44 1865 000000'], $this->notifier->replacedValues());
+    }
+
+    /**
+     * Decision 0049
+     */
+    #[Test]
+    public function aProfileThatLeavesTheNumberAsItWasTellsNothing(): void
+    {
+        // Given
+        $user = $this->provisioner->create($this->tenant, 'alice');
+        $user->changePhoneNumber('+44 1865 000000', true, $this->clock->now());
+
+        // When
+        $this->provisioner->setProfile($user, new Profile(givenName: 'Alice'), '+44 1865 000000', true);
+
+        // Then
+        static::assertSame([[], []], [$this->notifier->told, $this->notifier->toldTheReplaced]);
     }
 
     #[Test]
@@ -347,7 +430,7 @@ final class UserProvisionerTest extends TestCase
 
         // Then
         static::assertSame($user, $this->users->find($user->id));
-        static::assertSame(self::PROVIDER, $user->source->provider);
+        static::assertSame(self::PROVIDER, $user->source->creator?->name());
         static::assertSame(['email', 'given_name'], $user->source->claims);
     }
 
@@ -381,6 +464,23 @@ final class UserProvisionerTest extends TestCase
         yield 'a claim of the profile' => [new Profile(givenName: 'Alicia'), null, null, 'given_name'];
         yield 'the phone number' => [Profile::empty(), '+44 1865 999999', null, 'phone_number'];
         yield 'the address' => [Profile::empty(), null, new Address(locality: 'London'), 'address'];
+    }
+
+    /**
+     * Decision 0063
+     */
+    #[Test]
+    public function aDescriptionThatSaysOtherwiseAClaimADirectoryHoldsIsRefusedNamingTheDirectory(): void
+    {
+        // Given
+        $user = $this->provisioner->create($this->tenant, 'alice', source: UserSource::directory('Entra ID', ['email', 'given_name']));
+
+        // Then
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs('The directory "Entra ID" created this person and holds "given_name": a manual description does not change what its source holds.');
+
+        // When
+        $this->provisioner->setProfile($user, new Profile(givenName: 'Alicia'));
     }
 
     #[Test]
@@ -482,6 +582,22 @@ final class UserProvisionerTest extends TestCase
         static::assertEquals($this->clock->now(), $credential->hashChangedAt);
     }
 
+    /**
+     * RFC 8265 §8.2
+     */
+    #[Test]
+    public function aPasswordIsHashedInTheFormTheProfileEnforces(): void
+    {
+        // Given
+        $user = $this->provisioner->create($this->tenant, 'alice');
+
+        // When
+        $credential = $this->provisioner->setPassword($user, Fixtures::plainPassword("correct\u{00A0}horse battery staple"));
+
+        // Then
+        static::assertTrue($this->hasher->verify($credential->hash, self::A_PASSWORD));
+    }
+
     #[Test]
     public function theNextPasswordReplacesTheHashOfTheSameCredential(): void
     {
@@ -535,6 +651,25 @@ final class UserProvisionerTest extends TestCase
         try {
             $this->provisioner->setPassword($user, Fixtures::plainPassword(self::BREACHED));
             static::fail('A password a list counts is refused.');
+        } catch (PasswordRefusedException $exception) {
+            // Then
+            static::assertSame(PasswordRefusal::Breached, $exception->refusal);
+        }
+    }
+
+    /**
+     * NIST SP 800-63B §3.1.1.2, RFC 8265 §8.2
+     */
+    #[Test]
+    public function aPasswordIsLookedUpInTheFormTheProfileEnforces(): void
+    {
+        // Given
+        $user = $this->provisioner->create($this->tenant, 'alice');
+
+        // When
+        try {
+            $this->provisioner->setPassword($user, Fixtures::plainPassword("monkey\u{00A0}business as usual"));
+            static::fail('A password a list counts in its enforced form is refused.');
         } catch (PasswordRefusedException $exception) {
             // Then
             static::assertSame(PasswordRefusal::Breached, $exception->refusal);
@@ -663,6 +798,7 @@ final class UserProvisionerTest extends TestCase
             new SymfonyUuidGenerator(),
             $this->clock,
             $this->claims,
+            ChannelChangeNotices::recordedBy($this->notifier),
         );
     }
 }

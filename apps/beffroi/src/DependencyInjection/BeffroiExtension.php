@@ -24,6 +24,8 @@ use App\Doctrine\Type\PasswordAlgorithmType;
 use App\Doctrine\Type\PasswordHashType;
 use App\Doctrine\Type\ProfileType;
 use App\Doctrine\Type\UserSourceType;
+use App\Doctrine\Type\JournalAuthorType;
+use App\Doctrine\Type\ClaimChangeAuthorType;
 use App\Doctrine\Type\MailEncryptionKeyType;
 use App\Doctrine\Type\ChosenChannelsType;
 use App\Doctrine\Type\AuthenticationSnapshotType;
@@ -40,6 +42,7 @@ use App\Configuration\ExposesParametersInterface;
 use App\Configuration\InteractionSection;
 use App\Configuration\LocalesSection;
 use App\Configuration\ConfigurationSectionInterface;
+use App\Configuration\DirectoriesSection;
 use App\Configuration\DpopSection;
 use App\Configuration\GeoipSection;
 use App\Configuration\KeysSection;
@@ -57,6 +60,7 @@ use App\Configuration\RequestObjectsSection;
 use App\Configuration\TenantSection;
 use App\Configuration\TokensSection;
 use App\Configuration\SamlSection;
+use App\Configuration\ScimSection;
 use App\Configuration\SelfClientSection;
 use App\Configuration\SmsSection;
 use App\Configuration\TrustedIssuersSection;
@@ -109,6 +113,8 @@ final class BeffroiExtension extends AbstractExtension
         IssuerType::NAME => IssuerType::class,
         SectorIdentifierType::NAME => SectorIdentifierType::class,
         SubjectType::NAME => SubjectType::class,
+        JournalAuthorType::NAME => JournalAuthorType::class,
+        ClaimChangeAuthorType::NAME => ClaimChangeAuthorType::class,
         EmailAddressType::NAME => EmailAddressType::class,
         AddressType::NAME => AddressType::class,
         AuthenticationProofsType::NAME => AuthenticationProofsType::class,
@@ -330,6 +336,7 @@ final class BeffroiExtension extends AbstractExtension
     {
         return [
             new TenantSection(),
+            new DirectoriesSection(),
             new KeysSection(),
             new WebauthnSection(),
             new MutualTlsSection(),
@@ -358,6 +365,7 @@ final class BeffroiExtension extends AbstractExtension
             new ClientRegistrationSection(),
             new OutboundSection(),
             new SamlSection(),
+            new ScimSection(),
         ];
     }
 }

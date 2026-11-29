@@ -92,6 +92,9 @@ use Beffroi\Oidc\Domain\Resource\ResourceIndicators;
 use Beffroi\Oidc\Domain\Scope\Scopes;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use Beffroi\Core\Application\Identity\StoredUserSource;
+use Beffroi\Core\Domain\Identity\DirectoryCreatorKind;
+use Beffroi\Core\Domain\Identity\UpstreamCreatorKind;
 use PHPUnit\Framework\TestCase;
 use function str_repeat;
 
@@ -116,6 +119,7 @@ final class TypesTest extends TestCase
         CodeChallengeType::resolveWith(ChallengeMethods::s256());
         AuthenticationContextPolicyType::resolveWith(Predicates::wired());
         AuthenticationPredicateType::resolveWith(Predicates::wired());
+        UserSourceType::resolveWith(new StoredUserSource([new UpstreamCreatorKind(), new DirectoryCreatorKind()]));
     }
 
     /**
@@ -127,6 +131,11 @@ final class TypesTest extends TestCase
         yield 'subject' => [SubjectType::class, new Subject('alice-subject'), 'alice-subject'];
         yield 'password algorithm' => [PasswordAlgorithmType::class, new Argon2id(), 'argon2id'];
         yield 'email address' => [EmailAddressType::class, new EmailAddress('alice@example.com'), 'alice@example.com'];
+        yield 'an email address written before its local part quoted in part was refused' => [
+            EmailAddressType::class,
+            EmailAddress::asWritten('"alice".x@example.com'),
+            '"alice".x@example.com',
+        ];
         yield 'redirect URI' => [
             RedirectUriType::class,
             new RedirectUri('https://demo.example/login/check?dummy=1'),
@@ -456,6 +465,23 @@ final class TypesTest extends TestCase
         $type->convertToPHPValue($stored, new SQLitePlatform());
     }
 
+    /**
+     * Decision 0011: what the database holds of an address is personal data, which the refusal to read it does not quote.
+     */
+    #[Test]
+    public function aStoredAddressThatIsNoAddressIsNotQuotedInTheRefusal(): void
+    {
+        // Given
+        $type = self::type(EmailAddressType::class);
+
+        // Then
+        $this->expectException(ConversionException::class);
+        $this->expectExceptionMessageIs('Could not convert database value to "beffroi_email_address" as an error was triggered by the unserialization: A stored email address is not a valid email address.');
+
+        // When
+        $type->convertToPHPValue('alice smith@example.com', new SQLitePlatform());
+    }
+
     #[Test]
     public function anEmptyScopeStringReadsAsNoScopeAtAll(): void
     {
@@ -528,10 +554,10 @@ final class TypesTest extends TestCase
     }
 
     #[Test]
-    public function theProviderDeclaresThirtyNineTypes(): void
+    public function theProviderDeclaresFortyOneTypes(): void
     {
         // When / Then
-        static::assertCount(39, BeffroiExtension::DBAL_TYPES);
+        static::assertCount(41, BeffroiExtension::DBAL_TYPES);
     }
 
     /**

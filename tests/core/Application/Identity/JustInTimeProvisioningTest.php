@@ -4,6 +4,12 @@ declare(strict_types=1);
 
 namespace Beffroi\Core\Tests\Application\Identity;
 
+use Beffroi\Core\Tests\Fixture\RecordingCredentialChangeNotifier;
+use Beffroi\Core\Tests\Fixture\ChannelChangeNotices;
+use Beffroi\Core\Tests\Fixture\AddressesOneAtATime;
+use Beffroi\Core\Application\Identity\HeldAddresses;
+use function array_map;
+use function str_repeat;
 use Beffroi\Core\Application\Identity\FederatedDomains;
 use Beffroi\Core\Bridge\InMemory\InMemoryUpstreamProviders;
 use Beffroi\Core\Application\Credential\ActiveCredentials;
@@ -31,6 +37,9 @@ use Beffroi\Core\Bridge\Password\NativePasswordHasher;
 use Beffroi\Core\Bridge\Uid\FixedUuidGenerator;
 use Beffroi\Core\Bridge\Uid\SymfonyUuidGenerator;
 use Beffroi\Core\Domain\Event\PersonProvisioned;
+use Beffroi\Core\Domain\Event\GroupMembershipAdded;
+use Beffroi\Core\Domain\Event\GroupMembershipRemoved;
+use Beffroi\Core\Domain\Author\AnUpstreamProvider;
 use Beffroi\Core\Domain\Identity\EmailAddress;
 use Beffroi\Core\Domain\Identity\EmailDomain;
 use Beffroi\Core\Domain\Identity\LinkedIdentity;
@@ -42,18 +51,24 @@ use Beffroi\Core\Domain\Identity\UserSource;
 use Beffroi\Core\Domain\Session\RequestContext;
 use Beffroi\Core\Domain\Tenant\Tenant;
 use Beffroi\Core\Exception\InvalidArgumentException;
+use Beffroi\Core\Exception\UsernameUniquenessPendingException;
+use Beffroi\Core\Port\AtomicWritesInterface;
 use Beffroi\Core\Port\GroupMembershipRepositoryInterface;
 use Beffroi\Core\Port\LinkedIdentityRepositoryInterface;
+use Beffroi\Core\Port\ReservedUsernamesInterface;
 use Beffroi\Core\Port\UserRepositoryInterface;
 use Beffroi\Core\Port\UuidGeneratorInterface;
 use Beffroi\Core\Tests\Fixture\BreachedPasswordsOfARecord;
 use Beffroi\Core\Tests\Fixture\FixedClaims;
 use Beffroi\Core\Tests\Fixture\Fixtures;
 use Beffroi\Core\Tests\Fixture\RecordingEventDispatcher;
+use Beffroi\Core\Tests\Fixture\ReservedUsernamesOfARecord;
 use Beffroi\Core\Tests\Fixture\WritesAsTheyCome;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use Psr\EventDispatcher\EventDispatcherInterface;
+use Closure;
 use RuntimeException;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Component\Uid\Uuid;
@@ -68,6 +83,11 @@ final class JustInTimeProvisioningTest extends TestCase
     private const string SUBJECT = 'a7f3c2e1-alice';
 
     private const string ADDRESS = 'alice@acme.example';
+
+    /**
+     * An address, and no username: a Roman numeral has a compatibility equivalent (RFC 8265 §3.6, example 10).
+     */
+    private const string NO_USERNAME = "henry\u{2163}@acme.example";
 
     private Tenant $tenant;
 
@@ -91,6 +111,9 @@ final class JustInTimeProvisioningTest extends TestCase
 
     private InMemoryGroupMembershipRepository $memberships;
 
+    private RecordingCredentialChangeNotifier $notifier;
+    private AddressesOneAtATime $sections;
+
     protected function setUp(): void
     {
         $this->tenant = Fixtures::tenant();
@@ -100,20 +123,11 @@ final class JustInTimeProvisioningTest extends TestCase
         $this->events = new RecordingEventDispatcher();
         $this->clock = new MockClock('2026-10-22T09:00:00+00:00');
         $this->writes = new WritesAsTheyCome();
-        $credentials = new InMemoryCredentialRepository();
-        $this->provisioner = new UserProvisioner(
-            $this->users,
-            $credentials,
-            new ActivePassword(new ActiveCredentials($credentials)),
-            new NativePasswordHasher(),
-            new BreachedPasswordRefusal(BreachedPasswordsOfARecord::holding([])),
-            new EnrolmentRefusal(new FederatedDomains(new InMemoryUpstreamProviders())),
-            new SymfonyUuidGenerator(),
-            $this->clock,
-            new FixedClaims(),
-        );
+        $this->sections = new AddressesOneAtATime($this->writes);
+        $this->provisioner = $this->provisionerWriting($this->users);
         $this->linker = new IdentityLinker($this->identities, new SymfonyUuidGenerator(), $this->clock);
         $this->memberships = new InMemoryGroupMembershipRepository();
+        $this->notifier = new RecordingCredentialChangeNotifier();
         $this->provisioning = $this->provisioningDrawing(new SymfonyUuidGenerator());
     }
 
@@ -132,6 +146,27 @@ final class JustInTimeProvisioningTest extends TestCase
         static::assertEquals(new Profile(givenName: 'Alice', familyName: 'Liddell'), $alice->profile);
         static::assertEquals(UserSource::upstream(self::PROVIDER, ['email', 'given_name', 'family_name']), $alice->source);
         static::assertEquals($this->clock->now(), $alice->createdAt);
+    }
+
+    /**
+     * RFC 7643 §3.1
+     */
+    #[Test]
+    public function aFirstSignInCreatesThePersonWholeAtTheFirstVersionLastChangedWhenCreated(): void
+    {
+        // When
+        $alice = $this->provisioning->personNamedBy(
+            $this->tenant,
+            $this->provider,
+            self::SUBJECT,
+            new EmailAddress(self::ADDRESS),
+            ['given_name' => 'Alice'],
+            Fixtures::context(),
+            '+33 1 23 45 67 89',
+        );
+
+        // Then
+        static::assertSame([1, $alice->createdAt], [$alice->version, $alice->updatedAt]);
     }
 
     #[Test]
@@ -193,6 +228,38 @@ final class JustInTimeProvisioningTest extends TestCase
         static::assertFalse($alice->source->holds('birthdate'));
     }
 
+    /**
+     * Decision 0063, spec/scim.md P-14
+     */
+    #[Test]
+    public function aFirstSignInWritesThePersonUnderTheLockOfTheirAddress(): void
+    {
+        // When
+        $this->signIn();
+
+        // Then
+        static::assertSame([[self::ADDRESS], [1]], [$this->sections->entered, $this->sections->unitsWithin]);
+    }
+
+    /**
+     * Decision 0063, spec/scim.md P-14
+     */
+    #[Test]
+    public function aNewAddressALaterSignInSaysIsWrittenUnderItsLock(): void
+    {
+        // Given
+        $this->signIn();
+
+        // When
+        $this->signIn('alice.liddell@acme.example');
+
+        // Then
+        static::assertSame(
+            [[self::ADDRESS, 'alice.liddell@acme.example'], [1, 1]],
+            [$this->sections->entered, $this->sections->unitsWithin],
+        );
+    }
+
     #[Test]
     public function aSecondSignInCreatesNothing(): void
     {
@@ -234,6 +301,54 @@ final class JustInTimeProvisioningTest extends TestCase
             ],
             $this->identities->of($alice)[0]->claims,
         );
+    }
+
+    /**
+     * Decision 0049, decision 0066, CNIL délibération n° 2022-100 point 55
+     */
+    #[Test]
+    public function anAddressTheProviderRewritesAtASignInIsToldToTheOneItReplaced(): void
+    {
+        // Given
+        $this->signIn();
+
+        // When
+        $this->signIn('alice.liddell@acme.example');
+
+        // Then
+        static::assertSame([self::ADDRESS], $this->notifier->replacedValues());
+    }
+
+    /**
+     * Decision 0049, RFC 5321 §2.4
+     */
+    #[Test]
+    public function aSignInThatWritesTheAddressWithOtherCapitalsTellsNothing(): void
+    {
+        // Given
+        $this->signIn();
+
+        // When
+        $this->signIn('Alice@Acme.example');
+
+        // Then
+        static::assertSame([[], []], [$this->notifier->told, $this->notifier->toldTheReplaced]);
+    }
+
+    /**
+     * Decision 0049
+     */
+    #[Test]
+    public function aSignInThatWritesTheAddressAsItWasTellsNothing(): void
+    {
+        // Given
+        $this->signIn();
+
+        // When
+        $this->signIn();
+
+        // Then
+        static::assertSame([[], []], [$this->notifier->told, $this->notifier->toldTheReplaced]);
     }
 
     /**
@@ -328,6 +443,83 @@ final class JustInTimeProvisioningTest extends TestCase
         static::assertSame(UpstreamProvisioningRefusalReason::OutsideItsDomains, $refusal->reason);
     }
 
+    /**
+     * RFC 8265 §3.3, §3.6
+     */
+    #[Test]
+    public function aLaterSignInUnderAnAddressThatIsNoUsernameWritesTheAddressAndKeepsTheUsername(): void
+    {
+        // Given
+        $alice = $this->signIn();
+
+        // When
+        $this->signIn(self::NO_USERNAME);
+
+        // Then
+        static::assertSame([self::NO_USERNAME, self::ADDRESS], [$alice->email?->value, $alice->username]);
+    }
+
+    /**
+     * RFC 8265 §3.3.4
+     */
+    #[Test]
+    public function aFirstSignInWhileTheUsernamesOfTheTenantAreNotAllComparedIsRefused(): void
+    {
+        // Given
+        $users = new readonly class($this->users) implements UserRepositoryInterface {
+            public function __construct(
+                private InMemoryUserRepository $stored,
+            ) {
+            }
+
+            public function find(Uuid $id): ?User
+            {
+                return $this->stored->find($id);
+            }
+
+            public function findBySubject(Tenant $tenant, Subject $subject): ?User
+            {
+                return $this->stored->findBySubject($tenant, $subject);
+            }
+
+            public function findByUsername(Tenant $tenant, string $username): ?User
+            {
+                return $this->stored->findByUsername($tenant, $username);
+            }
+
+            public function findAllByEmail(Tenant $tenant, EmailAddress $email): array
+            {
+                return $this->stored->findAllByEmail($tenant, $email);
+            }
+
+            public function save(User $user): void
+            {
+                throw new UsernameUniquenessPendingException('No person is created meanwhile.');
+            }
+        };
+        $this->provisioner = $this->provisionerWriting($users);
+        $this->provisioning = $this->provisioningDrawing(new SymfonyUuidGenerator(), users: $users);
+
+        // When
+        $refusal = $this->failToSignIn(self::ADDRESS);
+
+        // Then
+        static::assertSame(UpstreamProvisioningRefusalReason::UsernameUniquenessPending, $refusal->reason);
+    }
+
+    /**
+     * RFC 8265 §3.3, §3.6
+     */
+    #[Test]
+    public function aFirstSignInWhoseAddressIsNoUsernameIsRefused(): void
+    {
+        // When
+        $refusal = $this->failToSignIn(self::NO_USERNAME);
+
+        // Then
+        static::assertSame(UpstreamProvisioningRefusalReason::UsernameRefused, $refusal->reason);
+    }
+
     #[Test]
     #[DataProvider('provideAddressesBobHolds')]
     public function anAddressAnotherPersonHoldsIsRefused(string $address): void
@@ -360,6 +552,39 @@ final class JustInTimeProvisioningTest extends TestCase
 
         // When
         $refusal = $this->failToSignIn(self::ADDRESS);
+
+        // Then
+        static::assertSame(UpstreamProvisioningRefusalReason::AddressHeld, $refusal->reason);
+    }
+
+    /**
+     * RFC 8265 §3.3.4, decision 0065
+     */
+    #[Test]
+    public function aFirstSignInUnderAReservedUsernameIsRefusedAsAnAddressHeld(): void
+    {
+        // Given
+        $this->provisioning = $this->provisioningDrawing(new SymfonyUuidGenerator(), reserved: new ReservedUsernamesOfARecord([self::ADDRESS]));
+
+        // When
+        $refusal = $this->failToSignIn(self::ADDRESS);
+
+        // Then
+        static::assertSame(UpstreamProvisioningRefusalReason::AddressHeld, $refusal->reason);
+    }
+
+    /**
+     * RFC 8265 §3.3.4, decision 0065
+     */
+    #[Test]
+    public function aLaterSignInUnderAReservedUsernameIsRefusedAsAnAddressHeld(): void
+    {
+        // Given
+        $this->provisioning = $this->provisioningDrawing(new SymfonyUuidGenerator(), reserved: new ReservedUsernamesOfARecord(['alicia@acme.example']));
+        $this->signIn();
+
+        // When
+        $refusal = $this->failToSignIn('alicia@acme.example');
 
         // Then
         static::assertSame(UpstreamProvisioningRefusalReason::AddressHeld, $refusal->reason);
@@ -436,6 +661,7 @@ final class JustInTimeProvisioningTest extends TestCase
         yield 'outside the domains of the provider' => ['alice@initech.example', []];
         yield 'held by another person' => ['bob@acme.example', []];
         yield 'the username of another person' => ['carol@acme.example', []];
+        yield 'no username' => [self::NO_USERNAME, []];
         yield 'a claim the profile refuses' => [
             self::ADDRESS,
             [
@@ -679,9 +905,9 @@ final class JustInTimeProvisioningTest extends TestCase
                 $this->stored->save($membership);
             }
 
-            public function remove(GroupMembership $membership): void
+            public function remove(GroupMembership $membership): bool
             {
-                $this->stored->remove($membership);
+                return $this->stored->remove($membership);
             }
         };
         $provisioning = $this->provisioningDrawing(new SymfonyUuidGenerator(), memberships: $memberships);
@@ -718,8 +944,9 @@ final class JustInTimeProvisioningTest extends TestCase
                 throw new RuntimeException('The membership could not be written.');
             }
 
-            public function remove(GroupMembership $membership): void
+            public function remove(GroupMembership $membership): bool
             {
+                return false;
             }
         };
         $provisioning = $this->provisioningDrawing(new SymfonyUuidGenerator(), memberships: $memberships);
@@ -741,7 +968,209 @@ final class JustInTimeProvisioningTest extends TestCase
         }
 
         // Then
-        static::assertSame([], $this->events->of(PersonProvisioned::class));
+        static::assertSame([], $this->events->events);
+    }
+
+    /**
+     * beffroi/saml S-56
+     */
+    #[Test]
+    public function aFirstSignInAnnouncesTheGroupsTheProviderGrants(): void
+    {
+        // Given
+        $members = $this->members();
+        $context = Fixtures::context();
+
+        // When
+        $alice = $this->signInAsserting($members, ['staff'], context: $context);
+
+        // Then
+        $announced = $this->events->of(GroupMembershipAdded::class);
+        static::assertCount(1, $announced);
+        static::assertSame($this->tenant, $announced[0]->tenant);
+        static::assertSame($alice->subject, $announced[0]->person);
+        static::assertSame($members->groupsOf(['staff'])[0]->id, $announced[0]->groupId);
+        static::assertSame('Staff', $announced[0]->group);
+        static::assertEquals(new AnUpstreamProvider(self::PROVIDER), $announced[0]->author);
+        static::assertEquals($this->clock->now(), $announced[0]->occurredAt);
+        static::assertSame($context, $announced[0]->context);
+    }
+
+    /**
+     * beffroi/saml S-56
+     */
+    #[Test]
+    public function aSignInAnnouncesTheGroupsTheProviderNoLongerAsserts(): void
+    {
+        // Given
+        $members = $this->members();
+        $alice = $this->signInAsserting($members, ['staff']);
+        $this->clock->modify('+1 day');
+        $context = Fixtures::context();
+
+        // When
+        $this->signInAsserting($members, [], context: $context);
+
+        // Then
+        $announced = $this->events->of(GroupMembershipRemoved::class);
+        static::assertCount(1, $announced);
+        static::assertSame($this->tenant, $announced[0]->tenant);
+        static::assertSame($alice->subject, $announced[0]->person);
+        static::assertSame($members->groupsOf(['staff'])[0]->id, $announced[0]->groupId);
+        static::assertSame('Staff', $announced[0]->group);
+        static::assertEquals(new AnUpstreamProvider(self::PROVIDER), $announced[0]->author);
+        static::assertEquals($this->clock->now(), $announced[0]->occurredAt);
+        static::assertSame($context, $announced[0]->context);
+    }
+
+    /**
+     * beffroi/saml S-56, SAML Metadata §2.2.1
+     */
+    #[Test]
+    public function theLongestEntityIdThatMapsGroupsNamesItselfTheAuthorOfTheMemberships(): void
+    {
+        // Given
+        $entityId = 'https://idp.acme.example/' . str_repeat('a', 999);
+        $provider = new UpstreamProvider($entityId, [new EmailDomain('acme.example')]);
+
+        // When
+        $this->provisioning->personNamedBy(
+            $this->tenant,
+            $provider,
+            self::SUBJECT,
+            new EmailAddress(self::ADDRESS),
+            [],
+            Fixtures::context(),
+            null,
+            $this->members(),
+            ['staff'],
+        );
+
+        // Then
+        $announced = $this->events->of(GroupMembershipAdded::class);
+        static::assertCount(1, $announced);
+        static::assertEquals(new AnUpstreamProvider($entityId), $announced[0]->author);
+    }
+
+    /**
+     * beffroi/saml S-56
+     */
+    #[Test]
+    public function aSignInThatChangesNoMembershipAnnouncesNone(): void
+    {
+        // Given
+        $members = $this->members();
+        $this->signInAsserting($members, ['staff']);
+        $events = new RecordingEventDispatcher();
+
+        // When
+        $this->signInAsserting($members, ['staff'], $this->provisioningDrawing(new SymfonyUuidGenerator(), events: $events));
+
+        // Then
+        static::assertSame([], $events->events);
+    }
+
+    /**
+     * beffroi/saml S-56
+     */
+    #[Test]
+    public function aFirstSignInAnnouncesThePersonBeforeTheirGroups(): void
+    {
+        // When
+        $this->signInAsserting($this->members(), ['staff']);
+
+        // Then
+        static::assertSame(
+            [PersonProvisioned::class, GroupMembershipAdded::class],
+            array_map(static fn (object $event): string => $event::class, $this->events->events),
+        );
+    }
+
+    /**
+     * beffroi/saml S-56
+     *
+     * @param list<string>|null $before
+     * @param list<string>      $asserted
+     */
+    #[Test]
+    #[DataProvider('provideSignInsThatChangeAMembership')]
+    public function aMembershipIsAnnouncedOnceTheUnitOfTheSignInIsWritten(?array $before, array $asserted): void
+    {
+        // Given
+        $members = $this->members();
+        if ($before !== null) {
+            $this->signInAsserting($members, $before);
+        }
+        $events = new class($this->writes) implements EventDispatcherInterface {
+            /**
+             * @var list<bool>
+             */
+            public private(set) array $insideTheUnit = [];
+
+            public function __construct(
+                private readonly WritesAsTheyCome $writes,
+            ) {
+            }
+
+            public function dispatch(object $event): object
+            {
+                if ($event instanceof GroupMembershipAdded || $event instanceof GroupMembershipRemoved) {
+                    $this->insideTheUnit[] = $this->writes->open;
+                }
+
+                return $event;
+            }
+        };
+
+        // When
+        $this->signInAsserting($members, $asserted, $this->provisioningDrawing(new SymfonyUuidGenerator(), events: $events));
+
+        // Then
+        static::assertSame([false], $events->insideTheUnit);
+    }
+
+    /**
+     * @return iterable<string, array{list<string>|null, list<string>}>
+     */
+    public static function provideSignInsThatChangeAMembership(): iterable
+    {
+        yield 'a group granted at the first sign-in' => [null, ['staff']];
+        yield 'a group taken away at a later sign-in' => [['staff'], []];
+    }
+
+    /**
+     * beffroi/saml S-56
+     *
+     * @param list<string>|null $before
+     * @param list<string>      $asserted
+     */
+    #[Test]
+    #[DataProvider('provideSignInsThatChangeAMembership')]
+    public function aSignInWhoseUnitIsTakenBackAnnouncesNoMembership(?array $before, array $asserted): void
+    {
+        // Given
+        $members = $this->members();
+        if ($before !== null) {
+            $this->signInAsserting($members, $before);
+        }
+        $writes = new class implements AtomicWritesInterface {
+            public function atomically(Closure $writes): mixed
+            {
+                $writes();
+
+                throw new RuntimeException('The unit could not be committed.');
+            }
+        };
+        $events = new RecordingEventDispatcher();
+
+        // When
+        try {
+            $this->signInAsserting($members, $asserted, $this->provisioningDrawing(new SymfonyUuidGenerator(), events: $events, writes: $writes));
+        } catch (RuntimeException) {
+        }
+
+        // Then
+        static::assertSame([], [...$events->of(GroupMembershipAdded::class), ...$events->of(GroupMembershipRemoved::class)]);
     }
 
     /**
@@ -856,6 +1285,7 @@ final class JustInTimeProvisioningTest extends TestCase
             }
         };
         $this->linker = new IdentityLinker($identities, new SymfonyUuidGenerator(), $this->clock);
+        $this->provisioner = $this->provisionerWriting($users);
         $provisioning = $this->provisioningDrawing(new SymfonyUuidGenerator(), $identities, users: $users);
 
         // When
@@ -882,8 +1312,9 @@ final class JustInTimeProvisioningTest extends TestCase
                 throw MembershipAlreadyHeldException::writtenMeanwhile(new RuntimeException('The unique constraint refused the row.'));
             }
 
-            public function remove(GroupMembership $membership): void
+            public function remove(GroupMembership $membership): bool
             {
+                return false;
             }
         };
         $provisioning = $this->provisioningDrawing(new SymfonyUuidGenerator(), memberships: $memberships);
@@ -904,7 +1335,10 @@ final class JustInTimeProvisioningTest extends TestCase
             static::fail('The sign-in was not refused.');
         } catch (UpstreamProvisioningRefusedException $refusal) {
             // Then
-            static::assertSame([UpstreamProvisioningRefusalReason::MembershipWrittenMeanwhile, null], [$refusal->reason, $refusal->getPrevious()]);
+            static::assertSame(
+                [UpstreamProvisioningRefusalReason::MembershipWrittenMeanwhile, null, []],
+                [$refusal->reason, $refusal->getPrevious(), $this->events->of(GroupMembershipAdded::class)],
+            );
         }
     }
 
@@ -917,22 +1351,51 @@ final class JustInTimeProvisioningTest extends TestCase
         yield 'the person' => [false];
     }
 
+    private function provisionerWriting(UserRepositoryInterface $users): UserProvisioner
+    {
+        $credentials = new InMemoryCredentialRepository();
+
+        return new UserProvisioner(
+            $users,
+            $credentials,
+            new ActivePassword(new ActiveCredentials($credentials)),
+            new NativePasswordHasher(),
+            new BreachedPasswordRefusal(BreachedPasswordsOfARecord::holding([])),
+            new EnrolmentRefusal(new FederatedDomains(new InMemoryUpstreamProviders())),
+            new SymfonyUuidGenerator(),
+            $this->clock,
+            new FixedClaims(),
+            ChannelChangeNotices::recordedBy(),
+        );
+    }
+
     private function provisioningDrawing(
         UuidGeneratorInterface $uuids,
         ?LinkedIdentityRepositoryInterface $identities = null,
         ?GroupMembershipRepositoryInterface $memberships = null,
         ?UserRepositoryInterface $users = null,
+        ?EventDispatcherInterface $events = null,
+        ?AtomicWritesInterface $writes = null,
+        ?ReservedUsernamesInterface $reserved = null,
     ): JustInTimeProvisioning {
         return new JustInTimeProvisioning(
             $identities ?? $this->identities,
             $users ?? $this->users,
             $this->provisioner,
             $this->linker,
-            $this->events,
+            $events ?? $this->events,
             $this->clock,
-            $this->writes,
+            $writes ?? $this->writes,
             $uuids,
-            new UpstreamMemberships($this->memberships, $memberships ?? $this->memberships, new SymfonyUuidGenerator(), $this->clock),
+            new UpstreamMemberships(
+                $this->memberships,
+                Fixtures::membershipWrites($users ?? $this->users, $memberships ?? $this->memberships),
+                new SymfonyUuidGenerator(),
+                $this->clock,
+            ),
+            $reserved ?? new ReservedUsernamesOfARecord(),
+            ChannelChangeNotices::recordedBy($this->notifier),
+            new HeldAddresses($users ?? $this->users, $this->sections),
         );
     }
 
@@ -941,6 +1404,28 @@ final class JustInTimeProvisioningTest extends TestCase
         return new GroupMapping([
             'staff' => new Group(Uuid::v7(), $this->tenant, 'Staff', GroupSource::Local, Fixtures::now()),
         ]);
+    }
+
+    /**
+     * @param list<string> $asserted
+     */
+    private function signInAsserting(
+        GroupMapping $members,
+        array $asserted,
+        ?JustInTimeProvisioning $provisioning = null,
+        ?RequestContext $context = null,
+    ): User {
+        return ($provisioning ?? $this->provisioning)->personNamedBy(
+            $this->tenant,
+            $this->provider,
+            self::SUBJECT,
+            new EmailAddress(self::ADDRESS),
+            [],
+            $context ?? Fixtures::context(),
+            null,
+            $members,
+            $asserted,
+        );
     }
 
     private function failToSignIn(string $address): UpstreamProvisioningRefusedException

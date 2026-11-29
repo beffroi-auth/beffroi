@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Beffroi\Core\Application\Group;
 
+use Beffroi\Core\Domain\Author\AnAdministrator;
+use Beffroi\Core\Domain\Author\TheHost;
+use Beffroi\Core\Domain\Author\AuthorInterface;
 use function array_find;
 use Beffroi\Core\Domain\Event\GroupMembershipAdded;
 use Beffroi\Core\Domain\Event\GroupMembershipRemoved;
@@ -15,7 +18,6 @@ use Beffroi\Core\Domain\Identity\User;
 use Beffroi\Core\Domain\Session\RequestContext;
 use Beffroi\Core\Exception\GroupMembershipException;
 use Beffroi\Core\Exception\InvalidArgumentException;
-use Beffroi\Core\Port\GroupMembershipRepositoryInterface;
 use Beffroi\Core\Port\GroupsOfAPersonInterface;
 use Beffroi\Core\Port\UuidGeneratorInterface;
 use Psr\Clock\ClockInterface;
@@ -31,7 +33,7 @@ use Psr\EventDispatcher\EventDispatcherInterface;
 final readonly class LocalMemberships
 {
     public function __construct(
-        private GroupMembershipRepositoryInterface $memberships,
+        private MembershipWrites $writes,
         private GroupsOfAPersonInterface $groupsOfAPerson,
         private UuidGeneratorInterface $uuids,
         private ClockInterface $clock,
@@ -45,7 +47,7 @@ final readonly class LocalMemberships
      */
     public function add(Group $group, User $user, RequestContext $context): GroupMembership
     {
-        return $this->addOnce($group, $user, $context, null);
+        return $this->addOnce($group, $user, $context, new TheHost());
     }
 
     /**
@@ -56,7 +58,7 @@ final readonly class LocalMemberships
      */
     public function addByAnAdministrator(Group $group, User $user, Subject $administrator, RequestContext $context): GroupMembership
     {
-        return $this->addOnce($group, $user, $context, $administrator);
+        return $this->addOnce($group, $user, $context, new AnAdministrator($administrator));
     }
 
     /**
@@ -64,7 +66,7 @@ final readonly class LocalMemberships
      */
     public function remove(Group $group, User $user, RequestContext $context): void
     {
-        $this->removeOnce($group, $user, $context, null);
+        $this->removeOnce($group, $user, $context, new TheHost());
     }
 
     /**
@@ -74,14 +76,14 @@ final readonly class LocalMemberships
      */
     public function removeByAnAdministrator(Group $group, User $user, Subject $administrator, RequestContext $context): void
     {
-        $this->removeOnce($group, $user, $context, $administrator);
+        $this->removeOnce($group, $user, $context, new AnAdministrator($administrator));
     }
 
     /**
      * @throws GroupMembershipException
      * @throws InvalidArgumentException
      */
-    private function addOnce(Group $group, User $user, RequestContext $context, ?Subject $administrator): GroupMembership
+    private function addOnce(Group $group, User $user, RequestContext $context, AuthorInterface $author): GroupMembership
     {
         if ($group->source->isManaged()) {
             throw GroupMembershipException::filledByADirectory($group->name);
@@ -91,8 +93,8 @@ final readonly class LocalMemberships
         }
         $now = $this->clock->now();
         $membership = new GroupMembership($this->uuids->timeOrdered(), $group, $user, GroupSource::Local, $now);
-        $this->memberships->save($membership);
-        $this->events->dispatch(new GroupMembershipAdded($group->tenant, $user->subject, $group->name, $now, $context, $administrator));
+        $this->writes->onTheGroup($group, [$membership], [], $now);
+        $this->events->dispatch(new GroupMembershipAdded($group->tenant, $user->subject, $group->id, $group->name, $now, $context, $author));
 
         return $membership;
     }
@@ -100,14 +102,18 @@ final readonly class LocalMemberships
     /**
      * @throws GroupMembershipException
      */
-    private function removeOnce(Group $group, User $user, RequestContext $context, ?Subject $administrator): void
+    private function removeOnce(Group $group, User $user, RequestContext $context, AuthorInterface $author): void
     {
         $membership = $this->membershipOf($group, $user) ?? throw GroupMembershipException::notAMember($group->name);
         if ($membership->source->isManaged()) {
             throw GroupMembershipException::givenByADirectory($group->name);
         }
-        $this->memberships->remove($membership);
-        $this->events->dispatch(new GroupMembershipRemoved($group->tenant, $user->subject, $group->name, $this->clock->now(), $context, $administrator));
+        $now = $this->clock->now();
+        // Another removal deleted the row after the read above, and announced it.
+        if ($this->writes->onTheGroup($group, [], [$membership], $now) === []) {
+            throw GroupMembershipException::notAMember($group->name);
+        }
+        $this->events->dispatch(new GroupMembershipRemoved($group->tenant, $user->subject, $group->id, $group->name, $now, $context, $author));
     }
 
     private function membershipOf(Group $group, User $user): ?GroupMembership

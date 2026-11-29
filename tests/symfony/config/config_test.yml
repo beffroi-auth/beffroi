@@ -56,6 +56,7 @@ messenger:
         async_priority_high: 'sync://'
         async_priority_medium: 'sync://'
         async_priority_low: 'sync://'
+        version_raises: 'sync://'
         failed: 'in-memory://'
 
 # The pages of the provider, and nothing else: a missing variable is a defect of a template.
@@ -88,7 +89,7 @@ security:
             request_matcher: App\Administration\AdministrationRequestMatcher
             security: false
         beffroi_protocol:
-            pattern: ^/(\.well-known/(openid-configuration|oauth-authorization-server)|jwks|token|userinfo|introspect|revoke|par|device_authorization|backchannel_authentication|register(/.+)?)$
+            pattern: ^/(\.well-known/(openid-configuration|oauth-authorization-server)|jwks|token|userinfo|introspect|revoke|par|device_authorization|backchannel_authentication|register(/.+)?|scim/v2/.+)$
             security: false
         # The application signs its own users in at the provider it serves (issue #282), with the "oidc_login"
         # of Symfony: what it was declared with under
@@ -420,6 +421,9 @@ beffroi:
             age: '%env(int:BEFFROI_TEST_SAML_KEY_AGE)%'
         metadata:
             cache_duration: '%env(int:BEFFROI_TEST_SAML_CACHE_DURATION)%'
+    # The tenant of the tests serves SCIM (beffroi/scim), so that what walks every route of the provider meets the
+    # routes of the module; config_test_scim.yml switches it by the environment.
+    scim: true
     mutual_tls:
         # The host whose listener asks for a client certificate (RFC 8705 §5): the same application, the
         # aliases of the discovery document pointing at it.
@@ -1239,6 +1243,9 @@ services:
     test.beffroi.credentials:
         alias: Beffroi\Core\Port\CredentialRepositoryInterface
         public: true
+    test.beffroi.passwords_hashed_as_typed:
+        alias: Beffroi\Core\Port\PasswordsHashedAsTypedInterface
+        public: true
     test.beffroi.totp_uses:
         alias: Beffroi\Core\Port\TotpUsesInterface
         public: true
@@ -1377,6 +1384,9 @@ services:
     test.beffroi.upstream_memberships:
         alias: Beffroi\Core\Application\Group\UpstreamMemberships
         public: true
+    test.beffroi.membership_writes:
+        alias: Beffroi\Core\Application\Group\MembershipWrites
+        public: true
     test.beffroi.archive_request:
         alias: Beffroi\Core\Application\Archive\ArchiveRequest
         public: true
@@ -1411,6 +1421,13 @@ services:
     test.beffroi.credential_change_notifier:
         alias: Beffroi\Core\Port\CredentialChangeNotifierInterface
         public: true
+    # What a person says of themselves on their profile, as the page hands it over (decision 0049)
+    test.beffroi.self_description:
+        alias: Beffroi\Core\Application\Identity\SelfDescription
+        public: true
+    test.beffroi.channel_change_notice:
+        alias: Beffroi\Core\Application\Notification\ChannelChangeNotice
+        public: true
     test.beffroi.address_confirmation_delivery:
         alias: App\MessageHandler\SendAddressConfirmationHandler
         public: true
@@ -1429,6 +1446,12 @@ services:
         public: true
     test.beffroi.refresh_tokens:
         alias: Beffroi\Oidc\Port\RefreshTokenRepositoryInterface
+        public: true
+    test.beffroi.refresh_token_revocation:
+        alias: Beffroi\Oidc\Port\CanRevokeARefreshTokenOnceInterface
+        public: true
+    test.beffroi.announced_session_ends:
+        alias: Beffroi\Oidc\Port\AnnouncedSessionEndsInterface
         public: true
     test.beffroi.refresh_token_rotation:
         alias: Beffroi\Oidc\Port\RefreshTokenRotationInterface

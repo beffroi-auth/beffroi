@@ -4,12 +4,16 @@ declare(strict_types=1);
 
 namespace Beffroi\Oidc\Application\Administration;
 
+use Beffroi\Core\Domain\Author\AnAdministrator;
+use Beffroi\Core\Application\Identity\AddressAlreadyHeldException;
 use Beffroi\Core\Application\Identity\PersonCreation;
 use Beffroi\Core\Application\Identity\UserAlreadyExistsException;
 use Beffroi\Core\Domain\Identity\EmailAddress;
 use Beffroi\Core\Domain\Identity\User;
 use Beffroi\Core\Domain\Session\RequestContext;
 use Beffroi\Core\Exception\InvalidArgumentException;
+use Beffroi\Core\Exception\UsernameRefusedException;
+use Beffroi\Core\Exception\UsernameUniquenessPendingException;
 use Beffroi\Oidc\Domain\Administration\ActingAdministrator;
 
 /**
@@ -25,7 +29,10 @@ final readonly class AdministeredPersonCreation
 
     /**
      * @throws UserAlreadyExistsException
-     * @throws InvalidArgumentException   when the username is empty or longer than 255 characters
+     * @throws UsernameRefusedException
+     * @throws UsernameUniquenessPendingException
+     * @throws InvalidArgumentException   when an absent address is said verified
+     * @throws AddressAlreadyHeldException when a person of a directory or of an upstream provider holds the address
      */
     public function create(
         ActingAdministrator $administrator,
@@ -34,10 +41,10 @@ final readonly class AdministeredPersonCreation
         ?EmailAddress $email = null,
         bool $emailVerified = false,
     ): User {
-        return $this->creation->createByAnAdministrator(
+        return $this->creation->create(
             $administrator->tenant,
             $username,
-            $administrator->user->subject,
+            new AnAdministrator($administrator->user->subject),
             $context,
             $email,
             $emailVerified,

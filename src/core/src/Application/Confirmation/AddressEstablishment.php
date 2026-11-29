@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Beffroi\Core\Application\Confirmation;
 
 use Beffroi\Core\Application\Identity\Member\Said;
+use Beffroi\Core\Domain\Author\ThePerson;
 use Beffroi\Core\Domain\Confirmation\AddressConfirmation;
 use Beffroi\Core\Domain\Confirmation\ConfirmableAddressInterface;
 use Beffroi\Core\Domain\Event\AddressConfirmationSent;
@@ -30,7 +31,7 @@ use Symfony\Component\Uid\Uuid;
  * NIST SP 800-63B-4 §4.2.1.2
  *
  * One kind of address of a person, established only once the code or the link sent there comes back from the person
- * it was sent for. What the source of the person holds is not established here: its next sign-in writes it back.
+ * it was sent for. A verification the source of the person holds is not established here: its next write sets it back.
  */
 final readonly class AddressEstablishment
 {
@@ -56,12 +57,12 @@ final readonly class AddressEstablishment
 
     /**
      * The address a confirmation would establish, or null when the person holds none of the kind, holds it verified,
-     * cannot sign in, or holds it from their source.
+     * cannot sign in, or holds its verification from their source.
      */
     public function awaits(User $user): ?string
     {
         $address = $this->kind->of($user);
-        if ($address === null || $this->kind->isVerified($user) || ! $user->isEnabled() || $user->source->holds($this->kind->claim())) {
+        if ($address === null || $this->kind->isVerified($user) || ! $user->isEnabled() || $user->source->holdsTheVerificationOf($this->kind->claim())) {
             return null;
         }
 
@@ -111,7 +112,7 @@ final readonly class AddressEstablishment
     private function establish(AddressConfirmation $confirmation, RequestContext $context): void
     {
         $user = $confirmation->user;
-        if ($user->source->holds($this->kind->claim())) {
+        if ($user->source->holdsTheVerificationOf($this->kind->claim())) {
             throw new AddressConfirmationRefusedException(AddressConfirmationRedeeming::REFUSED);
         }
         $now = $this->clock->now();
@@ -123,7 +124,9 @@ final readonly class AddressEstablishment
             $this->users->save($user);
             $this->confirmations->save($confirmation);
             if (! $was) {
-                $this->history->record(new ClaimChange(Uuid::v7(), $user, $verification, Said::written(false), Said::written(true), $now, $context));
+                $this->history->record(
+                    new ClaimChange(Uuid::v7(), $user, $verification, Said::written(false), Said::written(true), $now, $context, new ThePerson()),
+                );
             }
         });
         $this->events->dispatch(new AddressEstablished($user, $this->kind->claim(), $now, $context));

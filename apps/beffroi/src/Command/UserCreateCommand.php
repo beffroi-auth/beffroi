@@ -4,12 +4,16 @@ declare(strict_types=1);
 
 namespace App\Command;
 
+use Beffroi\Core\Domain\Author\TheHost;
 use App\Http\RequestContextFactory;
+use Beffroi\Core\Application\Identity\AddressAlreadyHeldException;
 use Beffroi\Core\Application\Identity\PersonCreation;
 use Beffroi\Core\Application\Identity\UserAlreadyExistsException;
 use Beffroi\Core\Domain\Identity\EmailAddress;
 use Beffroi\Core\Domain\Identity\Subject;
 use Beffroi\Core\Exception\InvalidArgumentException;
+use Beffroi\Core\Exception\UsernameRefusedException;
+use Beffroi\Core\Exception\UsernameUniquenessPendingException;
 use function sprintf;
 use Symfony\Component\Console\Attribute\Argument;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -52,16 +56,17 @@ final readonly class UserCreateCommand
             $user = $this->persons->create(
                 $tenant,
                 $username,
+                new TheHost(),
                 $this->contexts->fromConsole(self::NAME),
                 $email === null ? null : new EmailAddress($email),
                 $emailVerified,
                 $subject === null ? null : new Subject($subject),
             );
-        } catch (InvalidArgumentException $exception) {
+        } catch (InvalidArgumentException|UsernameRefusedException $exception) {
             $io->error(PrintedText::inBlock($exception->getMessage()));
 
             return Command::INVALID;
-        } catch (UserAlreadyExistsException $exception) {
+        } catch (UserAlreadyExistsException|UsernameUniquenessPendingException|AddressAlreadyHeldException $exception) {
             $io->error(PrintedText::inBlock($exception->getMessage()));
 
             return Command::FAILURE;

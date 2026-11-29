@@ -47,6 +47,7 @@ final class SchemaTest extends DatabaseTestCase
         'beffroi_backchannel_authentication_request',
         'beffroi_refresh_token',
         'beffroi_refresh_token_family',
+        'beffroi_announced_session_end',
         'beffroi_access_token',
         'beffroi_client_access_token',
         'beffroi_subject_access_token',
@@ -67,6 +68,7 @@ final class SchemaTest extends DatabaseTestCase
         'beffroi_saml_logout_chain',
         // No mapping describes this table: the schema listener of the ORM bridge adds it for the data keys.
         'beffroi_data_key',
+        'beffroi_blind_index_derivation',
     ];
 
     /**

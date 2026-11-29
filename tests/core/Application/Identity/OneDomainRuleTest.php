@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Beffroi\Core\Tests\Application\Identity;
 
+use Beffroi\Core\Tests\Fixture\ChannelChangeNotices;
+use Beffroi\Core\Tests\Fixture\AddressesOneAtATime;
+use Beffroi\Core\Application\Identity\HeldAddresses;
 use Beffroi\Core\Application\Credential\ActiveCredentials;
 use Beffroi\Core\Application\Credential\ActivePassword;
 use Beffroi\Core\Application\Credential\BreachedPasswordRefusal;
@@ -30,6 +33,7 @@ use Beffroi\Core\Tests\Fixture\BreachedPasswordsOfARecord;
 use Beffroi\Core\Tests\Fixture\FixedClaims;
 use Beffroi\Core\Tests\Fixture\Fixtures;
 use Beffroi\Core\Tests\Fixture\RecordingEventDispatcher;
+use Beffroi\Core\Tests\Fixture\ReservedUsernamesOfARecord;
 use Beffroi\Core\Tests\Fixture\WritesAsTheyCome;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -83,13 +87,22 @@ final class OneDomainRuleTest extends TestCase
                 new SymfonyUuidGenerator(),
                 $clock,
                 new FixedClaims(),
+                ChannelChangeNotices::recordedBy(),
             ),
             new IdentityLinker($identities, new SymfonyUuidGenerator(), $clock),
             new RecordingEventDispatcher(),
             $clock,
             new WritesAsTheyCome(),
             new SymfonyUuidGenerator(),
-            new UpstreamMemberships(new InMemoryGroupMembershipRepository(), new InMemoryGroupMembershipRepository(), new SymfonyUuidGenerator(), $clock),
+            new UpstreamMemberships(
+                new InMemoryGroupMembershipRepository(),
+                Fixtures::membershipWrites($users, new InMemoryGroupMembershipRepository()),
+                new SymfonyUuidGenerator(),
+                $clock,
+            ),
+            new ReservedUsernamesOfARecord(),
+            ChannelChangeNotices::recordedBy(),
+            new HeldAddresses($users, new AddressesOneAtATime()),
         );
     }
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Beffroi\Core\Tests\Application\Ticket;
 
+use Beffroi\Core\Tests\Fixture\ChannelChangeNotices;
 use Beffroi\Core\Application\Authentication\DecoyHash;
 use Beffroi\Core\Application\Authentication\OtherSessionsTermination;
 use Beffroi\Core\Application\Authentication\SessionTerminator;
@@ -120,6 +121,7 @@ final class PasswordTicketRedemptionTest extends TestCase
                 new SymfonyUuidGenerator(),
                 $this->clock,
                 new FixedClaims([]),
+                ChannelChangeNotices::recordedBy(),
             ),
             new OtherSessionsTermination($this->sessions, new SessionTerminator($this->sessions, $this->clock, $this->events)),
             $this->clock,

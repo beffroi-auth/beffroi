@@ -1101,6 +1101,10 @@
         <source>credential_change.backup_codes.renewed</source>
         <target>Kodet rezervë të llogarisë suaj u rinovuan më {when}.</target>
       </trans-unit>
+      <trans-unit id="credential_change.channel.changed" resname="credential_change.channel.changed">
+        <source>credential_change.channel.changed</source>
+        <target>{kind, select, email {Adresa e email-it e llogarisë suaj u ndryshua} phone_number {Numri i telefonit i llogarisë suaj u ndryshua} other {Një mënyrë për t'ju kontaktuar u ndryshua}} më {when}.</target>
+      </trans-unit>
       <trans-unit id="c7a1e4f9b3" resname="locale.choose">
         <source>locale.choose</source>
         <target>Gjuha</target>
@@ -1329,9 +1333,41 @@
         <source>acts.from</source>
         <target>Origjina</target>
       </trans-unit>
-      <trans-unit id="acts.by_an_administrator" resname="acts.by_an_administrator">
-        <source>acts.by_an_administrator</source>
+      <trans-unit id="author.person" resname="author.person">
+        <source>author.person</source>
+        <target>Ju</target>
+      </trans-unit>
+      <trans-unit id="author.administrator" resname="author.administrator">
+        <source>author.administrator</source>
         <target>Një administrator i organizatës suaj</target>
+      </trans-unit>
+      <trans-unit id="author.directory.named" resname="author.directory.named">
+        <source>author.directory.named</source>
+        <target>Direktoria {name}</target>
+      </trans-unit>
+      <trans-unit id="author.client" resname="author.client">
+        <source>author.client</source>
+        <target>Një aplikacion</target>
+      </trans-unit>
+      <trans-unit id="author.directory" resname="author.directory">
+        <source>author.directory</source>
+        <target>Një direktori</target>
+      </trans-unit>
+      <trans-unit id="author.upstream" resname="author.upstream">
+        <source>author.upstream</source>
+        <target>Një ofrues identiteti</target>
+      </trans-unit>
+      <trans-unit id="author.upstream.named" resname="author.upstream.named">
+        <source>author.upstream.named</source>
+        <target>Një hyrje përmes {name}</target>
+      </trans-unit>
+      <trans-unit id="author.unauthenticated" resname="author.unauthenticated">
+        <source>author.unauthenticated</source>
+        <target>Dikush që nuk ishte i identifikuar</target>
+      </trans-unit>
+      <trans-unit id="author.host" resname="author.host">
+        <source>author.host</source>
+        <target>Ky shërbim</target>
       </trans-unit>
       <trans-unit id="acts.none" resname="acts.none">
         <source>acts.none</source>
@@ -1349,9 +1385,9 @@
         <source>acts.filter.from_anywhere</source>
         <target>Të gjitha</target>
       </trans-unit>
-      <trans-unit id="acts.filter.from_a_request" resname="acts.filter.from_a_request">
-        <source>acts.filter.from_a_request</source>
-        <target>Një shfletues ose një aplikacion</target>
+      <trans-unit id="acts.filter.unattributed" resname="acts.filter.unattributed">
+        <source>acts.filter.unattributed</source>
+        <target>Veprimtaria më e vjetër që nuk thotë kush e kreu shfaqet vetëm te {all}.</target>
       </trans-unit>
       <trans-unit id="account.acts.state" resname="account.acts.state">
         <source>account.acts.state</source>
@@ -1384,6 +1420,10 @@
       <trans-unit id="act.session.ended" resname="act.session.ended">
         <source>act.session.ended</source>
         <target>Sesion i mbyllur</target>
+      </trans-unit>
+      <trans-unit id="act.session_tokens.revoked" resname="act.session_tokens.revoked">
+        <source>act.session_tokens.revoked</source>
+        <target>Aplikacioni u shkëput bashkë me sesionin</target>
       </trans-unit>
       <trans-unit id="act.credential.enrolled" resname="act.credential.enrolled">
         <source>act.credential.enrolled</source>
@@ -1516,6 +1556,14 @@
       <trans-unit id="profile.nothing" resname="profile.nothing">
         <source>profile.nothing</source>
         <target>Asgjë</target>
+      </trans-unit>
+      <trans-unit id="profile.held_by.provider" resname="profile.held_by.provider">
+        <source>profile.held_by.provider</source>
+        <target>Menaxhohet nga ofruesi i identitetit {name}</target>
+      </trans-unit>
+      <trans-unit id="profile.held_by.directory" resname="profile.held_by.directory">
+        <source>profile.held_by.directory</source>
+        <target>Menaxhohet nga direktoria {name}</target>
       </trans-unit>
       <trans-unit id="profile.birthdate.example" resname="profile.birthdate.example">
         <source>profile.birthdate.example</source>
@@ -1713,10 +1761,6 @@
         <source>changes.title</source>
         <target>Historiku i ndryshimeve</target>
       </trans-unit>
-      <trans-unit id="changes.by_you" resname="changes.by_you">
-        <source>changes.by_you</source>
-        <target>Ju</target>
-      </trans-unit>
       <trans-unit id="changes.none_matching" resname="changes.none_matching">
         <source>changes.none_matching</source>
         <target>Asnjë ndryshim nuk përputhet me filtrat.</target>
@@ -1904,6 +1948,10 @@
       <trans-unit id="password.error.not_checked" resname="password.error.not_checked">
         <source>password.error.not_checked</source>
         <target>Fjalëkalimi nuk u kontrollua dot. Provoni sërish.</target>
+      </trans-unit>
+      <trans-unit id="password.error.disallowed_character" resname="password.error.disallowed_character">
+        <source>password.error.disallowed_character</source>
+        <target>Ky fjalëkalim përmban një shenjë të padukshme ose një emoji të përbërë nga disa simbole. Zgjidhni një tjetër.</target>
       </trans-unit>
       <trans-unit id="password.error.not_confirmed" resname="password.error.not_confirmed">
         <source>password.error.not_confirmed</source>

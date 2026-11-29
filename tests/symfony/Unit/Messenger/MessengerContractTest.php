@@ -15,6 +15,7 @@ use App\Message\Event;
 use App\Message\Notification;
 use App\Message\Query;
 use App\Message\SyncMessage;
+use App\Message\VersionRaise;
 use App\Messenger\LaneDsn;
 use App\Messenger\MessengerContract;
 use Beffroi\Core\Domain\Event\DomainEventInterface;
@@ -38,10 +39,62 @@ final class MessengerContractTest extends TestCase
         $routed = array_keys(MessengerContract::routing());
 
         // Then
-        foreach ([Command::class, Event::class, Notification::class, Query::class, SyncMessage::class, DomainEventInterface::class] as $marker) {
+        foreach ([
+            Command::class,
+            Event::class,
+            Notification::class,
+            Query::class,
+            SyncMessage::class,
+            DomainEventInterface::class,
+            VersionRaise::class,
+        ] as $marker) {
             static::assertContains($marker, $routed);
         }
-        static::assertCount(6, $routed);
+        static::assertCount(7, $routed);
+    }
+
+    /**
+     * RFC 7644 §3.14: a raise is a row of the transaction of the write that asks for it only on the database.
+     */
+    #[Test]
+    public function theRaisesOfAVersionHaveAQueueOfTheDatabaseWhateverTheLanesAre(): void
+    {
+        // Given
+        $raises = self::transports()[MessengerContract::VERSION_RAISES] ?? null;
+        static::assertIsArray($raises);
+
+        // When / Then
+        static::assertSame(
+            [
+                MessengerContract::VERSION_RAISES,
+                'doctrine://default?table_name=messenger_messages&queue_name=version_raises',
+                MessengerContract::VERSION_RAISES_RETRIES,
+            ],
+            [
+                MessengerContract::routing()[VersionRaise::class] ?? null,
+                $raises['dsn'] ?? null,
+                $raises['retry_strategy'] ?? null,
+            ],
+        );
+    }
+
+    /**
+     * Decision 0049: the schedule of the notices, thirty-one attempts over twenty-five hours.
+     */
+    #[Test]
+    public function aRaiseOfAVersionIsAttemptedThirtyOneTimesOverTwentyFiveHours(): void
+    {
+        // Given
+        $retries = MessengerContract::VERSION_RAISES_RETRIES;
+
+        // When
+        $waited = 0;
+        for ($retry = 0; $retry < $retries['max_retries']; ++$retry) {
+            $waited += min($retries['delay'] * ($retries['multiplier'] ** $retry), $retries['max_delay']);
+        }
+
+        // Then
+        static::assertSame([31, 25], [1 + $retries['max_retries'], intdiv($waited, 3_600_000)]);
     }
 
     #[Test]

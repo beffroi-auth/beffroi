@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "8289bfa3cac1cc43dde9ae7f7220fd24",
+    "content-hash": "37759c26c7f3e53594fc766bae689e1c",
     "packages": [
         {
             "name": "async-aws/core",
@@ -197,11 +197,11 @@
         },
         {
             "name": "beffroi/core",
-            "version": "0.1.x-dev",
+            "version": "0.2.x-dev",
             "dist": {
                 "type": "path",
                 "url": "../../src/core",
-                "reference": "174a88244029ec407e87d3e41b5f2bbf8a2ad7c4"
+                "reference": "541d5bbcd04e7fea0fa69481b5aebb85bde9b53b"
             },
             "require": {
                 "ext-intl": "*",
@@ -248,11 +248,11 @@
         },
         {
             "name": "beffroi/oidc",
-            "version": "0.1.x-dev",
+            "version": "0.2.x-dev",
             "dist": {
                 "type": "path",
                 "url": "../../src/oidc",
-                "reference": "19ec8427d43530d8555794d4ec6f88ef39d0c73e"
+                "reference": "6e6d7cf8a50fe28cd27fa190ba88cd8c503d9f64"
             },
             "require": {
                 "beffroi/core": "self.version",
@@ -291,7 +291,7 @@
         },
         {
             "name": "beffroi/saml",
-            "version": "0.1.x-dev",
+            "version": "0.2.x-dev",
             "dist": {
                 "type": "path",
                 "url": "../../src/saml",
@@ -341,7 +341,7 @@
         },
         {
             "name": "beffroi/saml2-bindings",
-            "version": "0.1.x-dev",
+            "version": "0.2.x-dev",
             "dist": {
                 "type": "path",
                 "url": "../../src/saml2-bindings",
@@ -391,7 +391,7 @@
         },
         {
             "name": "beffroi/saml2-model",
-            "version": "0.1.x-dev",
+            "version": "0.2.x-dev",
             "dist": {
                 "type": "path",
                 "url": "../../src/saml2-model",
@@ -439,8 +439,53 @@
             }
         },
         {
+            "name": "beffroi/scim",
+            "version": "0.2.x-dev",
+            "dist": {
+                "type": "path",
+                "url": "../../src/scim",
+                "reference": "aea879f9b6b6445539f2fb39469bc565c1730241"
+            },
+            "require": {
+                "beffroi/core": "self.version",
+                "ext-intl": "*",
+                "ext-mbstring": "*",
+                "php": ">=8.4"
+            },
+            "type": "library",
+            "extra": {
+                "thanks": {
+                    "name": "beffroi/framework"
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Beffroi\\Scim\\": "src/"
+                }
+            },
+            "license": [
+                "MIT"
+            ],
+            "authors": [
+                {
+                    "name": "All contributors"
+                }
+            ],
+            "description": "SCIM 2.0 module of the IdP: the service provider of RFC 7643 and RFC 7644 for the directories of a tenant, the User, EnterpriseUser and Group schemas mapped onto the identity model of the core and the record of a directory, the filter, the pagination and the versioning of the protocol. Pure PHP.",
+            "keywords": [
+                "directory",
+                "identity-provider",
+                "provisioning",
+                "scim",
+                "scim2"
+            ],
+            "transport-options": {
+                "relative": true
+            }
+        },
+        {
             "name": "beffroi/xml-security",
-            "version": "0.1.x-dev",
+            "version": "0.2.x-dev",
             "dist": {
                 "type": "path",
                 "url": "../../src/xml-security",
@@ -10640,6 +10685,7 @@
         "beffroi/saml": 20,
         "beffroi/saml2-bindings": 20,
         "beffroi/saml2-model": 20,
+        "beffroi/scim": 20,
         "beffroi/xml-security": 20
     },
     "prefer-stable": true,

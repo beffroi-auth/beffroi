@@ -122,6 +122,10 @@ beffroi:
         # tenant whose service provider is on.
         service_providers: '%env(json:BEFFROI_SAML_SERVICE_PROVIDERS)%'
         identity_providers: '%env(json:BEFFROI_SAML_IDENTITY_PROVIDERS)%'
+    # SCIM 2.0 (beffroi/scim, spec/scim.md), off until the deployment turns it on: the directories of the tenant push its
+    # persons and groups to /scim/v2, on the protocol plane, and every route of the module answers 404 while it is off.
+    scim:
+        enabled: '%env(bool:BEFFROI_SCIM)%'
     webauthn:
         # The FIDO metadata the passkey ceremonies check an attestation against, next to the keys: filled by hand
         # with "beffroi:webauthn:mds-refresh" (the blob of the FIDO Alliance, verified under its root) and
@@ -170,6 +174,9 @@ beffroi:
         statement_issuers: '%env(json:BEFFROI_REGISTRATION_STATEMENT_ISSUERS)%'
     # The issuers whose assertions the tenant accepts as an authorization (RFC 7523 §2.1).
     trusted_issuers: '%env(json:BEFFROI_TRUSTED_ISSUERS)%'
+    # The directory that pushes the persons and the groups of the tenant by SCIM, one at most, keyed by its name (decision
+    # 0063).
+    directories: '%env(json:BEFFROI_DIRECTORIES)%'
     # How long the acts of the journal and the changes of a claim are kept, in days (issues #454 and #482).
     journal:
         retention: '%env(int:BEFFROI_JOURNAL_RETENTION)%'

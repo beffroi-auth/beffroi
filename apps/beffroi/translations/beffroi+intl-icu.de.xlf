@@ -1101,6 +1101,10 @@
         <source>credential_change.backup_codes.renewed</source>
         <target>Die Backup-Codes Ihres Kontos wurden am {when} erneuert.</target>
       </trans-unit>
+      <trans-unit id="credential_change.channel.changed" resname="credential_change.channel.changed">
+        <source>credential_change.channel.changed</source>
+        <target>{kind, select, email {Die E-Mail-Adresse Ihres Kontos wurde} phone_number {Die Telefonnummer Ihres Kontos wurde} other {Ein Weg, Sie zu erreichen, wurde}} am {when} geändert.</target>
+      </trans-unit>
       <trans-unit id="c7a1e4f9b3" resname="locale.choose">
         <source>locale.choose</source>
         <target>Sprache</target>
@@ -1329,9 +1333,41 @@
         <source>acts.from</source>
         <target>Herkunft</target>
       </trans-unit>
-      <trans-unit id="acts.by_an_administrator" resname="acts.by_an_administrator">
-        <source>acts.by_an_administrator</source>
+      <trans-unit id="author.person" resname="author.person">
+        <source>author.person</source>
+        <target>Sie</target>
+      </trans-unit>
+      <trans-unit id="author.administrator" resname="author.administrator">
+        <source>author.administrator</source>
         <target>Ein Administrator Ihrer Organisation</target>
+      </trans-unit>
+      <trans-unit id="author.directory.named" resname="author.directory.named">
+        <source>author.directory.named</source>
+        <target>Das Verzeichnis {name}</target>
+      </trans-unit>
+      <trans-unit id="author.client" resname="author.client">
+        <source>author.client</source>
+        <target>Eine Anwendung</target>
+      </trans-unit>
+      <trans-unit id="author.directory" resname="author.directory">
+        <source>author.directory</source>
+        <target>Ein Verzeichnis</target>
+      </trans-unit>
+      <trans-unit id="author.upstream" resname="author.upstream">
+        <source>author.upstream</source>
+        <target>Ein Identitätsanbieter</target>
+      </trans-unit>
+      <trans-unit id="author.upstream.named" resname="author.upstream.named">
+        <source>author.upstream.named</source>
+        <target>Eine Anmeldung über {name}</target>
+      </trans-unit>
+      <trans-unit id="author.unauthenticated" resname="author.unauthenticated">
+        <source>author.unauthenticated</source>
+        <target>Jemand, der nicht angemeldet war</target>
+      </trans-unit>
+      <trans-unit id="author.host" resname="author.host">
+        <source>author.host</source>
+        <target>Dieser Dienst</target>
       </trans-unit>
       <trans-unit id="acts.none" resname="acts.none">
         <source>acts.none</source>
@@ -1349,9 +1385,9 @@
         <source>acts.filter.from_anywhere</source>
         <target>Alle</target>
       </trans-unit>
-      <trans-unit id="acts.filter.from_a_request" resname="acts.filter.from_a_request">
-        <source>acts.filter.from_a_request</source>
-        <target>Ein Browser oder eine Anwendung</target>
+      <trans-unit id="acts.filter.unattributed" resname="acts.filter.unattributed">
+        <source>acts.filter.unattributed</source>
+        <target>Ältere Aktivitäten, die nicht sagen, wer sie ausgeführt hat, erscheinen nur unter {all}.</target>
       </trans-unit>
       <trans-unit id="account.acts.state" resname="account.acts.state">
         <source>account.acts.state</source>
@@ -1384,6 +1420,10 @@
       <trans-unit id="act.session.ended" resname="act.session.ended">
         <source>act.session.ended</source>
         <target>Sitzung beendet</target>
+      </trans-unit>
+      <trans-unit id="act.session_tokens.revoked" resname="act.session_tokens.revoked">
+        <source>act.session_tokens.revoked</source>
+        <target>Anwendung mit der Sitzung abgemeldet</target>
       </trans-unit>
       <trans-unit id="act.credential.enrolled" resname="act.credential.enrolled">
         <source>act.credential.enrolled</source>
@@ -1516,6 +1556,14 @@
       <trans-unit id="profile.nothing" resname="profile.nothing">
         <source>profile.nothing</source>
         <target>Keine Angabe</target>
+      </trans-unit>
+      <trans-unit id="profile.held_by.provider" resname="profile.held_by.provider">
+        <source>profile.held_by.provider</source>
+        <target>Verwaltet vom Identitätsanbieter {name}</target>
+      </trans-unit>
+      <trans-unit id="profile.held_by.directory" resname="profile.held_by.directory">
+        <source>profile.held_by.directory</source>
+        <target>Verwaltet vom Verzeichnis {name}</target>
       </trans-unit>
       <trans-unit id="profile.birthdate.example" resname="profile.birthdate.example">
         <source>profile.birthdate.example</source>
@@ -1713,10 +1761,6 @@
         <source>changes.title</source>
         <target>Änderungsverlauf</target>
       </trans-unit>
-      <trans-unit id="changes.by_you" resname="changes.by_you">
-        <source>changes.by_you</source>
-        <target>Sie</target>
-      </trans-unit>
       <trans-unit id="changes.none_matching" resname="changes.none_matching">
         <source>changes.none_matching</source>
         <target>Keine Änderung entspricht den Filtern.</target>
@@ -1904,6 +1948,10 @@
       <trans-unit id="password.error.not_checked" resname="password.error.not_checked">
         <source>password.error.not_checked</source>
         <target>Das Passwort konnte nicht geprüft werden. Versuchen Sie es erneut.</target>
+      </trans-unit>
+      <trans-unit id="password.error.disallowed_character" resname="password.error.disallowed_character">
+        <source>password.error.disallowed_character</source>
+        <target>Dieses Passwort enthält ein unsichtbares Zeichen oder ein aus mehreren Symbolen zusammengesetztes Emoji. Wählen Sie ein anderes.</target>
       </trans-unit>
       <trans-unit id="password.error.not_confirmed" resname="password.error.not_confirmed">
         <source>password.error.not_confirmed</source>

@@ -1101,6 +1101,10 @@
         <source>credential_change.backup_codes.renewed</source>
         <target>Op {when} zijn de back-upcodes van uw account vernieuwd.</target>
       </trans-unit>
+      <trans-unit id="credential_change.channel.changed" resname="credential_change.channel.changed">
+        <source>credential_change.channel.changed</source>
+        <target>{kind, select, email {Op {when} is het e-mailadres van uw account gewijzigd.} phone_number {Op {when} is het telefoonnummer van uw account gewijzigd.} other {Op {when} is een manier om u te bereiken gewijzigd.}}</target>
+      </trans-unit>
       <trans-unit id="c7a1e4f9b3" resname="locale.choose">
         <source>locale.choose</source>
         <target>Taal</target>
@@ -1329,9 +1333,41 @@
         <source>acts.from</source>
         <target>Herkomst</target>
       </trans-unit>
-      <trans-unit id="acts.by_an_administrator" resname="acts.by_an_administrator">
-        <source>acts.by_an_administrator</source>
+      <trans-unit id="author.person" resname="author.person">
+        <source>author.person</source>
+        <target>U</target>
+      </trans-unit>
+      <trans-unit id="author.administrator" resname="author.administrator">
+        <source>author.administrator</source>
         <target>Een beheerder van uw organisatie</target>
+      </trans-unit>
+      <trans-unit id="author.directory.named" resname="author.directory.named">
+        <source>author.directory.named</source>
+        <target>De directory {name}</target>
+      </trans-unit>
+      <trans-unit id="author.client" resname="author.client">
+        <source>author.client</source>
+        <target>Een applicatie</target>
+      </trans-unit>
+      <trans-unit id="author.directory" resname="author.directory">
+        <source>author.directory</source>
+        <target>Een directory</target>
+      </trans-unit>
+      <trans-unit id="author.upstream" resname="author.upstream">
+        <source>author.upstream</source>
+        <target>Een identiteitsprovider</target>
+      </trans-unit>
+      <trans-unit id="author.upstream.named" resname="author.upstream.named">
+        <source>author.upstream.named</source>
+        <target>Een aanmelding via {name}</target>
+      </trans-unit>
+      <trans-unit id="author.unauthenticated" resname="author.unauthenticated">
+        <source>author.unauthenticated</source>
+        <target>Iemand die niet was aangemeld</target>
+      </trans-unit>
+      <trans-unit id="author.host" resname="author.host">
+        <source>author.host</source>
+        <target>Deze dienst</target>
       </trans-unit>
       <trans-unit id="acts.none" resname="acts.none">
         <source>acts.none</source>
@@ -1349,9 +1385,9 @@
         <source>acts.filter.from_anywhere</source>
         <target>Alle</target>
       </trans-unit>
-      <trans-unit id="acts.filter.from_a_request" resname="acts.filter.from_a_request">
-        <source>acts.filter.from_a_request</source>
-        <target>Een browser of een applicatie</target>
+      <trans-unit id="acts.filter.unattributed" resname="acts.filter.unattributed">
+        <source>acts.filter.unattributed</source>
+        <target>Oudere activiteit die niet zegt wie ze uitvoerde, staat alleen onder {all}.</target>
       </trans-unit>
       <trans-unit id="account.acts.state" resname="account.acts.state">
         <source>account.acts.state</source>
@@ -1384,6 +1420,10 @@
       <trans-unit id="act.session.ended" resname="act.session.ended">
         <source>act.session.ended</source>
         <target>Sessie beëindigd</target>
+      </trans-unit>
+      <trans-unit id="act.session_tokens.revoked" resname="act.session_tokens.revoked">
+        <source>act.session_tokens.revoked</source>
+        <target>Applicatie afgemeld met de sessie</target>
       </trans-unit>
       <trans-unit id="act.credential.enrolled" resname="act.credential.enrolled">
         <source>act.credential.enrolled</source>
@@ -1516,6 +1556,14 @@
       <trans-unit id="profile.nothing" resname="profile.nothing">
         <source>profile.nothing</source>
         <target>Niets</target>
+      </trans-unit>
+      <trans-unit id="profile.held_by.provider" resname="profile.held_by.provider">
+        <source>profile.held_by.provider</source>
+        <target>Beheerd door de identiteitsprovider {name}</target>
+      </trans-unit>
+      <trans-unit id="profile.held_by.directory" resname="profile.held_by.directory">
+        <source>profile.held_by.directory</source>
+        <target>Beheerd door de directory {name}</target>
       </trans-unit>
       <trans-unit id="profile.birthdate.example" resname="profile.birthdate.example">
         <source>profile.birthdate.example</source>
@@ -1713,10 +1761,6 @@
         <source>changes.title</source>
         <target>Wijzigingsgeschiedenis</target>
       </trans-unit>
-      <trans-unit id="changes.by_you" resname="changes.by_you">
-        <source>changes.by_you</source>
-        <target>U</target>
-      </trans-unit>
       <trans-unit id="changes.none_matching" resname="changes.none_matching">
         <source>changes.none_matching</source>
         <target>Geen wijziging voldoet aan de filters.</target>
@@ -1904,6 +1948,10 @@
       <trans-unit id="password.error.not_checked" resname="password.error.not_checked">
         <source>password.error.not_checked</source>
         <target>Het wachtwoord kon niet worden gecontroleerd. Probeer het opnieuw.</target>
+      </trans-unit>
+      <trans-unit id="password.error.disallowed_character" resname="password.error.disallowed_character">
+        <source>password.error.disallowed_character</source>
+        <target>Dit wachtwoord bevat een onzichtbaar teken of een emoji die uit meerdere symbolen bestaat. Kies een ander wachtwoord.</target>
       </trans-unit>
       <trans-unit id="password.error.not_confirmed" resname="password.error.not_confirmed">
         <source>password.error.not_confirmed</source>

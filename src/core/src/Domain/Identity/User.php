@@ -12,12 +12,13 @@ use Beffroi\Core\Domain\PersonalData\FieldClassificationInterface;
 use Beffroi\Core\Domain\PersonalData\NoPersonalDatum;
 use Beffroi\Core\Domain\PersonalData\Reason;
 use Beffroi\Core\Domain\PersonalData\Sealed;
+use Beffroi\Core\Domain\Precis\UsernameCaseMapped;
 use DateTimeImmutable;
 use Beffroi\Core\Domain\Tenant\Tenant;
 use Beffroi\Core\Exception\InvalidArgumentException;
 use Beffroi\Core\Exception\MailEncryptionRefusedException;
+use Beffroi\Core\Exception\UsernameRefusedException;
 use function sprintf;
-use function mb_strlen;
 use Symfony\Component\Uid\Uuid;
 use function trim;
 
@@ -42,6 +43,11 @@ final class User implements ClassifiedFieldsInterface
     public private(set) ?MailEncryptionKey $mailEncryption = null;
     public private(set) ChosenChannels $notificationChannels;
 
+    /**
+     * Raised once by every change of the person, never by a call that changes nothing (RFC 7644 §3.14).
+     */
+    public private(set) int $version = 1;
+
     public function __construct(
         public private(set) Uuid $id,
         public readonly Tenant $tenant,
@@ -60,9 +66,13 @@ final class User implements ClassifiedFieldsInterface
         $this->username = self::normalizeUsername($username);
         self::assertVerifiable($email, $emailVerified, 'email address');
         self::assertVerifiable($phoneNumber, $phoneNumberVerified, 'phone number');
+        self::assertPhoneNumber($phoneNumber);
         $this->notificationChannels = ChosenChannels::none();
     }
 
+    /**
+     * @throws UsernameRefusedException
+     */
     public static function create(
         Uuid $id,
         Tenant $tenant,
@@ -72,6 +82,8 @@ final class User implements ClassifiedFieldsInterface
         ?EmailAddress $email = null,
         bool $emailVerified = false,
         ?UserSource $source = null,
+        ?Profile $profile = null,
+        ?string $phoneNumber = null,
     ): self {
         return new self(
             $id,
@@ -80,8 +92,8 @@ final class User implements ClassifiedFieldsInterface
             $username,
             $email,
             $emailVerified,
-            Profile::empty(),
-            null,
+            $profile ?? Profile::empty(),
+            $phoneNumber,
             false,
             null,
             $now,
@@ -90,10 +102,17 @@ final class User implements ClassifiedFieldsInterface
         );
     }
 
+    /**
+     * @throws UsernameRefusedException
+     */
     public function rename(string $username, DateTimeImmutable $now): void
     {
-        $this->username = self::normalizeUsername($username);
-        $this->updatedAt = $now;
+        $username = self::normalizeUsername($username);
+        if ($username === $this->username) {
+            return;
+        }
+        $this->username = $username;
+        $this->changed($now);
     }
 
     /**
@@ -102,12 +121,16 @@ final class User implements ClassifiedFieldsInterface
     public function changeEmail(?EmailAddress $email, bool $verified, DateTimeImmutable $now): void
     {
         self::assertVerifiable($email, $verified, 'email address');
-        if ($email?->value !== $this->email?->value) {
+        $another = $email?->value !== $this->email?->value;
+        if (! $another && $verified === $this->emailVerified) {
+            return;
+        }
+        if ($another) {
             $this->mailEncryption = null;
         }
         $this->email = $email;
         $this->emailVerified = $verified;
-        $this->updatedAt = $now;
+        $this->changed($now);
     }
 
     /**
@@ -116,15 +139,13 @@ final class User implements ClassifiedFieldsInterface
     public function changePhoneNumber(?string $phoneNumber, bool $verified, DateTimeImmutable $now): void
     {
         self::assertVerifiable($phoneNumber, $verified, 'phone number');
-        if ($phoneNumber !== null && ! PlainText::holds($phoneNumber, PlainText::MAX_PHONE_NUMBER_LENGTH)) {
-            throw new InvalidArgumentException(sprintf(
-                'A phone number is plain text of at most %d characters, with no control, format or line separator character.',
-                PlainText::MAX_PHONE_NUMBER_LENGTH,
-            ));
+        self::assertPhoneNumber($phoneNumber);
+        if ($phoneNumber === $this->phoneNumber && $verified === $this->phoneNumberVerified) {
+            return;
         }
         $this->phoneNumber = $phoneNumber;
         $this->phoneNumberVerified = $verified;
-        $this->updatedAt = $now;
+        $this->changed($now);
     }
 
     public function verifiedEmail(): ?EmailAddress
@@ -154,8 +175,11 @@ final class User implements ClassifiedFieldsInterface
         if (! $key->isValidAt($now)) {
             throw new MailEncryptionRefusedException(MailEncryptionRefusal::NotValidNow, 'The certificate or the key is not valid at this moment.');
         }
+        if ($key->toDocument() === $this->mailEncryption?->toDocument()) {
+            return;
+        }
         $this->mailEncryption = $key;
-        $this->updatedAt = $now;
+        $this->changed($now);
     }
 
     public function writeMailInClear(DateTimeImmutable $now): void
@@ -164,7 +188,7 @@ final class User implements ClassifiedFieldsInterface
             return;
         }
         $this->mailEncryption = null;
-        $this->updatedAt = $now;
+        $this->changed($now);
     }
 
     public function verifiedPhoneNumber(): ?string
@@ -174,32 +198,45 @@ final class User implements ClassifiedFieldsInterface
 
     public function updateProfile(Profile $profile, DateTimeImmutable $now): void
     {
+        if ($profile->toDocument() === $this->profile->toDocument()) {
+            return;
+        }
         $this->profile = $profile;
-        $this->updatedAt = $now;
+        $this->changed($now);
     }
 
     public function changeAddress(?Address $address, DateTimeImmutable $now): void
     {
-        $this->address = $address?->isEmpty() === true ? null : $address;
-        $this->updatedAt = $now;
+        $address = $address?->isEmpty() === true ? null : $address;
+        if ($address?->toDocument() === $this->address?->toDocument()) {
+            return;
+        }
+        $this->address = $address;
+        $this->changed($now);
     }
 
     /**
-     * @throws InvalidArgumentException when the source names another provider than the one that created the person
+     * @throws InvalidArgumentException when the source names another creator than the one that created the person
      */
     public function heldBy(UserSource $source, DateTimeImmutable $now): void
     {
-        if ($source->provider !== $this->source->provider) {
+        if (! $this->source->isCreatedBy($source->creator)) {
             throw new InvalidArgumentException('What a source holds of a person changes, and the provider that created the person does not.');
         }
+        if ($source->toDocument() === $this->source->toDocument()) {
+            return;
+        }
         $this->source = $source;
-        $this->updatedAt = $now;
+        $this->changed($now);
     }
 
     public function chooseChannels(ChosenChannels $chosen, DateTimeImmutable $now): void
     {
+        if ($chosen->toDocument() === $this->notificationChannels->toDocument()) {
+            return;
+        }
         $this->notificationChannels = $chosen;
-        $this->updatedAt = $now;
+        $this->changed($now);
     }
 
     public function disable(DateTimeImmutable $now): void
@@ -208,7 +245,7 @@ final class User implements ClassifiedFieldsInterface
             return;
         }
         $this->disabledAt = $now;
-        $this->updatedAt = $now;
+        $this->changed($now);
     }
 
     public function enable(DateTimeImmutable $now): void
@@ -217,7 +254,7 @@ final class User implements ClassifiedFieldsInterface
             return;
         }
         $this->disabledAt = null;
-        $this->updatedAt = $now;
+        $this->changed($now);
     }
 
     public function isEnabled(): bool
@@ -236,6 +273,33 @@ final class User implements ClassifiedFieldsInterface
     }
 
     /**
+     * The groups of a person are part of what a directory reads of them (RFC 7643 §4.1.2).
+     */
+    public function membershipChanged(DateTimeImmutable $now): void
+    {
+        $this->changed($now);
+    }
+
+    private function changed(DateTimeImmutable $now): void
+    {
+        $this->updatedAt = $now;
+        ++$this->version;
+    }
+
+    /**
+     * @throws InvalidArgumentException
+     */
+    private static function assertPhoneNumber(?string $phoneNumber): void
+    {
+        if ($phoneNumber !== null && ! PlainText::holds($phoneNumber, PlainText::MAX_PHONE_NUMBER_LENGTH)) {
+            throw new InvalidArgumentException(sprintf(
+                'A phone number is plain text of at most %d characters, with no control, format or line separator character.',
+                PlainText::MAX_PHONE_NUMBER_LENGTH,
+            ));
+        }
+    }
+
+    /**
      * @throws InvalidArgumentException
      */
     private static function assertVerifiable(EmailAddress|string|null $value, bool $verified, string $what): void
@@ -245,15 +309,15 @@ final class User implements ClassifiedFieldsInterface
         }
     }
 
+    /**
+     * Kept as written: what compares is its enforced form, which the blind index of the storage holds.
+     *
+     * @throws UsernameRefusedException
+     */
     private static function normalizeUsername(string $username): string
     {
         $username = trim($username);
-        if ($username === '' || mb_strlen($username) > PlainText::MAX_LENGTH) {
-            throw new InvalidArgumentException('A username is 1 to 255 characters long.');
-        }
-        if (! PlainText::holds($username, PlainText::MAX_LENGTH)) {
-            throw new InvalidArgumentException('A username is plain text, with no control, format or line separator character.');
-        }
+        UsernameCaseMapped::enforce($username);
 
         return $username;
     }
@@ -279,6 +343,7 @@ final class User implements ClassifiedFieldsInterface
             'notificationChannels' => new Sealed('user'),
             'createdAt' => new NoPersonalDatum(Reason::NAMES_NO_PERSON),
             'updatedAt' => new NoPersonalDatum(Reason::NAMES_NO_PERSON),
+            'version' => new NoPersonalDatum(Reason::NAMES_NO_PERSON),
             'disabledAt' => new NoPersonalDatum(Reason::NAMES_NO_PERSON),
             'id' => new NoPersonalDatum(Reason::DRAWN_AT_RANDOM),
             'tenant' => new NoPersonalDatum(Reason::THE_TENANT),

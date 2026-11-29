@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Beffroi\Oidc\Domain\Event;
 
+use Beffroi\Core\Domain\Author\AnUnauthenticatedCaller;
+use Beffroi\Core\Domain\Author\AuthorInterface;
 use DateTimeImmutable;
 use Beffroi\Core\Domain\Event\SaysWhyItWasRefusedInterface;
 use Beffroi\Core\Domain\Session\RequestContext;
@@ -46,6 +48,11 @@ final class PushedRequestRefused implements MayConcernAClientInterface, SaysWhyI
     public function name(): string
     {
         return self::NAME;
+    }
+
+    public function author(): AuthorInterface
+    {
+        return new AnUnauthenticatedCaller();
     }
 
     public function refusalReason(): string

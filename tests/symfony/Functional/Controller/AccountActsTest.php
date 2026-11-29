@@ -10,23 +10,36 @@ use function array_values;
 use App\Http\ActsPage;
 use App\Http\AskedPage;
 use App\Tests\Symfony\Functional\Doctrine\PersonalData\SealedRows;
+use Beffroi\Core\Domain\Event\CredentialForgotten;
+use Beffroi\Core\Domain\Author\AnUnauthenticatedCaller;
+use Beffroi\Core\Domain\Author\ThePerson;
+use Beffroi\Core\Domain\Author\TheHost;
+use Beffroi\Core\Domain\Author\AuthorInterface;
+use Beffroi\Core\Domain\Author\AnAdministrator;
+use Beffroi\Core\Domain\Author\ADirectory;
+use Beffroi\Core\Domain\Event\GroupMembershipRemoved;
+use Beffroi\Core\Domain\Author\AnUpstreamProvider;
 use Beffroi\Core\Domain\Event\AuthenticationFailed;
 use Beffroi\Core\Domain\Event\AuthenticationFailureReason;
 use Beffroi\Core\Domain\Event\AuthenticationSessionEnded;
 use Beffroi\Core\Domain\Event\CredentialRevoked;
+use Beffroi\Core\Domain\Event\PersonDisabled;
 use Beffroi\Core\Domain\Event\DomainEventInterface;
 use Beffroi\Core\Domain\Event\UserAuthenticated;
 use Beffroi\Core\Domain\Identity\Subject;
 use Beffroi\Core\Domain\Identity\User;
 use Beffroi\Core\Domain\Journal\JournalEntry;
 use Beffroi\Core\Port\JournalInterface;
+use Beffroi\Oidc\Domain\Client\ActsAboutTheirClient;
 use Beffroi\Oidc\Domain\Event\ConsentRevoked;
 use Beffroi\Oidc\Domain\Event\ConsentsReadByAnAdministrator;
 use Beffroi\Oidc\Domain\Event\JournalReadByAnAdministrator;
 use Beffroi\Oidc\Domain\Event\PersonReadByAnAdministrator;
 use Beffroi\Oidc\Domain\Event\SessionsReadByAnAdministrator;
+use Beffroi\Oidc\Domain\Event\SessionTokensRevoked;
 use Beffroi\Oidc\Domain\Event\TokensIssued;
 use DateTimeImmutable;
+use Beffroi\Core\Domain\Session\RequestContext;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use function sort;
@@ -42,6 +55,8 @@ use Symfony\Component\Uid\Uuid;
  */
 final class AccountActsTest extends BrowserTestCase
 {
+    private const string CONSOLE = 'beffroi-console/beffroi:user:credential:revoke (operator@host.example)';
+
     /**
      * Architecture §5.7
      */
@@ -85,7 +100,7 @@ final class AccountActsTest extends BrowserTestCase
     {
         // Given
         $alice = self::user('alice');
-        self::record($alice, $act, 'tui-of-mallory', author: new Subject('mallory-subject'));
+        self::record($alice, $act, 'tui-of-mallory', author: new AnAdministrator(new Subject('mallory-subject')));
         self::reload();
         $this->signIn($alice);
 
@@ -114,12 +129,250 @@ final class AccountActsTest extends BrowserTestCase
         yield 'a consent of theirs taken back' => [ConsentRevoked::NAME];
     }
 
+    /**
+     * Decision 0066: the person reads the name of the directory that did it, in place of where it came from.
+     */
+    #[Test]
+    public function anActADirectoryDidIsOnThePageByItsName(): void
+    {
+        // Given
+        $alice = self::user('alice');
+        self::record($alice, PersonDisabled::NAME, author: new ADirectory('Entra <ID>'));
+        self::reload();
+        $this->signIn($alice);
+
+        // When
+        $page = $this->actsPage();
+
+        // Then
+        $row = $page->filter('tbody tr');
+        static::assertSame(
+            ['The directory Entra <ID>', 'directory', false],
+            [$row->filter('[data-author]')->text(), $row->filter('[data-author]')->attr('data-author'), str_contains($row->html(), SealedRows::IP_ADDRESS)],
+        );
+    }
+
+    /**
+     * Decision 0066, beffroi/saml S-56: the person reads the sign-in through the provider in place of where the act came
+     * from, true even when a change the tenant made is what took the membership away.
+     */
+    #[Test]
+    public function aMembershipASignInTookAwayIsOnThePageByTheProviderItCameThrough(): void
+    {
+        // Given
+        $alice = self::user('alice');
+        self::record($alice, GroupMembershipRemoved::NAME, author: new AnUpstreamProvider('https://sts.windows.net/acme/'));
+        self::reload();
+        $this->signIn($alice);
+
+        // When
+        $page = $this->actsPage();
+
+        // Then
+        $row = $page->filter('tbody tr');
+        static::assertSame(
+            ['A sign-in through https://sts.windows.net/acme/', 'upstream', false],
+            [$row->filter('[data-author]')->text(), $row->filter('[data-author]')->attr('data-author'), str_contains($row->html(), SealedRows::IP_ADDRESS)],
+        );
+    }
+
+    /**
+     * Decision 0066: the person reads that the host did an act, and neither the user of its shell nor its name, which
+     * the provenance of a command names.
+     */
+    #[Test]
+    public function anActOfTheHostIsOnThePageByItsRoleAlone(): void
+    {
+        // Given
+        $alice = self::user('alice');
+        self::record($alice, CredentialForgotten::NAME, author: new TheHost());
+        self::reload();
+        $this->signIn($alice);
+
+        // When
+        $page = $this->actsPage();
+
+        // Then
+        $row = $page->filter('tbody tr');
+        static::assertSame(['This service', 'host', false], [
+            $row->filter('[data-author]')->text(),
+            $row->filter('[data-author]')->attr('data-author'),
+            str_contains($row->html(), SealedRows::IP_ADDRESS),
+        ]);
+    }
+
+    /**
+     * Decision 0066: an act the person did, a refused attempt and an act written before acts named their author say
+     * where they came from.
+     */
+    #[Test]
+    #[DataProvider('provideAuthorsSaidByWhereTheyActedFrom')]
+    public function anActToldByWhereItCameFromSaysIt(?AuthorInterface $author): void
+    {
+        // Given
+        $alice = self::user('alice');
+        self::record($alice, CredentialRevoked::NAME, author: $author);
+        self::reload();
+        $this->signIn($alice);
+
+        // When
+        $page = $this->actsPage();
+
+        // Then
+        $row = $page->filter('tbody tr');
+        static::assertSame([0, true], [$row->filter('[data-author]')->count(), str_contains($row->html(), SealedRows::IP_ADDRESS)]);
+    }
+
+    /**
+     * @return iterable<string, array{AuthorInterface|null}>
+     */
+    public static function provideAuthorsSaidByWhereTheyActedFrom(): iterable
+    {
+        yield 'the person' => [new ThePerson()];
+        yield 'an unauthenticated caller' => [new AnUnauthenticatedCaller()];
+        yield 'nobody, written before acts named their author' => [null];
+    }
+
+    /**
+     * Decision 0066: an act the console wrote before acts named their author names nobody, and the page says nothing
+     * of the command and the shell of the operator its request names.
+     */
+    #[Test]
+    public function anActOfTheConsoleWrittenBeforeAuthorsHadKindsSaysNothingOfTheOperator(): void
+    {
+        // Given
+        $alice = self::user('alice');
+        self::record($alice, CredentialRevoked::NAME, context: new RequestContext(self::currentSecond(), null, self::CONSOLE));
+        self::reload();
+        $this->signIn($alice);
+
+        // When
+        $page = $this->actsPage();
+
+        // Then
+        $row = $page->filter('tbody tr');
+        static::assertSame(
+            [CredentialRevoked::NAME, 0, false],
+            [$row->attr('data-act'), $row->filter('[data-user-agent]')->count(), str_contains($row->html(), 'operator@host.example')],
+        );
+    }
+
+    /**
+     * Decision 0066: no kind is read from the absence of an author, so the page says where the person's acts that name
+     * none are listed once a kind is chosen, and only to a person who has some.
+     *
+     * @param array<string, string> $narrowed
+     * @param list<string>          $said
+     */
+    #[Test]
+    #[DataProvider('provideChoicesOfAKind')]
+    public function thePageSaysWhereTheActsThatNameNoAuthorAreListed(array $narrowed, bool $anActNamesNone, array $said): void
+    {
+        // Given
+        $alice = self::user('alice');
+        self::record($alice, CredentialRevoked::NAME, author: new ThePerson());
+        if ($anActNamesNone) {
+            self::record($alice, UserAuthenticated::NAME);
+        }
+        self::reload();
+        $this->signIn($alice);
+
+        // When
+        $page = $this->actsPage(narrowed: $narrowed);
+
+        // Then
+        static::assertSame($said, $page->filter('[data-unattributed]')->each(static fn (Crawler $line): string => $line->text()));
+    }
+
+    /**
+     * @return iterable<string, array{array<string, string>, bool, list<string>}>
+     */
+    public static function provideChoicesOfAKind(): iterable
+    {
+        yield 'a kind chosen, an act naming none' => [
+            [ActsPage::AUTHOR => 'person'],
+            true,
+            ['Older activity that does not say who did it is listed only under All.'],
+        ];
+        yield 'a kind chosen, every act naming its author' => [[ActsPage::AUTHOR => 'person'], false, []];
+        yield 'every kind, an act naming none' => [[], true, []];
+    }
+
+    /**
+     * Decision 0022
+     */
+    #[Test]
+    #[DataProvider('provideActsAboutTheirClient')]
+    public function theApplicationAnActIsAboutIsNamedUnderIt(string $act, ?string $author): void
+    {
+        // Given
+        $alice = self::user('alice');
+        self::record($alice, $act, 'oidc-demo', author: $author === null ? null : new AnAdministrator(new Subject($author)));
+        self::reload();
+        $this->signIn($alice);
+
+        // When
+        $page = $this->actsPage();
+
+        // Then
+        static::assertSame(
+            [self::client()->registration->presentation->name],
+            $page->filter('tbody tr [data-application]')->each(static fn (Crawler $node): string => $node->text()),
+        );
+    }
+
+    /**
+     * @return iterable<string, array{string, ?string}>
+     */
+    public static function provideActsAboutTheirClient(): iterable
+    {
+        foreach (ActsAboutTheirClient::NAMES as $act) {
+            yield $act . ', done by the person' => [$act, null];
+            yield $act . ', done by an administrator' => [$act, 'mallory-subject'];
+        }
+    }
+
+    #[Test]
+    public function anApplicationTheTenantNoLongerHoldsIsNamedByItsIdentifier(): void
+    {
+        // Given
+        $alice = self::user('alice');
+        self::record($alice, SessionTokensRevoked::NAME, 'an-application-since-deleted');
+        self::reload();
+        $this->signIn($alice);
+
+        // When
+        $page = $this->actsPage();
+
+        // Then
+        static::assertSame('an-application-since-deleted', $page->filter('tbody tr [data-application]')->text());
+    }
+
+    /**
+     * Decision 0038
+     */
+    #[Test]
+    public function theClientAnAdministratorActedThroughIsNotNamed(): void
+    {
+        // Given
+        $alice = self::user('alice');
+        self::record($alice, PersonReadByAnAdministrator::NAME, 'oidc-demo', author: new AnAdministrator(new Subject('mallory-subject')));
+        self::reload();
+        $this->signIn($alice);
+
+        // When
+        $page = $this->actsPage();
+
+        // Then
+        static::assertCount(0, $page->filter('tbody tr [data-application]'));
+    }
+
     #[Test]
     public function aReadAnAdministratorMadeOfThemselvesIsNotOnThePage(): void
     {
         // Given
         $alice = self::user('alice');
-        self::record($alice, PersonReadByAnAdministrator::NAME, 'tui-of-alice', author: $alice->subject);
+        self::record($alice, PersonReadByAnAdministrator::NAME, 'tui-of-alice', author: new AnAdministrator($alice->subject));
         self::reload();
         $this->signIn($alice);
 
@@ -135,7 +388,7 @@ final class AccountActsTest extends BrowserTestCase
     {
         // Given
         $alice = self::user('alice');
-        self::record($alice, AuthenticationSessionEnded::NAME, author: $alice->subject);
+        self::record($alice, AuthenticationSessionEnded::NAME, author: new AnAdministrator($alice->subject));
         self::reload();
         $this->signIn($alice);
 
@@ -288,14 +541,28 @@ final class AccountActsTest extends BrowserTestCase
         static::assertSame(self::sorted(['', ...ActsPage::ACTS]), self::sorted($offered));
     }
 
+    /**
+     * Decision 0066: an act written before acts named their author is an administrator's when it names a bare subject,
+     * and of no kind the page can ask for when it names nobody.
+     *
+     * @param list<string> $acts
+     */
     #[Test]
     #[DataProvider('provideAuthors')]
-    public function whetherAnAdministratorDidTheActIsReadApart(string $by, string $act): void
+    public function theActsOfAKindOfAuthorAreReadApart(string $by, array $acts): void
     {
         // Given
         $alice = self::user('alice');
         self::record($alice, UserAuthenticated::NAME);
-        self::record($alice, PersonReadByAnAdministrator::NAME, 'tui-of-mallory', author: new Subject('mallory-subject'));
+        self::record($alice, CredentialRevoked::NAME, author: new ThePerson());
+        self::record($alice, PersonDisabled::NAME, author: new ADirectory('Entra ID'));
+        self::record($alice, PersonReadByAnAdministrator::NAME, 'tui-of-mallory', author: new AnAdministrator(new Subject('mallory-subject')));
+        self::record($alice, JournalReadByAnAdministrator::NAME, 'tui-of-mallory', author: new AnAdministrator(new Subject('mallory-subject')));
+        self::record($alice, CredentialForgotten::NAME, author: new TheHost());
+        self::record($alice, AuthenticationFailed::NAME, author: new AnUnauthenticatedCaller());
+        self::entityManager()
+            ->getConnection()
+            ->executeStatement('UPDATE beffroi_journal SET author = ? WHERE act = ?', ['mallory-subject', JournalReadByAnAdministrator::NAME]);
         self::reload();
         $this->signIn($alice);
 
@@ -303,16 +570,19 @@ final class AccountActsTest extends BrowserTestCase
         $page = $this->actsPage(narrowed: [ActsPage::AUTHOR => $by]);
 
         // Then
-        static::assertSame([$act], $page->filter('tbody tr')->extract(['data-act']));
+        static::assertSame(self::sorted($acts), self::sorted($page->filter('tbody tr')->extract(['data-act'])));
     }
 
     /**
-     * @return iterable<string, array{string, string}>
+     * @return iterable<string, array{string, list<string>}>
      */
     public static function provideAuthors(): iterable
     {
-        yield 'what an administrator did' => [ActsPage::BY_AN_ADMINISTRATOR, PersonReadByAnAdministrator::NAME];
-        yield 'what a request in their name did' => [ActsPage::BY_A_REQUEST, UserAuthenticated::NAME];
+        yield 'what an administrator did' => ['administrator', [PersonReadByAnAdministrator::NAME, JournalReadByAnAdministrator::NAME]];
+        yield 'what the person did' => ['person', [CredentialRevoked::NAME]];
+        yield 'what a directory did' => ['directory', [PersonDisabled::NAME]];
+        yield 'what the host did' => ['host', [CredentialForgotten::NAME]];
+        yield 'what an unauthenticated caller tried' => ['unauthenticated', [AuthenticationFailed::NAME]];
     }
 
     #[Test]
@@ -439,15 +709,21 @@ final class AccountActsTest extends BrowserTestCase
         return $rows;
     }
 
-    private static function record(User $user, string $act, ?string $client = null, ?DateTimeImmutable $occurredAt = null, ?Subject $author = null): void
-    {
+    private static function record(
+        User $user,
+        string $act,
+        ?string $client = null,
+        ?DateTimeImmutable $occurredAt = null,
+        ?AuthorInterface $author = null,
+        ?RequestContext $context = null,
+    ): void {
         self::service('test.beffroi.journal', JournalInterface::class)
             ->record(new JournalEntry(
                 Uuid::v7(),
                 $user->tenant,
                 $act,
                 $occurredAt ?? self::currentSecond(),
-                self::context(),
+                $context ?? self::context(),
                 $user->subject,
                 $client,
                 $author,

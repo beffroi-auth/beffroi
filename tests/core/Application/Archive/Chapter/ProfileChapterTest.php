@@ -183,6 +183,35 @@ final class ProfileChapterTest extends TestCase
         );
     }
 
+    /**
+     * Decision 0063
+     */
+    #[Test]
+    public function theDirectoryThatCreatedTheRecordIsNamedWithWhatItHolds(): void
+    {
+        // Given
+        $user = User::create(
+            Uuid::v7(),
+            Fixtures::tenant(),
+            new Subject('ada-subject'),
+            'ada',
+            Fixtures::now(),
+            source: UserSource::directory('Entra ID', ['email', 'family_name']),
+        );
+
+        // When
+        $lines = new ProfileChapter()->of($user);
+
+        // Then
+        static::assertSame(
+            [
+                'directory' => 'Entra ID',
+                'claims' => ['email', 'family_name'],
+            ],
+            $lines[0]['source'],
+        );
+    }
+
     #[Test]
     public function aRecordNoProviderCreatedNamesNone(): void
     {

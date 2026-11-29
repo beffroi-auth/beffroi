@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Beffroi\Core\Tests\Application\Confirmation;
 
+use Beffroi\Core\Domain\Author\ThePerson;
 use Beffroi\Core\Application\Authentication\DecoyHash;
 use Beffroi\Core\Application\Confirmation\AddressConfirmationIssuing;
 use Beffroi\Core\Application\Confirmation\AddressConfirmationRedeeming;
@@ -393,7 +394,12 @@ final class AddressEstablishmentTest extends TestCase
         // Then
         $changes = $this->history->lastOf($this->alice, 2);
         static::assertCount(1, $changes);
-        static::assertSame(['phone_number_verified', 'false', 'true', null], [$changes[0]->claim, $changes[0]->was, $changes[0]->became, $changes[0]->author]);
+        static::assertEquals(['phone_number_verified', 'false', 'true', new ThePerson()], [
+            $changes[0]->claim,
+            $changes[0]->was,
+            $changes[0]->became,
+            $changes[0]->author,
+        ]);
     }
 
     #[Test]
@@ -676,6 +682,41 @@ final class AddressEstablishmentTest extends TestCase
         $establishment->confirm($bob, $this->sender->last()->code, Fixtures::context());
     }
 
+    /**
+     * Decision 0063, spec/scim.md P-10
+     */
+    #[Test]
+    #[DataProvider('provideKinds')]
+    public function anAddressADirectoryPushedUnverifiedAwaitsTheConfirmationOfThePerson(ConfirmableAddressInterface $kind, string $address): void
+    {
+        // Given
+        $bob = self::ofADirectory();
+
+        // When
+        $awaited = $this->establishment($kind)->awaits($bob);
+
+        // Then
+        static::assertSame($address, $awaited);
+    }
+
+    /**
+     * Decision 0063, spec/scim.md P-10
+     */
+    #[Test]
+    public function aNumberADirectoryPushedIsEstablishedByThePerson(): void
+    {
+        // Given
+        $bob = self::ofADirectory();
+        $establishment = $this->establishment(new ConfirmablePhoneNumber());
+        $establishment->send($bob, Fixtures::context());
+
+        // When
+        $establishment->confirm($bob, $this->sender->last()->code, Fixtures::context());
+
+        // Then
+        static::assertSame(self::PHONE_NUMBER, $bob->verifiedPhoneNumber());
+    }
+
     #[Test]
     public function aLinkWithAnotherValueEstablishesNothing(): void
     {
@@ -889,6 +930,22 @@ final class AddressEstablishmentTest extends TestCase
     private static function anotherCode(string $code): string
     {
         return $code === '000000' ? '000001' : '000000';
+    }
+
+    private static function ofADirectory(): User
+    {
+        $bob = User::create(
+            Uuid::v7(),
+            Fixtures::tenant(),
+            new Subject('bob-subject'),
+            'bob',
+            Fixtures::now(),
+            new EmailAddress(self::EMAIL),
+            source: UserSource::directory('Entra ID', ['email', 'phone_number']),
+        );
+        $bob->changePhoneNumber(self::PHONE_NUMBER, false, Fixtures::now());
+
+        return $bob;
     }
 
     /**

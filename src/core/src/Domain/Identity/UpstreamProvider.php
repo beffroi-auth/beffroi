@@ -4,9 +4,8 @@ declare(strict_types=1);
 
 namespace Beffroi\Core\Domain\Identity;
 
-use function array_any;
 use function array_key_exists;
-use function array_values;
+use Beffroi\Core\Domain\Author\AnUpstreamProvider;
 use Beffroi\Core\Exception\InvalidArgumentException;
 use function in_array;
 use function sprintf;
@@ -21,9 +20,11 @@ final readonly class UpstreamProvider
     public const string PHONE_NUMBER = 'phone_number';
 
     /**
-     * @var list<EmailDomain>
+     * The author of what a sign-in through it writes, built with the provider so that no sign-in fails to name it.
      */
-    public array $domains;
+    public AnUpstreamProvider $author;
+
+    public EmailDomains $domains;
 
     /**
      * @var list<string> OIDC Core §5.1 names
@@ -34,20 +35,15 @@ final readonly class UpstreamProvider
      * @param list<EmailDomain> $domains
      * @param list<string> $claims OIDC Core §5.1 names
      *
-     * @throws InvalidArgumentException when it is unnamed, or a claim is none of the profile
+     * @throws InvalidArgumentException when its name is none its author holds (decision 0066), or a claim is none of the
+     *                                   profile
      */
     public function __construct(
         public string $name,
         array $domains,
         array $claims = [],
     ) {
-        if ($name === '') {
-            throw new InvalidArgumentException('An upstream provider is named.');
-        }
-        $folded = [];
-        foreach ($domains as $domain) {
-            $folded[$domain->value] ??= $domain;
-        }
+        $this->author = new AnUpstreamProvider($name);
         $profile = Profile::empty()->claims();
         $filled = [];
         foreach ($claims as $claim) {
@@ -58,13 +54,13 @@ final readonly class UpstreamProvider
                 $filled[] = $claim;
             }
         }
-        $this->domains = array_values($folded);
+        $this->domains = new EmailDomains($domains);
         $this->claims = $filled;
     }
 
     public function answersFor(EmailDomain $domain): bool
     {
-        return array_any($this->domains, static fn (EmailDomain $declared): bool => $declared->equals($domain));
+        return $this->domains->answerFor($domain);
     }
 
     /**
@@ -90,6 +86,6 @@ final readonly class UpstreamProvider
      */
     public function isTheSourceOf(User $user): bool
     {
-        return $user->source->provider === $this->name;
+        return $user->source->isCreatedBy(new CreatedByAnUpstreamProvider($this->name));
     }
 }

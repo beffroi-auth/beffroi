@@ -762,6 +762,18 @@ La réponse revient à {redirect_uri}.</target>
         <source>user.source</source>
         <target>Origine</target>
       </trans-unit>
+      <trans-unit id="3eed665a13" resname="user.source.local">
+        <source>user.source.local</source>
+        <target>locale</target>
+      </trans-unit>
+      <trans-unit id="699c490bfe" resname="user.source.provider">
+        <source>user.source.provider</source>
+        <target>fournisseur d'identité</target>
+      </trans-unit>
+      <trans-unit id="2bceff807a" resname="user.source.directory">
+        <source>user.source.directory</source>
+        <target>annuaire</target>
+      </trans-unit>
       <trans-unit id="5d0d346a3e" resname="user.created_at">
         <source>user.created_at</source>
         <target>Créé le</target>
@@ -926,6 +938,34 @@ La réponse revient à {redirect_uri}.</target>
         <source>journal.author</source>
         <target>Fait par</target>
       </trans-unit>
+      <trans-unit id="ac3102c9c4" resname="author.person">
+        <source>author.person</source>
+        <target>la personne</target>
+      </trans-unit>
+      <trans-unit id="c20d376cc8" resname="author.administrator">
+        <source>author.administrator</source>
+        <target>administrateur</target>
+      </trans-unit>
+      <trans-unit id="350112ecd9" resname="author.client">
+        <source>author.client</source>
+        <target>application</target>
+      </trans-unit>
+      <trans-unit id="850d99c41d" resname="author.directory">
+        <source>author.directory</source>
+        <target>annuaire</target>
+      </trans-unit>
+      <trans-unit id="87ce3b8936" resname="author.upstream">
+        <source>author.upstream</source>
+        <target>fournisseur d'identité</target>
+      </trans-unit>
+      <trans-unit id="b135954852" resname="author.unauthenticated">
+        <source>author.unauthenticated</source>
+        <target>non connecté</target>
+      </trans-unit>
+      <trans-unit id="dca0d401b2" resname="author.host">
+        <source>author.host</source>
+        <target>l'hôte</target>
+      </trans-unit>
       <trans-unit id="263f097f48" resname="health.heading">
         <source>health.heading</source>
         <target>Santé</target>
@@ -1013,6 +1053,10 @@ La réponse revient à {redirect_uri}.</target>
       <trans-unit id="6b5624662b" resname="act.session.ended">
         <source>act.session.ended</source>
         <target>sessions terminées</target>
+      </trans-unit>
+      <trans-unit id="f02390255c" resname="act.session_tokens.revoked">
+        <source>act.session_tokens.revoked</source>
+        <target>jetons de session révoqués</target>
       </trans-unit>
       <trans-unit id="84aae6eedc" resname="act.consent.granted">
         <source>act.consent.granted</source>
@@ -1148,7 +1192,7 @@ La réponse revient à {redirect_uri}.</target>
       </trans-unit>
       <trans-unit id="c5dfdf3bce" resname="act.group_membership.added">
         <source>act.group_membership.added</source>
-        <target>appartenances données</target>
+        <target>appartenances ajoutées</target>
       </trans-unit>
       <trans-unit id="aa74f756fa" resname="act.group_membership.removed">
         <source>act.group_membership.removed</source>

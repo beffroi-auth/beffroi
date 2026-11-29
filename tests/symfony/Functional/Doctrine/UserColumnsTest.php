@@ -72,7 +72,7 @@ final class UserColumnsTest extends DatabaseTestCase
         static::assertInstanceOf(Address::class, $read->address);
         static::assertSame(self::PLAINTEXTS['address'], $read->address->formatted);
         static::assertSame(self::PLAINTEXTS['profile'], $read->profile->name);
-        static::assertSame(self::PLAINTEXTS['source'], $read->source->provider);
+        static::assertSame(self::PLAINTEXTS['source'], $read->source->creator?->name());
         static::assertSame([self::PLAINTEXTS['notification_channels']], $read->notificationChannels->forEveryKind);
     }
 
@@ -216,18 +216,21 @@ final class UserColumnsTest extends DatabaseTestCase
         static::assertTrue($read->id->equals($saved->id));
     }
 
+    /**
+     * RFC 8265 §3.3.4
+     */
     #[Test]
-    public function aUsernameDifferingByItsCaseFindsNobody(): void
+    public function aUsernameDifferingByItsCaseFindsTheSamePerson(): void
     {
         // Given
-        self::ada();
+        $saved = self::ada();
         self::reload();
 
         // When
         $read = self::users()->findByUsername(self::tenant(), 'Ada-Lovelace');
 
         // Then
-        static::assertNull($read);
+        static::assertTrue($read?->id->equals($saved->id));
     }
 
     /**

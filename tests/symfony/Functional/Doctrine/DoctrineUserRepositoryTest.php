@@ -113,6 +113,25 @@ final class DoctrineUserRepositoryTest extends DatabaseTestCase
         static::assertEquals(self::now()->modify('+1 hour'), $found->updatedAt);
     }
 
+    /**
+     * RFC 7644 §3.14
+     */
+    #[Test]
+    public function theVersionAChangeRaisesIsWrittenOnSave(): void
+    {
+        // Given
+        $user = self::user();
+        $user->rename('alice2', self::now()->modify('+1 hour'));
+        self::users()->save($user);
+        self::reload();
+
+        // When
+        $found = self::users()->find($user->id) ?? static::fail('The user was not stored.');
+
+        // Then
+        static::assertSame(2, $found->version);
+    }
+
     #[Test]
     public function whatItsSourceHoldsIsWrittenOnSave(): void
     {
@@ -137,6 +156,50 @@ final class DoctrineUserRepositoryTest extends DatabaseTestCase
 
         // Then
         static::assertEquals(UserSource::upstream('https://idp.acme.example/saml', ['email']), $again->source);
+    }
+
+    /**
+     * Decision 0063
+     */
+    #[Test]
+    public function aPersonOfADirectoryComesBackNamingIt(): void
+    {
+        // Given
+        $user = User::create(
+            Uuid::v7(),
+            self::tenant(),
+            new Subject('alice-subject'),
+            'alice',
+            self::now(),
+            source: UserSource::directory('Entra ID', ['email', 'given_name']),
+        );
+        self::users()->save($user);
+        self::reload();
+
+        // When
+        $found = self::users()->find($user->id) ?? static::fail('The user was not stored.');
+
+        // Then
+        static::assertEquals(UserSource::directory('Entra ID', ['email', 'given_name']), $found->source);
+    }
+
+    /**
+     * RFC 5322 §3.4.1: an address written before a local part quoted in part was refused is read as it was written.
+     */
+    #[Test]
+    public function aPersonWhoseAddressQuotesAPartOfItsLocalPartComesBackAsWritten(): void
+    {
+        // Given
+        $john = self::user('john', 'john-subject');
+        $john->changeEmail(EmailAddress::asWritten('"john".doe@acme.example'), true, self::now());
+        self::users()->save($john);
+        self::reload();
+
+        // When
+        $found = self::users()->find($john->id) ?? static::fail('The user was not stored.');
+
+        // Then
+        static::assertSame('"john".doe@acme.example', $found->email?->value);
     }
 
     #[Test]
@@ -231,6 +294,7 @@ final class DoctrineUserRepositoryTest extends DatabaseTestCase
         $other = new TenantSynchronizer(
             new TenantFactory('https://other.test', 'other', null, new MockClock(self::now()), Predicates::wired()),
             self::managers(),
+            self::derivations(),
         )->synchronize();
         $stranger = User::create(Uuid::v7(), $other, new Subject('alice-subject'), 'alice', self::now());
         self::users()->save($stranger);
@@ -266,8 +330,8 @@ final class DoctrineUserRepositoryTest extends DatabaseTestCase
         yield 'an unknown username' => [
             static fn (UserRepositoryInterface $users): ?User => $users->findByUsername(self::tenant(), 'carol'),
         ];
-        yield 'a username in another case' => [
-            static fn (UserRepositoryInterface $users): ?User => $users->findByUsername(self::tenant(), 'ALICE'),
+        yield 'a username the profile of RFC 8265 §3.3 refuses' => [
+            static fn (UserRepositoryInterface $users): ?User => $users->findByUsername(self::tenant(), 'alice smith'),
         ];
         yield 'an unknown address' => [
             static fn (UserRepositoryInterface $users): ?User => $users->findAllByEmail(self::tenant(), new EmailAddress('carol@example.com'))[0] ?? null,

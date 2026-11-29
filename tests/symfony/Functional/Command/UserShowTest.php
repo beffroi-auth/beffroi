@@ -51,11 +51,15 @@ final class UserShowTest extends ConsoleTestCase
         yield 'local' => [UserSource::local(), 'local'];
         yield 'an upstream provider holding claims' => [
             UserSource::upstream('https://idp.acme.example/saml', ['email', 'given_name']),
-            'https://idp.acme.example/saml, holding email, given_name',
+            'upstream provider "https://idp.acme.example/saml", holding email, given_name',
         ];
         yield 'an upstream provider holding nothing' => [
             UserSource::upstream('https://idp.acme.example/saml', []),
-            'https://idp.acme.example/saml',
+            'upstream provider "https://idp.acme.example/saml"',
+        ];
+        yield 'a directory' => [
+            UserSource::directory('Entra ID', ['email', 'given_name']),
+            'directory "Entra ID", holding email, given_name',
         ];
     }
 

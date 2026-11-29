@@ -4,11 +4,15 @@ declare(strict_types=1);
 
 namespace Beffroi\Oidc\Application\Administration;
 
+use Beffroi\Core\Domain\Author\AnAdministrator;
 use Beffroi\Core\Application\Identity\PersonDescription;
+use Beffroi\Core\Application\Identity\AddressAlreadyHeldException;
 use Beffroi\Core\Application\Identity\UserAlreadyExistsException;
 use Beffroi\Core\Domain\Identity\User;
 use Beffroi\Core\Domain\Session\RequestContext;
 use Beffroi\Core\Exception\InvalidArgumentException;
+use Beffroi\Core\Exception\UsernameRefusedException;
+use Beffroi\Core\Exception\UsernameUniquenessPendingException;
 use Beffroi\Oidc\Domain\Administration\ActingAdministrator;
 use Beffroi\Oidc\Exception\PersonsBudgetSpentException;
 use Symfony\Component\Uid\Uuid;
@@ -34,6 +38,10 @@ final readonly class AdministeredDescription
      *
      * @throws InvalidArgumentException  when a member is not one an administrator says, a value is not one it holds, or the source of the person holds it
      * @throws UserAlreadyExistsException when another person of the tenant has the username said
+     * @throws UsernameRefusedException   when the username said is one RFC 8265 §3.3 refuses
+     * @throws UsernameUniquenessPendingException when a username is said before the usernames of the tenant are all
+     *                                             compared by their enforced form
+     * @throws AddressAlreadyHeldException when a person of a directory or of an upstream provider holds the address said
      * @throws PersonsBudgetSpentException when the budget of the administrator has no person left
      *
      * @return User|null the person as they now are, null when the tenant has no person of that identifier
@@ -43,7 +51,7 @@ final readonly class AdministeredDescription
         $user = $this->persons->find($administrator->tenant, $person);
         if ($user !== null) {
             $this->delivered->spend($administrator, 1, $context);
-            if ($this->description->describeByAnAdministrator($user, $said, $administrator->user->subject, $context) === []) {
+            if ($this->description->describe($user, $said, new AnAdministrator($administrator->user->subject), $context) === []) {
                 $this->delivery->to($administrator, $user, $context);
             }
         }

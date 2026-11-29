@@ -12,8 +12,10 @@ use Beffroi\Core\Bridge\Password\Algorithm\Pbkdf2Sha256;
 use Beffroi\Core\Bridge\Password\Algorithm\Pbkdf2Sha512;
 use Beffroi\Core\Domain\Credential\PasswordAlgorithmInterface;
 use Beffroi\Core\Domain\Credential\PasswordCredential;
+use function array_map;
 use Beffroi\Core\Domain\Event\AuthenticationFailed;
 use Beffroi\Core\Domain\Event\AuthenticationFailureReason;
+use Beffroi\Core\Domain\Author\TheHost;
 use Beffroi\Core\Domain\Event\AuthenticationSessionEnded;
 use Beffroi\Core\Domain\Event\PasswordRehashed;
 use Beffroi\Core\Domain\Event\UserAuthenticated;
@@ -22,6 +24,7 @@ use Beffroi\Core\Domain\Session\AuthenticationSession;
 use Beffroi\Core\Domain\Session\SessionEnd;
 use Beffroi\Core\Port\AuthenticationSessionRepositoryInterface;
 use Beffroi\Core\Port\CredentialRepositoryInterface;
+use Beffroi\Core\Port\PasswordHasherInterface;
 use Beffroi\Core\Port\UserRepositoryInterface;
 use Beffroi\Oidc\Port\InteractionRepositoryInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -57,6 +60,64 @@ final class LoginTest extends BrowserTestCase
         static::assertSame(Response::HTTP_FOUND, $response->getStatusCode(), self::string($response->getContent()));
         self::assertInteractionHeaders($response);
         static::assertSame('/login?interaction=' . $interaction, $response->headers->get('Location'));
+    }
+
+    /**
+     * RFC 8265 §3.3.4, RFC 7643 §4.1.1
+     */
+    #[Test]
+    public function aLoginUnderAnotherCaseOfTheUsernameSignsThePersonIn(): void
+    {
+        // Given
+        $user = self::userWithPassword('alice', self::PASSWORD);
+        $interaction = $this->authorize();
+
+        // When
+        $this->submitLogin($interaction, 'ALICE', self::PASSWORD);
+
+        // Then
+        static::assertTrue($this->boundSession()->user->id->equals($user->id));
+    }
+
+    /**
+     * RFC 8265 §4.2.3, RFC 7644 §5
+     */
+    #[Test]
+    public function aPasswordTypedInAnotherFormThanItWasSetInSignsThePersonIn(): void
+    {
+        // Given
+        $user = self::userWithPassword('alice', self::PASSWORD);
+        $interaction = $this->authorize();
+
+        // When
+        $this->submitLogin($interaction, 'alice', "correct\u{00A0}horse battery\u{3000}staple");
+
+        // Then
+        static::assertTrue($this->boundSession()->user->id->equals($user->id));
+    }
+
+    /**
+     * RFC 8265 §3.3.4: before beffroi:user:reindex derives the tag of a person of 0.1 again.
+     */
+    #[Test]
+    public function aPersonOf01SignsInUnderTheirUsernameAsWritten(): void
+    {
+        // Given
+        $bob = self::personOf01('Bob', 'bob');
+        self::service('test.beffroi.credentials', CredentialRepositoryInterface::class)
+            ->save(new PasswordCredential(
+                Uuid::v7(),
+                self::service('test.beffroi.users', UserRepositoryInterface::class)->find($bob->id) ?? static::fail('Bob is not stored.'),
+                self::service('test.beffroi.password_hasher', PasswordHasherInterface::class)->hash(self::PASSWORD),
+                self::now(),
+            ));
+        $interaction = $this->authorize();
+
+        // When
+        $this->submitLogin($interaction, 'Bob', self::PASSWORD);
+
+        // Then
+        static::assertTrue($this->boundSession()->user->id->equals($bob->id));
     }
 
     /**
@@ -319,6 +380,43 @@ final class LoginTest extends BrowserTestCase
         static::assertSame('alice', $failures[0]->identifier);
         static::assertTrue($failures[0]->user?->id->equals($user->id));
         static::assertSame('127.0.0.1', $failures[0]->context->ipAddress);
+    }
+
+    /**
+     * RFC 8265 §4.1, decision 0006
+     */
+    #[Test]
+    public function aPasswordTheProfileRefusesGoesBackToTheLoginPageLikeAWrongOne(): void
+    {
+        // Given
+        self::userWithPassword('alice', self::PASSWORD);
+        $interaction = $this->authorize();
+
+        // When
+        $this->submitLogin($interaction, 'alice', "my cat is a \u{0009}by");
+
+        // Then
+        static::assertSame('/login?interaction=' . $interaction, $this->browser->getResponse()->headers->get('Location'));
+    }
+
+    /**
+     * Decision 0065
+     */
+    #[Test]
+    public function aPasswordTheProfileRefusesIsRecordedWithAReasonOfItsOwn(): void
+    {
+        // Given
+        self::userWithPassword('alice', self::PASSWORD);
+        $interaction = $this->authorize();
+
+        // When
+        $this->submitLogin($interaction, 'alice', "my cat is a \u{0009}by");
+
+        // Then
+        static::assertSame([AuthenticationFailureReason::DisallowedCharacter], array_map(
+            static fn (AuthenticationFailed $failure): AuthenticationFailureReason => $failure->reason,
+            self::events(AuthenticationFailed::class),
+        ));
     }
 
     /**
@@ -861,10 +959,11 @@ final class LoginTest extends BrowserTestCase
         $ended = self::service('test.beffroi.sessions', AuthenticationSessionRepositoryInterface::class)
             ->find($alice->id) ?? static::fail('The session of alice is gone.');
         static::assertTrue($ended->hasEnded());
-        static::assertSame(SessionEnd::User, $ended->endedBy);
+        static::assertSame(SessionEnd::Security, $ended->endedBy);
         $endings = self::events(AuthenticationSessionEnded::class);
         static::assertCount(1, $endings);
         static::assertTrue($endings[0]->session->id->equals($alice->id));
+        static::assertEquals(new TheHost(), $endings[0]->author());
     }
 
     /**

@@ -7,6 +7,7 @@ namespace Beffroi\Core\Application\Identity;
 use Beffroi\Core\Application\Credential\ActivePassword;
 use Beffroi\Core\Application\Credential\BreachedPasswordRefusal;
 use Beffroi\Core\Application\Credential\EnrolmentRefusal;
+use Beffroi\Core\Application\Notification\ChannelChangeNotice;
 use Beffroi\Core\Domain\Credential\PasswordCredential;
 use Beffroi\Core\Domain\Credential\PlainPassword;
 use Beffroi\Core\Domain\Identity\Address;
@@ -15,15 +16,19 @@ use Beffroi\Core\Domain\Identity\Profile;
 use Beffroi\Core\Domain\Identity\Subject;
 use Beffroi\Core\Domain\Identity\User;
 use Beffroi\Core\Domain\Identity\UserSource;
+use Beffroi\Core\Domain\Notification\ChannelSnapshot;
 use Beffroi\Core\Domain\Tenant\Tenant;
 use Beffroi\Core\Exception\CredentialEnrolmentFailedException;
 use Beffroi\Core\Exception\InvalidArgumentException;
+use Beffroi\Core\Exception\UsernameRefusedException;
+use Beffroi\Core\Exception\UsernameUniquenessPendingException;
 use Beffroi\Core\Exception\PasswordRefusedException;
 use Beffroi\Core\Port\ClaimsInterface;
 use Beffroi\Core\Port\CredentialRepositoryInterface;
 use Beffroi\Core\Port\UuidGeneratorInterface;
 use Beffroi\Core\Port\PasswordHasherInterface;
 use Beffroi\Core\Port\UserRepositoryInterface;
+use DateTimeImmutable;
 use Psr\Clock\ClockInterface;
 use SensitiveParameter;
 use function trim;
@@ -40,11 +45,20 @@ final readonly class UserProvisioner
         private UuidGeneratorInterface $uuids,
         private ClockInterface $clock,
         private ClaimsInterface $claims,
+        private ChannelChangeNotice $channelChanges,
     ) {
     }
 
     /**
+     * A person created whole, at the one instant a unit that creates them gives, is at the first version and was last
+     * changed when created (RFC 7643 §3.1).
+     *
+     * @param ?string $phoneNumber not verified
+     *
      * @throws UserAlreadyExistsException
+     * @throws UsernameRefusedException
+     * @throws UsernameUniquenessPendingException
+     * @throws InvalidArgumentException when the phone number is not plain text
      */
     public function create(
         Tenant $tenant,
@@ -53,6 +67,9 @@ final readonly class UserProvisioner
         bool $emailVerified = false,
         ?Subject $subject = null,
         ?UserSource $source = null,
+        ?DateTimeImmutable $now = null,
+        ?Profile $profile = null,
+        ?string $phoneNumber = null,
     ): User {
         $username = trim($username);
         if ($this->users->findByUsername($tenant, $username) !== null) {
@@ -62,7 +79,18 @@ final readonly class UserProvisioner
         if ($this->users->findBySubject($tenant, $subject) !== null) {
             throw UserAlreadyExistsException::subject($subject->value);
         }
-        $user = User::create($this->uuids->timeOrdered(), $tenant, $subject, $username, $this->clock->now(), $email, $emailVerified, $source);
+        $user = User::create(
+            $this->uuids->timeOrdered(),
+            $tenant,
+            $subject,
+            $username,
+            $now ?? $this->clock->now(),
+            $email,
+            $emailVerified,
+            $source,
+            $profile,
+            $phoneNumber,
+        );
         $this->users->save($user);
 
         return $user;
@@ -83,6 +111,7 @@ final readonly class UserProvisioner
             $this->claims->named($name)?->field()->assertHolds($value);
         }
         $now = $this->clock->now();
+        $channels = ChannelSnapshot::of($user);
         // The one change the user can refuse comes first.
         if (! $source->holds('phone_number')) {
             $user->changePhoneNumber($phoneNumber, $phoneNumberVerified, $now);
@@ -98,6 +127,7 @@ final readonly class UserProvisioner
             $user->changeAddress($address, $now);
         }
         $this->users->save($user);
+        $this->channelChanges->tell($channels, $user, $now);
 
         return $user;
     }
