@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Beffroi\Oidc\Application\Client\Registration;
 
+use Beffroi\Oidc\Domain\Client\Metadata\ClientMetadataSourceInterface;
 use Beffroi\Oidc\Domain\Client\Metadata\GrantedMembers;
-use Beffroi\Oidc\Domain\Client\Metadata\SentMembersInterface;
 
 /**
  * What a mode of registration answers once it authorised a registration (decision 0009): what it puts in front of the
@@ -16,7 +16,7 @@ use Beffroi\Oidc\Domain\Client\Metadata\SentMembersInterface;
 final readonly class AuthorizedRegistration
 {
     /**
-     * @param list<SentMembersInterface> $inFront in the order they win; empty for a mode that reads none
+     * @param list<ClientMetadataSourceInterface> $inFront in the order they win; empty for a mode that reads none
      */
     public function __construct(
         public array $inFront = [],

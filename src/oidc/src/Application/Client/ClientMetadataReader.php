@@ -140,7 +140,8 @@ final readonly class ClientMetadataReader
         'initiate_login_uri',
         'software_id',
         'software_version',
-        // Never read as metadata: listed so that a tenant whose mode reads no statement ignores it.
+        // Never read as metadata: kept as sent, so that a registration answers unmodified the statement it was read
+        // with (RFC 7591 section 3.2.1).
         'software_statement',
         ...CertificateIdentities::NAMES,
     ];
@@ -162,7 +163,7 @@ final readonly class ClientMetadataReader
     }
 
     /**
-     * @return list<string> the members of $metadata this provider does not understand
+     * @return list<string>
      */
     public function unknownIn(ClientMetadata $metadata): array
     {

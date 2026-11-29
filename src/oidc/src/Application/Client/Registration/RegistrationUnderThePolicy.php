@@ -66,7 +66,7 @@ final readonly class RegistrationUnderThePolicy
     }
 
     /**
-     * @param list<SentMembersInterface> $inFront
+     * @param list<ClientMetadataSourceInterface> $inFront
      * @param array<string, mixed> $members
      *
      * @throws UnreadableClientMetadataException
@@ -83,11 +83,12 @@ final readonly class RegistrationUnderThePolicy
     ): KeptRegistration {
         $sent = [...$inFront, new RegisteredMembers($members)];
         $ignored = $this->reader->unknownIn(new ClientMetadata($sent));
-        if ($ignored !== []) {
-            $understood = static fn (SentMembersInterface $source): SentMembersInterface => $source->without($ignored);
-            $inFront = array_map($understood, $inFront);
-            $sent = array_map($understood, $sent);
-        }
+        // A source of another kind keeps what it carries, and the reader refuses what it does not understand.
+        $understood = static fn (ClientMetadataSourceInterface $source): ClientMetadataSourceInterface => $source instanceof SentMembersInterface
+            ? $source->without($ignored)
+            : $source;
+        $inFront = array_map($understood, $inFront);
+        $sent = array_map($understood, $sent);
 
         $registered = new ClientMetadata([...$sent, new SpecifiedDefaults()]);
         $method = $this->reader->authenticationMethodOf($clientId, $registered);

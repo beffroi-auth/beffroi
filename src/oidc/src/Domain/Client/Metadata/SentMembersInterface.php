@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Beffroi\Oidc\Domain\Client\Metadata;
 
+use Beffroi\Oidc\Exception\InvalidClientMetadataException;
+
 /**
  * RFC 7591 §2
  *
@@ -13,7 +15,11 @@ namespace Beffroi\Oidc\Domain\Client\Metadata;
 interface SentMembersInterface extends ClientMetadataSourceInterface
 {
     /**
+     * Of the same kind, so that what the provider believes of its members does not change.
+     *
      * @param list<string> $members
+     *
+     * @throws InvalidClientMetadataException
      */
-    public function without(array $members): self;
+    public function without(array $members): static;
 }

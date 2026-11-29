@@ -15,7 +15,7 @@ use Beffroi\Core\Domain\Tenant\Tenant;
 use Beffroi\Oidc\Domain\Client\Metadata\AssignedMembers;
 use Beffroi\Oidc\Domain\Client\Metadata\AttestedMembers;
 use Beffroi\Oidc\Domain\Client\Metadata\ClientMetadata;
-use Beffroi\Oidc\Domain\Client\Metadata\SentMembersInterface;
+use Beffroi\Oidc\Domain\Client\Metadata\ClientMetadataSourceInterface;
 use Beffroi\Oidc\Domain\Client\Metadata\GrantedMembers;
 use Beffroi\Oidc\Domain\Client\Metadata\RegisteredMembers;
 use Beffroi\Oidc\Domain\Client\Metadata\SpecifiedDefaults;
@@ -117,7 +117,7 @@ final class ClientRecord implements ClassifiedFieldsInterface
     /**
      * @throws InvalidClientMetadataException
      *
-     * @return list<SentMembersInterface>
+     * @return list<ClientMetadataSourceInterface>
      */
     public function attestation(): array
     {

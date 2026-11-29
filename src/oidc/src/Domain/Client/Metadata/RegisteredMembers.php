@@ -34,7 +34,7 @@ final readonly class RegisteredMembers implements SelfAssertedMembersInterface, 
         return $this->members;
     }
 
-    public function without(array $members): self
+    public function without(array $members): static
     {
         return new self(array_diff_key($this->members, array_flip($members)));
     }
