@@ -119,7 +119,7 @@ final class EmailAddressTest extends TestCase
     }
 
     /**
-     * RFC 6532 §3.1: a local part quoted in part is folded as written, as a build before its refusal folded it.
+     * RFC 6532 §3.1: a local part quoted in part is folded as written, its quotes kept.
      */
     #[Test]
     #[DataProvider('provideFoldsOfLocalPartsQuotedInPart')]

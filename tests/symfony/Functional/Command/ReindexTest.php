@@ -242,7 +242,7 @@ final class ReindexTest extends ConsoleTestCase
     }
 
     /**
-     * RFC 6532 §3.1: as a build before its refusal folded it.
+     * RFC 6532 §3.1: its local part folded as written, its quotes kept.
      */
     #[Test]
     public function aPersonWhoseAddressQuotesAPartOfItsLocalPartIsFoundByItAsWritten(): void
