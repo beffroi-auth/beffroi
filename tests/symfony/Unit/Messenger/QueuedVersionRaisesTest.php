@@ -51,7 +51,10 @@ final class QueuedVersionRaisesTest extends TestCase
     {
         // Given
         $tenant = Fixtures::tenant();
-        $groups = [new Group(Uuid::v7(), $tenant, 'first', GroupSource::Local, Fixtures::now()), new Group(Uuid::v7(), $tenant, 'second', GroupSource::Local, Fixtures::now())];
+        $groups = [
+            new Group(Uuid::v7(), $tenant, 'first', GroupSource::Local, Fixtures::now()),
+            new Group(Uuid::v7(), $tenant, 'second', GroupSource::Local, Fixtures::now()),
+        ];
         $at = new DateTimeImmutable('2026-09-15 11:00:00');
 
         // When
