@@ -14,6 +14,8 @@ use Beffroi\Oidc\Domain\Scope\Scopes;
 use Beffroi\Oidc\Tests\Fixture\AuthorizationDetailTypes;
 use Beffroi\Oidc\Tests\Fixture\Clients;
 use DateTimeImmutable;
+use Beffroi\Oidc\Domain\Client\ClientPresentation;
+use Beffroi\Oidc\Domain\Client\LanguageTagged;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -129,14 +131,40 @@ final class ConsentQuestionTest extends TestCase
         yield 'a name it does not hold' => ['gateway', false];
     }
 
-    private static function consent(DateTimeImmutable $grantedAt): Consent
+    /**
+     * RFC 7591 §2.2
+     */
+    #[Test]
+    #[DataProvider('provideNamesInALanguage')]
+    public function theNameTypedAdmitsTheApplicationsWhoseNameShownToThePersonHoldsIt(string $typed, bool $admitted): void
+    {
+        // Given
+        $consent = self::consent(Fixtures::now(), new ClientPresentation(new LanguageTagged('Single page application', [
+            'fr' => 'Application monopage',
+        ])));
+
+        // When / Then
+        static::assertSame($admitted, new ConsentQuestion(applicationName: $typed, locale: 'fr')->admits($consent));
+    }
+
+    /**
+     * @return iterable<string, array{string, bool}>
+     */
+    public static function provideNamesInALanguage(): iterable
+    {
+        yield 'a part of the name in the language of the person' => ['monopage', true];
+        yield 'a part of the name without a tag' => ['single page', true];
+        yield 'a name it does not hold in either' => ['gateway', false];
+    }
+
+    private static function consent(DateTimeImmutable $grantedAt, ?ClientPresentation $presentation = null): Consent
     {
         $user = Fixtures::user();
 
         return new Consent(
             Uuid::v7(),
             $user,
-            Clients::public($user->tenant),
+            Clients::public($user->tenant, presentation: $presentation),
             new Scopes([Scope::openid(), new Scope('email')]),
             $grantedAt,
             AuthorizationDetailTypes::details(),

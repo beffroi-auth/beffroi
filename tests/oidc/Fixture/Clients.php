@@ -268,6 +268,7 @@ final class Clients
         array $defaultAcrValues = [],
         ?int $defaultMaxAge = null,
         ?SignatureAlgorithmInterface $backchannelAuthenticationRequestSigning = null,
+        ?ClientPresentation $presentation = null,
     ): Client {
         $method ??= Methods::clientSecretBasic();
         $keepsASecret = $method instanceof SecretBearingMethodInterface;
@@ -276,7 +277,7 @@ final class Clients
             $tenant,
             new ClientRegistration(
                 $clientId,
-                new ClientPresentation('Payment terminal at the counter'),
+                $presentation ?? new ClientPresentation('Payment terminal at the counter'),
                 $method,
                 $keepsASecret,
                 $redirectUris,
@@ -401,12 +402,13 @@ final class Clients
         array $postLogoutRedirectUris = [],
         ?Scopes $allowedScopes = null,
         ?int $defaultMaxAge = null,
+        ?ClientPresentation $presentation = null,
     ): Client {
         return new Client(
             $tenant,
             new ClientRegistration(
                 $clientId,
-                new ClientPresentation('Single page application'),
+                $presentation ?? new ClientPresentation('Single page application'),
                 Methods::none(),
                 false,
                 $redirectUris ?? [new RedirectUri('https://spa.example/callback')],

@@ -50,6 +50,7 @@ use Beffroi\Oidc\Tests\Fixture\RecordingPendingApprovalNotifier;
 use Beffroi\Oidc\Tests\Fixture\RequestObjects;
 use Beffroi\Oidc\Tests\Fixture\Secrets;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Beffroi\Oidc\Domain\Client\ClientPresentation;
 use Beffroi\Oidc\Domain\Client\LanguageTagged;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -205,13 +206,24 @@ final class BackchannelAuthenticationHandlerTest extends TestCase
     #[Test]
     public function theUserItNamesIsToldTheNameOfTheClientInEachLanguageItRegistered(): void
     {
+        // Given
+        $names = new LanguageTagged('Payment terminal at the counter', [
+            'fr' => 'Terminal de paiement au comptoir',
+        ]);
+        $this->clients->save(Clients::backchannel(
+            $this->tenant,
+            $this->hasher->hash(Clients::SECRET),
+            'terminal-named-in-french',
+            presentation: new ClientPresentation($names),
+        ));
+
         // When
-        $this->ask([
+        $this->askAs('terminal-named-in-french', [
             'binding_message' => 'Payment of 42 euros',
         ]);
 
         // Then
-        static::assertEquals(new LanguageTagged('Payment terminal at the counter'), $this->notifier->told[0]->clientNames);
+        static::assertEquals($names, $this->notifier->told[0]->clientNames);
     }
 
     /**

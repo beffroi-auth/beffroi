@@ -12,7 +12,10 @@ use Beffroi\Core\Tests\Fixture\Algorithms;
 use Beffroi\Oidc\Domain\Client\ResponseFormat;
 use Beffroi\Oidc\Application\Client\ClientAuthenticationMethods;
 use Beffroi\Oidc\Application\Client\ClientMetadataReader;
+use Beffroi\Core\Tests\Fixture\Fixtures;
+use Beffroi\Oidc\Domain\Client\ClientRecord;
 use Beffroi\Oidc\Domain\Client\ClientUri;
+use Beffroi\Oidc\Domain\Secret\DrawnSecret;
 use Beffroi\Oidc\Domain\Client\Metadata\AttestedMembers;
 use Beffroi\Oidc\Domain\Client\Metadata\ClientMetadata;
 use Beffroi\Oidc\Domain\Client\Metadata\DeclaredMembers;
@@ -37,6 +40,7 @@ use function implode;
 use function range;
 use function sprintf;
 use function str_repeat;
+use Symfony\Component\Uid\Uuid;
 
 /**
  * RFC 7591 §2, OIDC Registration §2
@@ -1052,6 +1056,15 @@ final class ClientMetadataReaderTest extends TestCase
             'client_name#fr',
             'must be plain text of at most 100 characters',
         ];
+        yield 'an empty name in a language' => [
+            [
+                'redirect_uris' => ['https://rp.example/cb'],
+                'client_name#fr' => '',
+            ],
+            InvalidClientMetadataException::class,
+            'client_name#fr',
+            'The client_name#fr option of the client "drawn" is a name, and no name is empty.',
+        ];
         yield 'a page in a language that is no URI' => [
             [
                 'redirect_uris' => ['https://rp.example/cb'],
@@ -1794,6 +1807,122 @@ final class ClientMetadataReaderTest extends TestCase
     }
 
     /**
+     * RFC 7591 §2.2, §3.1.1
+     */
+    #[Test]
+    public function aNameTheClientSendsInALanguageGivesWayToTheNameAnAuthoritySigned(): void
+    {
+        // When
+        $registration = self::attested(
+            [
+                'client_name' => 'Acme Budget',
+            ],
+            [
+                'client_name#fr' => 'Budget de confiance',
+            ],
+        );
+
+        // Then
+        static::assertSame('Acme Budget', $registration->presentation->in('fr')->name);
+    }
+
+    /**
+     * RFC 7591 §2.2, §3.1.1
+     */
+    #[Test]
+    #[DataProvider('providePages')]
+    public function aPageTheClientSendsInALanguageGivesWayToThePageAnAuthoritySigned(string $member): void
+    {
+        // When
+        $registration = self::attested(
+            [
+                $member => 'https://cdn.rp.example/' . $member,
+            ],
+            [
+                $member . '#fr' => 'https://rp.example/fr/' . $member,
+            ],
+        );
+
+        // Then
+        static::assertSame('https://cdn.rp.example/' . $member, (string) self::pageOf($registration, $member, 'fr'));
+    }
+
+    /**
+     * RFC 7591 §2.2, §3.1.1
+     */
+    #[Test]
+    public function aNameTheClientSendsGivesWayToTheNameAnAuthoritySignedInALanguage(): void
+    {
+        // When
+        $registration = self::attested(
+            [
+                'client_name#fr' => 'Budget de confiance',
+            ],
+            [
+                'client_name' => 'A name the client chose',
+            ],
+        );
+
+        // Then
+        static::assertSame('attested', $registration->presentation->name);
+    }
+
+    /**
+     * RFC 7591 §2.2, §2.3
+     */
+    #[Test]
+    public function aClientReadBackKeepsTheNameItsStatementSignedInEveryLanguage(): void
+    {
+        // Given
+        $record = new ClientRecord(
+            Uuid::v7(),
+            Fixtures::tenant(),
+            'attested',
+            [
+                'redirect_uris' => ['https://rp.example/cb'],
+                'client_name' => 'Acme Budget',
+                'client_name#fr' => 'Budget de confiance',
+            ],
+            [],
+            null,
+            DrawnSecret::digestOf('a-registration-access-token'),
+            Fixtures::now(),
+            attested: [
+                'client_name' => 'Acme Budget',
+            ],
+        );
+
+        // When
+        $registration = Registrations::reader()->read('attested', $record->asRegistered(), true);
+
+        // Then
+        static::assertSame('Acme Budget', $registration->presentation->in('fr')->name);
+    }
+
+    /**
+     * RFC 7591 §2.2, decision 0061
+     */
+    #[Test]
+    public function theLanguagesOfAMemberAreCountedBeforeAnyIsRead(): void
+    {
+        // Given
+        $members = [
+            'redirect_uris' => ['https://rp.example/cb'],
+            'client_name#x-0' => "Not\u{202E}plain",
+        ];
+        foreach (range(1, ClientMetadataReader::MOST_VALUES) as $language) {
+            $members['client_name#x-' . $language] = 'A name';
+        }
+
+        // Then
+        $this->expectException(InvalidClientMetadataException::class);
+        $this->expectExceptionMessageIs('The client "drawn" registers its client_name in 100 languages at most.');
+
+        // When
+        self::read($members);
+    }
+
+    /**
      * RFC 7591 §2.2, decision 0061
      */
     #[Test]
@@ -1843,6 +1972,26 @@ final class ClientMetadataReaderTest extends TestCase
     private static function uris(int $count): array
     {
         return array_map(static fn (int $index): string => 'https://rp.example/cb/' . $index, range(1, $count));
+    }
+
+    /**
+     * @param array<string, mixed> $signed
+     * @param array<string, mixed> $sent
+     */
+    private static function attested(array $signed, array $sent): ClientRegistration
+    {
+        return Registrations::reader()->read(
+            'attested',
+            new ClientMetadata([
+                new AttestedMembers($signed),
+                new RegisteredMembers([
+                    'redirect_uris' => ['https://rp.example/cb'],
+                    ...$sent,
+                ]),
+                new SpecifiedDefaults(),
+            ]),
+            true,
+        );
     }
 
     /**
