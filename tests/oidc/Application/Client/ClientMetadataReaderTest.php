@@ -319,6 +319,25 @@ final class ClientMetadataReaderTest extends TestCase
     }
 
     /**
+     * RFC 7591 §2
+     */
+    #[Test]
+    public function itNamesTheMembersItDoesNotUnderstand(): void
+    {
+        // Given
+        $metadata = self::registered([
+            'redirect_uris' => ['https://rp.example/cb'],
+            'a_member_of_a_later_specification' => 'anything',
+        ]);
+
+        // When
+        $unknown = Registrations::reader()->unknownIn($metadata);
+
+        // Then
+        static::assertSame(['a_member_of_a_later_specification'], $unknown);
+    }
+
+    /**
      * RFC 7591 §3.2.2
      *
      * @param array<string, mixed> $members

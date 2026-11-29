@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Beffroi\Oidc\Application\Client\Registration;
 
+use function array_map;
 use function array_reverse;
+use function implode;
 use function sprintf;
 use Beffroi\Core\Domain\Tenant\Tenant;
 use Beffroi\Core\Port\PasswordHasherInterface;
@@ -18,13 +20,16 @@ use Beffroi\Oidc\Domain\Client\Metadata\ClientMetadata;
 use Beffroi\Oidc\Domain\Client\Metadata\ClientMetadataSourceInterface;
 use Beffroi\Oidc\Domain\Client\Metadata\GrantedMembers;
 use Beffroi\Oidc\Domain\Client\Metadata\RegisteredMembers;
+use Beffroi\Oidc\Domain\Client\Metadata\SentMembersInterface;
 use Beffroi\Oidc\Domain\Client\Metadata\SpecifiedDefaults;
 use Beffroi\Oidc\Domain\Client\Registration\ClientRegistrationPolicy;
 use Beffroi\Oidc\Exception\InvalidClientMetadataException;
 use Beffroi\Oidc\Exception\UnreadableClientMetadataException;
+use Psr\Log\LoggerInterface;
+use Psr\Log\NullLogger;
 
 /**
- * RFC 7591 §3.1, RFC 7592 §2.2
+ * RFC 7591 §2, §3.1, RFC 7592 §2.2
  *
  * A creation and a replacement both go through this alone, so an update reaches nothing a registration could not.
  */
@@ -39,6 +44,7 @@ final readonly class RegistrationUnderThePolicy
         private RegistrationHeldToItsSector $sector,
         private SecretDrawer $secrets,
         private PasswordHasherInterface $hasher,
+        private LoggerInterface $logger = new NullLogger(),
     ) {
     }
 
@@ -60,7 +66,7 @@ final readonly class RegistrationUnderThePolicy
     }
 
     /**
-     * @param list<ClientMetadataSourceInterface> $inFront
+     * @param list<SentMembersInterface> $inFront
      * @param array<string, mixed> $members
      *
      * @throws UnreadableClientMetadataException
@@ -76,6 +82,12 @@ final readonly class RegistrationUnderThePolicy
         bool $administration = false,
     ): KeptRegistration {
         $sent = [...$inFront, new RegisteredMembers($members)];
+        $ignored = $this->reader->unknownIn(new ClientMetadata($sent));
+        if ($ignored !== []) {
+            $understood = static fn (SentMembersInterface $source): SentMembersInterface => $source->without($ignored);
+            $inFront = array_map($understood, $inFront);
+            $sent = array_map($understood, $sent);
+        }
 
         $registered = new ClientMetadata([...$sent, new SpecifiedDefaults()]);
         $method = $this->reader->authenticationMethodOf($clientId, $registered);
@@ -99,6 +111,12 @@ final readonly class RegistrationUnderThePolicy
         $this->tenantOffer->assertHolds($tenant, $registration, $metadata);
         $this->tenantKeys->assertHolds($tenant, $registration, $metadata);
         $this->sector->assertHolds($registration, $metadata);
+        if ($ignored !== []) {
+            $this->logger->notice('The client "{client_id}" sent members this provider does not understand, left out of its registration (RFC 7591 section 2): {members}', [
+                'client_id' => $clientId,
+                'members' => implode(', ', $ignored),
+            ]);
+        }
 
         return new KeptRegistration(
             self::described($sent),

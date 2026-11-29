@@ -11,7 +11,7 @@ use Beffroi\Oidc\Exception\InvalidClientMetadataException;
 /**
  * RFC 7591 §2.3, §3.1.1
  */
-final readonly class AttestedMembers implements ClientMetadataSourceInterface
+final readonly class AttestedMembers implements SentMembersInterface
 {
     /**
      * RFC 7519 §4.1
@@ -44,5 +44,10 @@ final readonly class AttestedMembers implements ClientMetadataSourceInterface
     public function members(): array
     {
         return $this->members;
+    }
+
+    public function without(array $members): self
+    {
+        return new self(array_diff_key($this->members, array_flip($members)));
     }
 }
