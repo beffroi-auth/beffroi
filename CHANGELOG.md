@@ -66,6 +66,10 @@ All notable changes to this project are documented in this file, in reverse chro
   another package that puts its own source in front of the request still has what it carries read strictly.
 - `beffroi/beffroi`: a registration or a replacement whose body is a JSON array is refused as a body that is no JSON
   object (RFC 7591 section 3.1), where it was read as an object whose members are named by numbers.
+- `beffroi/oidc`: a client registered on a software statement is read back with what the statement signed in front
+  of what it sent, as it was read at its registration: a `client_uri`, `logo_uri`, `policy_uri` or `tos_uri` an
+  authority attests counts wherever it is (RFC 7591 sections 2.3 and 5), where it was read back as self-asserted and
+  shown as absent off the hosts of the redirect URIs.
 
 ## 0.1.0 - 2026-11-26
 
