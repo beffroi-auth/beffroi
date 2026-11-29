@@ -235,6 +235,30 @@ final class RedirectUriTest extends TestCase
     }
 
     /**
+     * RFC 8252 §7.1
+     */
+    #[Test]
+    #[DataProvider('provideSchemesOfAUri')]
+    public function itSaysWhetherItIsOfAPrivateUseScheme(string $value, bool $privateUse): void
+    {
+        // Given
+        $uri = new RedirectUri($value);
+
+        // When / Then
+        static::assertSame($privateUse, $uri->isOfAPrivateUseScheme());
+    }
+
+    /**
+     * @return iterable<string, array{string, bool}>
+     */
+    public static function provideSchemesOfAUri(): iterable
+    {
+        yield 'a private-use scheme' => [self::PRIVATE_USE, true];
+        yield 'https' => ['https://rp.example/callback', false];
+        yield 'plain HTTP on a loopback literal' => ['http://127.0.0.1/callback', false];
+    }
+
+    /**
      * RFC 8252 §7.3
      */
     #[Test]

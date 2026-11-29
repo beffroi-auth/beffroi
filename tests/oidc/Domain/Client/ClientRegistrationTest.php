@@ -515,6 +515,7 @@ final class ClientRegistrationTest extends TestCase
         yield 'localhost' => ['http://localhost:53127/callback'];
         yield 'the IPv4 literal' => ['http://127.0.0.1:53127/callback'];
         yield 'the IPv6 literal' => ['http://[::1]:53127/callback'];
+        yield 'a private-use scheme (RFC 8252 section 7.1)' => ['com.example.app:/oauth2redirect/example-provider'];
     }
 
     /**
@@ -527,7 +528,7 @@ final class ClientRegistrationTest extends TestCase
         // Then
         $this->expectException(InvalidRedirectUriException::class);
         $this->expectExceptionMessageIs(sprintf(
-            'The client "native-app" is a native application and registers "%s": a native client sends its browser back in plain HTTP to localhost, 127.0.0.1 or [::1] (OIDC Registration section 2).',
+            'The client "native-app" is a native application and registers "%s": a native client is sent back to a URI of a private-use scheme, or in plain HTTP to localhost, 127.0.0.1 or [::1] (OIDC Registration section 2).',
             $redirectUri,
         ));
 
@@ -555,7 +556,7 @@ final class ClientRegistrationTest extends TestCase
     {
         // Then
         $this->expectException(InvalidRedirectUriException::class);
-        $this->expectExceptionMessageIs('The client "native-app" is a native application and registers "https://app.example/callback": a native client sends its browser back in plain HTTP to localhost, 127.0.0.1 or [::1] (OIDC Registration section 2).');
+        $this->expectExceptionMessageIs('The client "native-app" is a native application and registers "https://app.example/callback": a native client is sent back to a URI of a private-use scheme, or in plain HTTP to localhost, 127.0.0.1 or [::1] (OIDC Registration section 2).');
 
         // When
         new ClientRegistration(
@@ -588,6 +589,47 @@ final class ClientRegistrationTest extends TestCase
 
         // When / Then
         static::assertTrue($registration->hasRedirectUri('http://127.0.0.1:53127/callback'));
+    }
+
+    /**
+     * OIDC Registration §2, RFC 8252 §7.1
+     */
+    #[Test]
+    public function aPublicNativeClientIsSentBackToAPrivateUseScheme(): void
+    {
+        // Given
+        $registration = new ClientRegistration(
+            'native-app',
+            new ClientPresentation('Native application'),
+            Methods::none(),
+            false,
+            [new RedirectUri('com.example.app:/oauth2redirect/example-provider')],
+            Shapes::jwt(),
+            applicationType: new NativeApplication(),
+        );
+
+        // When / Then
+        static::assertTrue($registration->hasRedirectUri('com.example.app:/oauth2redirect/example-provider'));
+    }
+
+    /**
+     * RFC 8252 §7.1, OIDC Registration §2
+     */
+    #[Test]
+    public function aWebClientMayBeSentBackToAPrivateUseScheme(): void
+    {
+        // Given
+        $registration = new ClientRegistration(
+            'web-app',
+            new ClientPresentation('Web application'),
+            Methods::clientSecretBasic(),
+            true,
+            [new RedirectUri('com.example.app:/oauth2redirect/example-provider')],
+            Shapes::jwt(),
+        );
+
+        // When / Then
+        static::assertTrue($registration->hasRedirectUri('com.example.app:/oauth2redirect/example-provider'));
     }
 
     /**

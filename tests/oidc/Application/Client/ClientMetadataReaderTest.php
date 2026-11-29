@@ -761,7 +761,7 @@ final class ClientMetadataReaderTest extends TestCase
             ],
             InvalidRedirectUriException::class,
             'redirect_uris',
-            'The client "drawn" is a native application and registers "https://rp.example/cb": a native client sends its browser back in plain HTTP to localhost, 127.0.0.1 or [::1] (OIDC Registration section 2).',
+            'The client "drawn" is a native application and registers "https://rp.example/cb": a native client is sent back to a URI of a private-use scheme, or in plain HTTP to localhost, 127.0.0.1 or [::1] (OIDC Registration section 2).',
         ];
         yield 'no signature on the assertions of a method that signs none yet' => [
             [
