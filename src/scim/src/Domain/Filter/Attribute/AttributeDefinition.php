@@ -99,8 +99,9 @@ final readonly class AttributeDefinition
     }
 
     /**
-     * P-11: a value of a person the database answers an equality on, sealed under a blind index or a membership of a
-     * group, which never decides whether a filter is refused.
+     * P-11: a value of a person the database answers an equality on, an address sealed under a blind index or a
+     * membership of a group: an equality on it never decides which candidates are counted or opened. A membership is
+     * kept in clear, and counted in number for the values a filter compares (section 7).
      */
     public function personal(): self
     {

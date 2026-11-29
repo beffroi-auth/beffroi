@@ -62,7 +62,7 @@ final class Representation
 
     /**
      * The bytes of the strings the path reads, which a filter counts before it folds them (section 7): their size,
-     * which the directory wrote, never whether they match.
+     * which the directory wrote, and a person whose size a refusal reads is an act (P-11).
      */
     public function bytes(AttributePath $path): int
     {

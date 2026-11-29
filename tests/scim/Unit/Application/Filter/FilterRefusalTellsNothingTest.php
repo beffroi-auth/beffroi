@@ -63,6 +63,31 @@ final class FilterRefusalTellsNothingTest extends TestCase
     }
 
     /**
+     * P-11, section 7: within the bounds, a filter that matches nobody whoever holds the address is answered alike,
+     * and writes no act
+     */
+    #[Test]
+    public function aFilterWithinTheBoundsIsAnsweredAlikeWhoeverHoldsTheAddress(): void
+    {
+        // Given
+        $filter =
+            '(emails.value eq "'
+            . OracleDirectory::ADDRESS
+            . '" or meta.created lt "2020-01-01T00:00:21Z") and emails['
+            . implode(' and ', array_fill(0, 38, 'display eq "zz"'))
+            . ']';
+        $answers = [];
+
+        // When
+        foreach ([5, 17, 23] as $holder) {
+            $answers[] = self::answer($holder, $filter);
+        }
+
+        // Then
+        static::assertSame([['0 persons', 0], ['0 persons', 0], ['0 persons', 0]], $answers);
+    }
+
+    /**
      * @return array{string, int} the keyword of the refusal or the persons matched, and the acts written
      */
     private static function answer(int $holder, string $filter): array
@@ -71,7 +96,7 @@ final class FilterRefusalTellsNothingTest extends TestCase
         try {
             $filtered = new ResourceFilter($resources, $resources)->filter(ExampleDirectory::NAME, ExampleDirectory::users(), $filter);
         } catch (ScimRefusedException $refusal) {
-            return [$refusal->error->scimType->value ?? '', 0];
+            return [$refusal->error->scimType->value ?? '', count($refusal->acts)];
         }
 
         return [sprintf('%d persons', $filtered->total()), count($filtered->acts())];

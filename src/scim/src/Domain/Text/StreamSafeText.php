@@ -25,13 +25,11 @@ final readonly class StreamSafeText
         if (preg_match('/[^\x00-\x7F]/', $text) !== 1) {
             return true;
         }
+        $decompositions = [];
         $run = 0;
         foreach (mb_str_split($text) as $character) {
-            // NFKD of each code point alone: the reordering of the whole string moves non-starters inside their run
-            // and changes no run's length, and a code point decomposes into four at most.
-            $decomposed = Normalizer::normalize($character, Normalizer::FORM_KD);
-            foreach (mb_str_split(is_string($decomposed) ? $decomposed : $character) as $codePoint) {
-                $run = IntlChar::getCombiningClass(mb_ord($codePoint)) === 0 ? 0 : $run + 1;
+            foreach ($decompositions[$character] ??= self::nonStarters($character) as $nonStarter) {
+                $run = $nonStarter ? $run + 1 : 0;
                 if ($run > self::NON_STARTERS) {
                     return false;
                 }
@@ -39,5 +37,22 @@ final readonly class StreamSafeText
         }
 
         return true;
+    }
+
+    /**
+     * The NFKD of one code point alone, which a run reads as the NFKD of the whole string: the reordering of the whole
+     * moves non-starters inside their run and changes no run's length.
+     *
+     * @return list<bool> whether each code point of its NFKD is a non-starter
+     */
+    private static function nonStarters(string $character): array
+    {
+        $decomposed = Normalizer::normalize($character, Normalizer::FORM_KD);
+        $nonStarters = [];
+        foreach (mb_str_split(is_string($decomposed) ? $decomposed : $character) as $codePoint) {
+            $nonStarters[] = IntlChar::getCombiningClass(mb_ord($codePoint)) !== 0;
+        }
+
+        return $nonStarters;
     }
 }

@@ -12,6 +12,7 @@ use Beffroi\Scim\Tests\Fixture\CountedColours;
 use Beffroi\Scim\Tests\Fixture\ExampleDirectory;
 use Beffroi\Scim\Tests\Fixture\FoldedRecords;
 use Beffroi\Scim\Tests\Fixture\Refusals;
+use Beffroi\Scim\Tests\Fixture\SizedRecords;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -23,6 +24,8 @@ use function str_repeat;
 final class FilterBytesFoldedTest extends TestCase
 {
     private const string ON_THE_ADDRESSES = 'addresses[formatted co "zz" or streetAddress co "zz"]';
+
+    private const string BY_A_TITLE = 'title eq "zz-nobody" or addresses[formatted eq "zz-nobody"]';
 
     /**
      * Section 7: 4 MiB folded, the records of Greek Extended and of « e » and U+0301 the external audit measured
@@ -88,5 +91,42 @@ final class FilterBytesFoldedTest extends TestCase
 
         // Then
         static::assertSame([ScimType::TooMany, ResourceFilter::TOO_MANY_BYTES, 1], [$error->scimType, $error->detail, $palette->valuesRead]);
+    }
+
+    /**
+     * P-11, section 7: each person a filter opened before its refusal is an act of that person, so that the size of
+     * a sealed title the refusal reads leaves a trace, as the external audit bisected it
+     */
+    #[Test]
+    public function eachPersonOpenedBeforeARefusalIsAnAct(): void
+    {
+        // Given
+        [$resources, $persons] = SizedRecords::before(9, 'Directrice');
+
+        // When
+        $refusal = Refusals::refusal(static fn () => new ResourceFilter($resources, $resources)->filter(
+            ExampleDirectory::NAME,
+            ExampleDirectory::users(),
+            self::BY_A_TITLE,
+        ));
+
+        // Then
+        static::assertSame([ResourceFilter::TOO_MANY_BYTES, $persons], [$refusal->error->detail, $refusal->acts]);
+    }
+
+    /**
+     * Section 7: the same persons a byte short of the title, answered, the persons opened and matched by nothing no acts
+     */
+    #[Test]
+    public function aFilterThatFoldsTheBoundWholeIsAnswered(): void
+    {
+        // Given
+        [$resources] = SizedRecords::before(10, 'Directrice');
+
+        // When
+        $filtered = new ResourceFilter($resources, $resources)->filter(ExampleDirectory::NAME, ExampleDirectory::users(), self::BY_A_TITLE);
+
+        // Then
+        static::assertSame([0, []], [$filtered->total(), $filtered->acts()]);
     }
 }

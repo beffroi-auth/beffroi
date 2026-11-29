@@ -21,8 +21,11 @@ final readonly class FilterRefusal
         return new ScimRefusedException(new ScimError(self::STATUS, ScimType::InvalidFilter, $rule));
     }
 
-    public static function tooMany(string $rule): ScimRefusedException
+    /**
+     * @param list<string> $acts the "id" of each person the filter opened before its refusal, each an act (P-11)
+     */
+    public static function tooMany(string $rule, array $acts = []): ScimRefusedException
     {
-        return new ScimRefusedException(new ScimError(self::STATUS, ScimType::TooMany, $rule));
+        return new ScimRefusedException(new ScimError(self::STATUS, ScimType::TooMany, $rule), [], $acts);
     }
 }

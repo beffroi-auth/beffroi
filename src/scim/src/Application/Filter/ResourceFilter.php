@@ -110,28 +110,33 @@ final readonly class ResourceFilter
         $read = 0;
         $folded = 0;
         $folding = self::folding($parsed);
+        // P-11: each person opened, whose record a refusal would otherwise read with no trace, is an act of it.
+        $persons = [];
         foreach ($this->candidates->open($directory, $type, $counted, $parsed->paths()) as $candidate) {
+            if ($type->isAPerson()) {
+                $persons[] = $candidate->id;
+            }
             // A resource or a membership written between the count and the reading is no reason to go past a bound.
             ++$opened;
             if ($acts && $opened > self::ACTS) {
-                throw FilterRefusal::tooMany(self::TOO_MANY_ACTS);
+                throw FilterRefusal::tooMany(self::TOO_MANY_ACTS, $persons);
             }
             if ($opened > self::CANDIDATES) {
-                throw FilterRefusal::tooMany(self::TOO_MANY_CANDIDATES);
+                throw FilterRefusal::tooMany(self::TOO_MANY_CANDIDATES, $persons);
             }
             $representation = new Representation($candidate->representation);
             foreach ($values->perValue as [$attribute]) {
                 $read += count($representation->nodes($attribute));
             }
             if (($opened * $values->perResource) > self::VALUES_COMPARED || $read > $memberships) {
-                throw FilterRefusal::tooMany(self::TOO_MANY_VALUES);
+                throw FilterRefusal::tooMany(self::TOO_MANY_VALUES, $persons);
             }
             // Counted before a value of the candidate is folded: what decides is the size of what is opened.
             foreach ($folding as $path) {
                 $folded += $representation->bytes($path);
             }
             if ($folded > self::BYTES_FOLDED) {
-                throw FilterRefusal::tooMany(self::TOO_MANY_BYTES);
+                throw FilterRefusal::tooMany(self::TOO_MANY_BYTES, $persons);
             }
             if ($parsed->matches($representation)) {
                 $matched[] = $candidate->id;
