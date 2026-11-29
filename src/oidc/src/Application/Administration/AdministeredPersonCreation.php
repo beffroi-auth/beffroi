@@ -12,6 +12,8 @@ use Beffroi\Core\Domain\Identity\EmailAddress;
 use Beffroi\Core\Domain\Identity\User;
 use Beffroi\Core\Domain\Session\RequestContext;
 use Beffroi\Core\Exception\InvalidArgumentException;
+use Beffroi\Core\Exception\UsernameRefusedException;
+use Beffroi\Core\Exception\UsernameUniquenessPendingException;
 use Beffroi\Oidc\Domain\Administration\ActingAdministrator;
 
 /**
@@ -27,8 +29,10 @@ final readonly class AdministeredPersonCreation
 
     /**
      * @throws UserAlreadyExistsException
+     * @throws UsernameRefusedException
+     * @throws UsernameUniquenessPendingException
+     * @throws InvalidArgumentException   when an absent address is said verified
      * @throws AddressAlreadyHeldException when a person of a directory or of an upstream provider holds the address
-     * @throws InvalidArgumentException    when the username is empty or longer than 255 characters
      */
     public function create(
         ActingAdministrator $administrator,

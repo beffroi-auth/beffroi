@@ -15,6 +15,8 @@ use Beffroi\Core\Domain\Identity\UserSource;
 use Beffroi\Core\Domain\Session\RequestContext;
 use Beffroi\Core\Domain\Tenant\Tenant;
 use Beffroi\Core\Exception\InvalidArgumentException;
+use Beffroi\Core\Exception\UsernameRefusedException;
+use Beffroi\Core\Exception\UsernameUniquenessPendingException;
 use Beffroi\Core\Port\AtomicWritesInterface;
 use Beffroi\Core\Port\ClaimsInterface;
 use Beffroi\Core\Port\UserRepositoryInterface;
@@ -48,6 +50,8 @@ final readonly class DirectoryProvisioning
      * @param array<string, string> $claims by the names of OIDC Core §5.1
      *
      * @throws DirectoryProvisioningRefusedException when another person holds the username or the address
+     * @throws UsernameRefusedException when the username is one RFC 8265 §3.3 refuses
+     * @throws UsernameUniquenessPendingException when the usernames of the tenant are not all compared by their enforced form yet
      * @throws InvalidArgumentException when a claim is said in a form the profile refuses, or the number is not plain text
      */
     public function create(

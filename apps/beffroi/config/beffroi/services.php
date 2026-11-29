@@ -16,6 +16,7 @@ use App\Statistics\InstanceStatistics;
 use Beffroi\Core\Port\CanCountActiveSessionsInterface;
 use Beffroi\Core\Port\CanCountActsInterface;
 use Beffroi\Core\Port\CanCountUsersInterface;
+use Beffroi\Core\Port\ReservedUsernamesInterface;
 use Beffroi\Oidc\Application\Administration\AdministeredJournal;
 use Beffroi\Oidc\Application\Administration\AdministeredPerson;
 use Beffroi\Oidc\Application\Administration\AdministeredCredentialRevocation;
@@ -44,6 +45,7 @@ use App\Administration\RateLimitedPersonsBudget;
 use App\Doctor\ClientsSignedWithHeldKeys;
 use App\Doctor\ChainHoldsTogether;
 use App\Doctor\NotificationsLanePatience;
+use App\Doctor\UsernamesComparedByTheirForm;
 use Beffroi\Oidc\Application\Secret\SecretDrawer;
 use Beffroi\Oidc\Application\Secret\UserCodeDrawer;
 use Beffroi\Core\Port\RandomnessInterface;
@@ -238,6 +240,10 @@ use App\Key\KeysOpenedAtStart;
 use App\Key\KmsUnavailableListener;
 use App\Load\LoadBudget;
 use App\Load\LoadRefusal;
+use App\Configuration\ScimSection;
+use App\Scim\ScimAnswers;
+use App\Scim\ScimErrorListener;
+use App\Scim\ScimPathListener;
 use App\Load\LoadRefusalListener;
 use App\Load\OriginLoadListener;
 use App\Load\RateLimitedClientLoad;
@@ -1258,6 +1264,7 @@ return static function (ContainerConfigurator $container): void {
     $services->set(LaneBacklogs::class)->args([service('messenger.receiver_locator')]);
     $services->set(InstanceStatistics::class);
     $services->set(ClientsSignedWithHeldKeys::class)->arg('$sources', tagged_iterator('beffroi.oidc.client_source'))->tag('beffroi.doctor_check');
+    $services->set(UsernamesComparedByTheirForm::class)->tag('beffroi.doctor_check');
     foreach ([JournalChain::class, ClaimHistoryChain::class, DisclosureChain::class] as $chain) {
         $services->set('beffroi.doctor.chain.' . $chain, ChainHoldsTogether::class)->arg('$chain', service($chain))->tag('beffroi.doctor_check');
     }
@@ -1466,7 +1473,14 @@ return static function (ContainerConfigurator $container): void {
     $services->set(OriginLoadListener::class)->args([service('beffroi.load.' . LoadBudget::ORIGIN)]);
     $services->set(RateLimitedClientLoad::class)->args([service('beffroi.load.' . LoadBudget::CLIENT)]);
     $services->alias(ClientLoadBudgetInterface::class, RateLimitedClientLoad::class);
-    $services->set(LoadRefusal::class);
+    // The protocols whose errors are a document of their own, each while its role is on.
+    $services->set(LoadRefusal::class)->arg('$protocols', inline_service(SwitchedServices::class)->args([
+        [],
+        service(ScimSection::ROLE),
+        iterator([service(ScimSection::ANSWERS)]),
+    ]));
+    $services->set(ScimErrorListener::class)->args([service(ScimAnswers::class)]);
+    $services->set(ScimPathListener::class)->args(['%' . Plane::PARAMETER . '%', service(ScimAnswers::class)]);
     $services->set(LoadRefusalListener::class);
 
     $services->set(EntityManagers::class);
@@ -1481,6 +1495,7 @@ return static function (ContainerConfigurator $container): void {
     $services->set(DoctrineUserRepository::class);
     $services->alias(UserRepositoryInterface::class, DoctrineUserRepository::class);
     $services->alias(CanCountUsersInterface::class, DoctrineUserRepository::class);
+    $services->alias(ReservedUsernamesInterface::class, DoctrineUserRepository::class);
     $services->set(DoctrineAtomicWrites::class);
     $services->alias(AtomicWritesInterface::class, DoctrineAtomicWrites::class);
     $services->set(LockedSections::class)->args([service('lock.factory')]);

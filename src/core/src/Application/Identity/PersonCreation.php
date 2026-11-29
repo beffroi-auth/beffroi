@@ -13,6 +13,8 @@ use Beffroi\Core\Domain\Identity\UserSource;
 use Beffroi\Core\Domain\Session\RequestContext;
 use Beffroi\Core\Domain\Tenant\Tenant;
 use Beffroi\Core\Exception\InvalidArgumentException;
+use Beffroi\Core\Exception\UsernameRefusedException;
+use Beffroi\Core\Exception\UsernameUniquenessPendingException;
 use Psr\EventDispatcher\EventDispatcherInterface;
 
 /**
@@ -35,8 +37,10 @@ final readonly class PersonCreation
      * @param Subject|null $subject the subject an import brings, drawn when none is given
      *
      * @throws UserAlreadyExistsException
+     * @throws UsernameRefusedException
+     * @throws UsernameUniquenessPendingException
+     * @throws InvalidArgumentException   when an absent address is said verified
      * @throws AddressAlreadyHeldException when a person of a directory or of an upstream provider holds the address
-     * @throws InvalidArgumentException    when the username is empty or longer than 255 characters
      */
     public function create(
         Tenant $tenant,
