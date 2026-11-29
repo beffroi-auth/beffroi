@@ -6,10 +6,11 @@ namespace Beffroi\Oidc\Tests\Application\Client\Registration;
 
 use Beffroi\Core\Tests\Fixture\FakePasswordHasher;
 use Beffroi\Core\Tests\Fixture\Fixtures;
+use Beffroi\Core\Tests\Fixture\RecordingLogger;
 use Beffroi\Oidc\Application\Client\Registration\KeptRegistration;
 use Beffroi\Oidc\Domain\Client\ClientSecretInterface;
 use Beffroi\Oidc\Domain\Client\Metadata\AttestedMembers;
-use Beffroi\Oidc\Domain\Client\Metadata\SentMembersInterface;
+use Beffroi\Oidc\Domain\Client\Metadata\ClientMetadataSourceInterface;
 use Beffroi\Oidc\Domain\Client\Metadata\GrantedMembers;
 use Beffroi\Oidc\Domain\Client\Registration\ClientRegistrationPolicy;
 use Beffroi\Oidc\Domain\Scope\Scopes;
@@ -24,7 +25,6 @@ use Beffroi\Oidc\Tests\Fixture\Grants;
 use Beffroi\Oidc\Port\ServedGrantsInterface;
 use Beffroi\Oidc\Tests\Fixture\Registrations;
 use Beffroi\Oidc\Tests\Fixture\Subjects;
-use Beffroi\Saml\Tests\Fixture\RecordingLogger;
 use function array_map;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -228,6 +228,9 @@ final class RegistrationUnderThePolicyTest extends TestCase
         );
     }
 
+    /**
+     * RFC 7591 §2
+     */
     #[Test]
     public function aRegistrationThisProviderUnderstandsWhollyLogsNothing(): void
     {
@@ -620,7 +623,7 @@ final class RegistrationUnderThePolicyTest extends TestCase
 
     /**
      * @param array<string, mixed> $members
-     * @param list<SentMembersInterface> $inFront
+     * @param list<ClientMetadataSourceInterface> $inFront
      */
     private function read(
         array $members,

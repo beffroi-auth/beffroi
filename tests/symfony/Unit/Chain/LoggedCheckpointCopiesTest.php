@@ -8,7 +8,7 @@ use App\Chain\LoggedCheckpointCopies;
 use Beffroi\Core\Domain\Chain\Checkpoint;
 use Beffroi\Core\Domain\Chain\Link;
 use Beffroi\Core\Tests\Fixture\Fixtures;
-use Beffroi\Saml\Tests\Fixture\RecordingLogger;
+use Beffroi\Core\Tests\Fixture\RecordingLogger;
 use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
