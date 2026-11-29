@@ -6,7 +6,8 @@ All notable changes to this project are documented in this file, in reverse chro
 
 ### Added
 
-- Nothing.
+- `beffroi/oidc`: `ClientMetadataReader::unknownIn()` names the members of a registration the provider does not
+  understand, and `SentMembersInterface`, which `RegisteredMembers` and `AttestedMembers` implement, leaves them out.
 
 ### Changed
 
@@ -19,6 +20,9 @@ All notable changes to this project are documented in this file, in reverse chro
   queued by 0.1.0 reads back naming neither. One queued by 0.1.1 does not read back under 0.1.0: a rollback drains the
   lane of events, `async_priority_low`, first. `PushedAuthorizationRequestResolver` takes the clients of the tenant as
   its last, optional argument, and names no client without them.
+- `beffroi/oidc`: `RegistrationUnderThePolicy` takes a PSR-3 logger as its last, optional argument. What a mode of
+  registration puts in front of the members a client sent, `AuthorizedRegistration::$inFront`, and what
+  `ClientRecord::attestation()` returns, are lists of `SentMembersInterface`.
 
 ### Deprecated
 
@@ -52,6 +56,11 @@ All notable changes to this project are documented in this file, in reverse chro
   its reason, and names the client that presented the reference only when the tenant holds it (decision 0062). A
   reference of another tenant is refused as `unknown_request_uri`, so that the journal of one tenant says nothing of
   another.
+- `beffroi/oidc`, `beffroi/beffroi`: a registration, and the replacement of one, leave out the client metadata the
+  provider does not understand, in the request as in a software statement, and name it in the log, as RFC 7591
+  section 2 asks; they were refused with `invalid_client_metadata`. The response does not return what was left out.
+  A declared client with an unknown key still stops the start, and a member of the provider is still refused from a
+  client (decision 0043).
 
 ## 0.1.0 - 2026-11-26
 
