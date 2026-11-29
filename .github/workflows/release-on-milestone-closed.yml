@@ -17,12 +17,25 @@ name: "Automatic Releases"
 # to-next-minor" resolves the newest release branch locally, and the default
 # shallow clone only contains the ref that triggered the workflow.
 #
-# The repository keeps the read-only default for GITHUB_TOKEN; the release job
-# asks for the three writes it uses and no other workflow gets them. "release"
-# and "switch-default-branch-to-next-minor" do not run on GITHUB_TOKEN at all,
-# they need ORGANIZATION_ADMIN_TOKEN. What no permission can grant is the
-# opening of the merge-up pull request: "Allow GitHub Actions to create and
-# approve pull requests" is a repository setting.
+# The repository keeps the read-only default for GITHUB_TOKEN, and each job
+# here asks for the writes it uses. Only "switch-default-branch-to-next-minor"
+# runs on ORGANIZATION_ADMIN_TOKEN: changing the default branch needs
+# "administration", which GITHUB_TOKEN cannot be granted. "release" runs on
+# GITHUB_TOKEN, as "create-merge-up-pull-request" does, because part of the
+# notes each writes comes from one search of the issues and pull requests of the
+# milestone together, which GitHub answers for an installation token such as
+# GITHUB_TOKEN and refuses with a 422 to ORGANIZATION_ADMIN_TOKEN. What no
+# permission can grant is the opening of the merge-up pull request: "Allow
+# GitHub Actions to create and approve pull requests" is a repository setting.
+#
+# The tag, the pushes and the release made under GITHUB_TOKEN start no workflow,
+# every step pushing under the credentials of the checkout; a dispatch does. So
+# once the release exists, whatever the steps after it did, the job "dispatch"
+# starts image.yml and tui.yml on the tag, and gitsplit.yml on the branch of the
+# release and on the default branch: a split carries the branch it runs on and
+# every tag, and the default branch is read after the step that makes the
+# branch of the next minor the default. It alone holds "actions: write", and it
+# runs no third-party code.
 #
 # The release job runs in the environment "release", as the job of tui.yml that
 # signs SHA256SUMS does: they are the two jobs that read SIGNING_SECRET_KEY,
@@ -72,6 +85,9 @@ jobs:
       pull-requests: "write"
       issues: "write"
 
+    outputs:
+      released: ${{ steps.release.outcome == 'success' }}
+
     steps:
       - name: "Checkout"
         uses: "actions/checkout@v7"
@@ -79,12 +95,13 @@ jobs:
           fetch-depth: 0
 
       - name: "Release"
+        id: "release"
         uses: "laminas/automatic-releases@1.28.0"
         with:
           command-name: "laminas:automatic-releases:release"
         env:
           "SHELL_VERBOSITY": "3"
-          "GITHUB_TOKEN": ${{ secrets.ORGANIZATION_ADMIN_TOKEN }}
+          "GITHUB_TOKEN": ${{ secrets.GITHUB_TOKEN }}
           "SIGNING_SECRET_KEY": ${{ secrets.SIGNING_SECRET_KEY }}
           "GIT_AUTHOR_NAME": ${{ secrets.GIT_AUTHOR_NAME }}
           "GIT_AUTHOR_EMAIL": ${{ secrets.GIT_AUTHOR_EMAIL }}
@@ -132,3 +149,47 @@ jobs:
           "SIGNING_SECRET_KEY": ${{ secrets.SIGNING_SECRET_KEY }}
           "GIT_AUTHOR_NAME": ${{ secrets.GIT_AUTHOR_NAME }}
           "GIT_AUTHOR_EMAIL": ${{ secrets.GIT_AUTHOR_EMAIL }}
+
+  dispatch:
+    name: "Start what the release publishes"
+    runs-on: ubuntu-24.04
+
+    needs: "release"
+    if: "${{ !cancelled() && needs.release.outputs.released == 'true' }}"
+
+    permissions:
+      actions: "write"
+
+    steps:
+      - name: "Dispatch image.yml and tui.yml on the tag, gitsplit.yml on the branches"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ github.event.milestone.title }}
+        run: |
+          failed=0
+
+          dispatch() {
+            if gh workflow run "$1" --repo "${GITHUB_REPOSITORY}" --ref "$2"; then
+              echo "$1 dispatched on $2." >> "${GITHUB_STEP_SUMMARY}"
+            else
+              echo "::error title=$1 not dispatched on $2::Run \"gh workflow run $1 --ref $2\" once the cause is fixed."
+              failed=1
+            fi
+          }
+
+          dispatch image.yml "${VERSION}"
+          dispatch tui.yml "${VERSION}"
+
+          release_branch="${VERSION%.*}.x"
+          dispatch gitsplit.yml "${release_branch}"
+
+          if default_branch=$(gh api "repos/${GITHUB_REPOSITORY}" --jq .default_branch); then
+            if [ "${default_branch}" != "${release_branch}" ]; then
+              dispatch gitsplit.yml "${default_branch}"
+            fi
+          else
+            echo "::error title=The default branch is unread::Run \"gh workflow run gitsplit.yml --ref <default branch>\" once the cause is fixed."
+            failed=1
+          fi
+
+          exit "${failed}"

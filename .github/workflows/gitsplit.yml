@@ -1,7 +1,8 @@
 name: gitsplit
 
-# gitsplit walks every branch and tag matching the "origins" patterns of
-# .gitsplit.yml, so the checkout must be unshallow: fetch-depth: 0.
+# gitsplit splits the branch the run is started on and every tag, those of them
+# that match the "origins" patterns of .gitsplit.yml, so the checkout must be
+# unshallow: fetch-depth: 0.
 #
 # It also reads a single .gitsplit.yml, the one in the working copy, and
 # applies it to all of those references. Checking out the ref that triggered
@@ -22,18 +23,19 @@ name: gitsplit
 # mounted and left unused, as in jwt-framework.
 #
 # A closed milestone is where a release starts this: "release-on-milestone-
-# closed.yml" tags the version, creates the next maintenance branch, switches
-# the default branch of this repository to it and publishes the release. Its
-# pushes go under the credentials of its checkout, GITHUB_TOKEN, and start no
-# workflow; the publication goes under ORGANIZATION_ADMIN_TOKEN and starts
-# this one, on the tag. The split sends the tag and the new branch to the
-# mirrors with every other reference the "origins" name, and the step after
-# it is what makes a mirror look like this repository: its default branch
-# becomes the newest branch it carries, and a branch the split does not push
-# is deleted. So a mirror holds the maintained branches and the release tags
-# and nothing else, which is what the "origins" of .gitsplit.yml declare;
-# neither that list nor the list of targets is restated here, both are read
-# from that file.
+# closed.yml" tags the version, publishes the release, pushes the branch of the
+# next minor when it does not exist yet and makes it the default branch of this
+# repository. The tag, the pushes and the release it makes under GITHUB_TOKEN
+# start no workflow; its last job dispatches this one on the branch of the
+# release and on the default branch, which between them carry the commits of
+# the release, the new branch and the tag. A tag pushed by hand and a release
+# published by hand each start it on the tag, which carries the tags alone. The
+# step after the split is what makes a mirror look like this repository: its
+# default branch becomes the newest branch it carries, and a branch the split
+# does not push is deleted. So a mirror holds the maintained branches and the
+# release tags and nothing else, which is what the "origins" of .gitsplit.yml
+# declare; neither that list nor the list of targets is restated here, both are
+# read from that file.
 #
 # Runs can queue back to back, a release behind a push, so the workflow takes
 # one at a time and cancels none: two force-pushes of the same mirror at once
