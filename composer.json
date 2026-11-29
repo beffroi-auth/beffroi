@@ -104,7 +104,6 @@
         "beffroi/saml2-model": "self.version",
         "beffroi/xml-security": "self.version"
     },
-    "minimum-stability": "dev",
     "prefer-stable": true,
     "autoload": {
         "psr-4": {
