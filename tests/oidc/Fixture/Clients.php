@@ -21,6 +21,7 @@ use Beffroi\Oidc\Domain\Client\ClientRegistration;
 use Beffroi\Oidc\Domain\Client\GrantTypeName;
 use Beffroi\Oidc\Domain\Client\ClientAuthenticationMethodInterface;
 use Beffroi\Oidc\Domain\Client\ClientJwks;
+use Beffroi\Core\Domain\Key\SignatureAlgorithmInterface;
 use Beffroi\Oidc\Domain\Client\ClientUri;
 use Beffroi\Oidc\Domain\Client\HashedClientSecret;
 use Beffroi\Oidc\Domain\Client\InitiateLoginUri;
@@ -266,6 +267,7 @@ final class Clients
         array $redirectUris = [],
         array $defaultAcrValues = [],
         ?int $defaultMaxAge = null,
+        ?SignatureAlgorithmInterface $backchannelAuthenticationRequestSigning = null,
     ): Client {
         $method ??= Methods::clientSecretBasic();
         $keepsASecret = $method instanceof SecretBearingMethodInterface;
@@ -293,6 +295,7 @@ final class Clients
                 sectorIdentifierUri: $sectorIdentifierUri === null ? null : new ClientUri($sectorIdentifierUri),
                 defaultMaxAge: $defaultMaxAge,
                 defaultAcrValues: $defaultAcrValues,
+                backchannelAuthenticationRequestSigning: $backchannelAuthenticationRequestSigning,
             ),
             $keepsASecret ? new HashedClientSecret($secretHash) : null,
         );

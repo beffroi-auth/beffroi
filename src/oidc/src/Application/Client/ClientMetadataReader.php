@@ -148,6 +148,9 @@ final readonly class ClientMetadataReader
         'authorization_details_types',
         'backchannel_token_delivery_mode',
         'backchannel_client_notification_endpoint',
+        'backchannel_authentication_request_signing_alg',
+        // Kept as registered and read by nothing while the provider announces no user_code (CIBA Core section 4).
+        'backchannel_user_code_parameter',
         'token_exchange',
         'may_act',
         'subject_type',
@@ -242,6 +245,7 @@ final readonly class ClientMetadataReader
         $this->flag($clientId, 'require_auth_time', $metadata);
         // A request object is read whatever it is encrypted with (OIDC Registration §2): this is checked, not kept.
         $this->encryptionUnder($clientId, 'request_object_encryption_alg', 'request_object_encryption_enc', $metadata);
+        $this->flag($clientId, 'backchannel_user_code_parameter', $metadata);
 
         try {
             $registration = new ClientRegistration(
@@ -289,6 +293,9 @@ final readonly class ClientMetadataReader
                 $this->assertionSigningAlgorithm($clientId, $metadata),
                 $this->defaultMaxAge($clientId, $metadata),
                 $this->defaultAcrValues($clientId, $metadata),
+                $metadata->has('backchannel_authentication_request_signing_alg')
+                    ? $this->algorithm($clientId, 'backchannel_authentication_request_signing_alg', $metadata)
+                    : null,
             );
         } catch (InvalidArgumentException $exception) {
             throw $exception instanceof UnreadableClientMetadataException

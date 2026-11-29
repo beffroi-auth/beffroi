@@ -25,6 +25,7 @@ use Beffroi\Oidc\Domain\Client\RedirectUri;
 use Beffroi\Oidc\Domain\Client\ResponseFormat;
 use Beffroi\Oidc\Domain\Client\SecretBearingMethodInterface;
 use Beffroi\Oidc\Domain\Client\RequestUri;
+use Beffroi\Oidc\Domain\Ciba\PollDelivery;
 use Beffroi\Oidc\Domain\Client\RequestObject\AnyRegisteredAlgorithm;
 use Beffroi\Oidc\Domain\Client\RequestObject\OneRegisteredAlgorithm;
 use Beffroi\Oidc\Domain\Client\RequestObject\RequestObjectSigningInterface;
@@ -1466,6 +1467,56 @@ final class ClientRegistrationTest extends TestCase
             [new RedirectUri('https://jar.example/callback')],
             Shapes::jwt(),
             requestObjectSigning: new OneRegisteredAlgorithm(Algorithms::es256()),
+        );
+    }
+
+    /**
+     * CIBA Core §4, §7.1.1
+     */
+    #[Test]
+    public function aClientThatSignsItsBackchannelRequestsPublishesItsKeys(): void
+    {
+        // Then
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs('The client "payment-terminal" registers a backchannel_authentication_request_signing_alg, whose signature is verified against a key of the client, and therefore publishes its keys in "jwks" or behind a "jwks_uri" (CIBA Core section 4).');
+
+        // When
+        new ClientRegistration(
+            'payment-terminal',
+            new ClientPresentation('Payment terminal at the counter'),
+            Methods::clientSecretBasic(),
+            true,
+            [],
+            Shapes::jwt(),
+            grantTypes: [Grants::ciba()],
+            backchannelTokenDeliveryMode: new PollDelivery(),
+            backchannelAuthenticationRequestSigning: Algorithms::es256(),
+        );
+    }
+
+    /**
+     * CIBA Core §7.1.1, OIDC Registration §2
+     */
+    #[Test]
+    public function aClientSignsItsBackchannelRequestsWithAnAlgorithmItsRequestObjectsAreReadWith(): void
+    {
+        // Then
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs('The client "payment-terminal" signs its backchannel authentication requests with "ES256", which its request_object_signing_alg does not accept: a backchannel authentication request is read as a request object, under both (CIBA Core section 7.1.1, OIDC Registration section 2).');
+
+        // When
+        new ClientRegistration(
+            'payment-terminal',
+            new ClientPresentation('Payment terminal at the counter'),
+            Methods::clientSecretBasic(),
+            true,
+            [],
+            Shapes::jwt(),
+            grantTypes: [Grants::ciba()],
+            jwks: ClientAssertions::publishedKeys(),
+            requestObjectSigning: new OneRegisteredAlgorithm(Algorithms::rs256()),
+            backchannelTokenDeliveryMode: new PollDelivery(),
+            backchannelAuthenticationRequestSigning: Algorithms::es256(),
         );
     }
 

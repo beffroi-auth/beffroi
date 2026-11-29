@@ -522,6 +522,32 @@ final class ClientRegistrationHandlerTest extends TestCase
     }
 
     /**
+     * CIBA Core §4, RFC 7591 §3.2.1
+     */
+    #[Test]
+    public function aClientIsAnsweredHowItSignsItsBackchannelRequestsAndWhetherItTakesAUserCode(): void
+    {
+        // Given
+        $this->issue();
+
+        // When
+        $response = $this->handle(self::request([
+            ...self::keyBearing(),
+            'backchannel_authentication_request_signing_alg' => 'ES256',
+            'backchannel_user_code_parameter' => true,
+        ]));
+
+        // Then
+        static::assertSame(
+            ['ES256', true],
+            [
+                $response->parameters()['backchannel_authentication_request_signing_alg'] ?? null,
+                $response->parameters()['backchannel_user_code_parameter'] ?? null,
+            ],
+        );
+    }
+
+    /**
      * RFC 7592 §2.2
      */
     #[Test]

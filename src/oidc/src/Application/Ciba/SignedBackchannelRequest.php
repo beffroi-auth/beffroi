@@ -12,7 +12,7 @@ use Beffroi\Oidc\Exception\LogicException;
 use Beffroi\Oidc\Port\RequestObjectReplayGuardInterface;
 
 /**
- * FAPI-CIBA §5.2.2, CIBA Core §7.1.1
+ * FAPI-CIBA §5.2.2, CIBA Core §4, §7.1.1
  */
 final readonly class SignedBackchannelRequest
 {
@@ -35,6 +35,10 @@ final readonly class SignedBackchannelRequest
             return;
         }
         $jwt = $resolved->object->jwt;
+        $registered = $client->registration->backchannelAuthenticationRequestSigning;
+        if ($registered !== null && $jwt->algorithm() !== $registered->name()) {
+            throw new InvalidRequestException('A signed backchannel authentication request of this client is signed with the algorithm it registered in backchannel_authentication_request_signing_alg (CIBA Core section 4).');
+        }
         if ($jwt->time('iat') === null) {
             throw new InvalidRequestException('A signed backchannel authentication request carries an iat (CIBA Core section 7.1.1).');
         }
