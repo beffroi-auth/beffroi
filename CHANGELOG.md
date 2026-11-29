@@ -150,8 +150,10 @@ All notable changes to this project are documented in this file, in reverse chro
 - `beffroi/oidc`: `ClientConfigurationReader` and `ClientConfigurationReplacement` take a
   `RegistrationAccessTokenRenewal` as their last, optional argument, and answer no registration access token without
   it. `ClientRecord::$registrationAccessTokenDigest` is no longer read only: `renewRegistrationAccessToken()` replaces
-  it. A store of the clients that registered themselves implements `RenewedRegistrationStoreInterface` as well, which
-  `DoctrineClientRepository` and `InMemoryClientStore` do.
+  it. `RenewedRegistrationStoreInterface` extends `ClientStoreInterface` with the renewal, and `DoctrineClientRepository`
+  and `InMemoryClientStore` implement it; the application aliases it to the store of `ClientStoreInterface`, so a
+  deployment that replaces that store replaces it with one that renews. `ClientConfigurationAccess::grantedConfiguration()`
+  answers the client with the digest of the token presented.
 
 ### Deprecated
 
@@ -223,8 +225,13 @@ All notable changes to this project are documented in this file, in reverse chro
 - `beffroi/oidc`, `beffroi/beffroi`: a read and a replacement of a client that registered itself answer a
   `registration_access_token`, as RFC 7592 section 3 requires; they answered none. It is drawn anew each time, the
   provider keeping only the digest of the one it answered, and the token presented is refused afterwards: a client
-  carries the one it was last answered. Of two requests presenting the same token, one renews it and the other is
-  answered the `401` of any invalid token, and a replacement that loses writes nothing.
+  carries the one it was last answered. Two reads, two replacements, or a read and a replacement, presenting the same
+  token never both renew it: one does, and the other is answered the `401` of any invalid token and writes nothing. A
+  deletion is not held to that: one that presents a token a concurrent read or replacement has just renewed still
+  deletes the client. A client that does not receive the answer of a read or a replacement, a response lost on the
+  way, a client that stops before reading it, or an HTTP client that retries the request, has lost its registration
+  access token: its configuration endpoint refuses it from then on. `HEAD` on that endpoint is answered `405`, since it
+  would renew the token and answer no body to carry it.
 
 ## 0.1.0 - 2026-11-26
 
