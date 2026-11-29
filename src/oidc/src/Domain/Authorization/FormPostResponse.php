@@ -23,6 +23,8 @@ final readonly class FormPostResponse
 
     /**
      * @param array<string, string> $parameters "iss" included
+     *
+     * @throws InvalidArgumentException
      */
     public function __construct(
         public RedirectUri $redirectUri,
@@ -30,6 +32,12 @@ final readonly class FormPostResponse
     ) {
         if ($parameters === []) {
             throw new InvalidArgumentException('A form post response carries at least one parameter (Form Post Response Mode section 2).');
+        }
+        if (! $redirectUri->receivesAFormPost()) {
+            throw new InvalidArgumentException(sprintf(
+                'A form post response is never sent to "%s", where a browser posts no form (Form Post Response Mode section 2, RFC 8252 section 7.1).',
+                $redirectUri->value,
+            ));
         }
         $this->parameters = $parameters;
     }
@@ -50,7 +58,7 @@ final readonly class FormPostResponse
         return sprintf(
             "default-src 'none'; script-src '%s'; form-action %s; base-uri 'none'; frame-ancestors 'none'",
             $this->scriptHash(),
-            $this->redirectUri->origin,
+            $this->redirectUri->formActionSource(),
         );
     }
 }

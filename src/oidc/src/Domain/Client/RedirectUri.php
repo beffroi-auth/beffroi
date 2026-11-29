@@ -8,18 +8,26 @@ use Beffroi\Oidc\Exception\InvalidArgumentException;
 use function in_array;
 use Stringable;
 
+/**
+ * RFC 6749 §3.1.2, RFC 8252 §7
+ *
+ * A URI of the web is held to the rules of every URI of a client; another scheme is read as a private-use one.
+ */
 final readonly class RedirectUri implements Stringable
 {
     public string $value;
 
-    public string $origin;
+    /**
+     * RFC 6454 §4; null for a private-use scheme, whose URI has no origin of a scheme, a host and a port
+     */
+    public ?string $origin;
 
     /**
-     * RFC 3986 §3.2.2, lowercased
+     * RFC 3986 §3.2.2, lowercased; null for a private-use scheme, which names no authority (RFC 8252 §7.1)
      */
-    public string $host;
+    public ?string $host;
 
-    private ClientUri $uri;
+    private RedirectionEndpointInterface $uri;
 
     /**
      * RFC 8252 §7.3: the two IP literals, never a name
@@ -31,8 +39,8 @@ final readonly class RedirectUri implements Stringable
      */
     public function __construct(string $value)
     {
-        $this->uri = new ClientUri($value);
-        $this->value = $this->uri->value;
+        $this->uri = PrivateUseUri::isOutsideTheWeb($value) ? new PrivateUseUri($value) : new ClientUri($value);
+        $this->value = $value;
         $this->origin = $this->uri->origin;
         $this->host = $this->uri->host;
     }
@@ -56,6 +64,16 @@ final readonly class RedirectUri implements Stringable
     }
 
     /**
+     * RFC 8252 §8.6
+     *
+     * A claimed HTTPS scheme reaches whoever holds the host; any program of the device can listen on the loopback interface.
+     */
+    public function provesItsRecipient(): bool
+    {
+        return $this->uri->scheme === 'https';
+    }
+
+    /**
      * RFC 8252 §8.3
      */
     public function isPlainHttpOnAName(): bool
@@ -72,12 +90,10 @@ final readonly class RedirectUri implements Stringable
             return false;
         }
         try {
-            $candidate = new self($requested);
+            return new ClientUri($this->value)->sameExceptThePort(new ClientUri($requested));
         } catch (InvalidArgumentException) {
             return false;
         }
-
-        return $this->uri->sameExceptThePort($candidate->uri);
     }
 
     /**
@@ -94,11 +110,27 @@ final readonly class RedirectUri implements Stringable
     }
 
     /**
+     * CSP Level 3 §2.3.1
+     */
+    public function formActionSource(): string
+    {
+        return $this->uri->formActionSource();
+    }
+
+    /**
+     * OAuth 2.0 Form Post Response Mode §2
+     */
+    public function receivesAFormPost(): bool
+    {
+        return $this->uri->receivesAFormPost();
+    }
+
+    /**
      * @param non-empty-array<string, string> $parameters
      */
     public function withParameters(array $parameters): string
     {
-        return $this->uri->withParameters($parameters);
+        return QueryParameters::appendedTo($this->value, $parameters);
     }
 
     public function __toString(): string

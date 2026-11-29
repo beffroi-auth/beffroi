@@ -11,6 +11,7 @@ use Beffroi\Tui\Screen\SectionInterface;
 use Beffroi\Tui\Screen\Widget\Definition;
 use Beffroi\Tui\Screen\Widget\DefinitionsWidget;
 use Beffroi\Tui\Text\TerminalText;
+use function implode;
 use function sprintf;
 use Symfony\Component\Tui\Widget\AbstractWidget;
 
@@ -53,7 +54,7 @@ final readonly class InstanceSection implements SectionInterface
             new Definition($context->translate('instance.administration'), TerminalText::line($session->profile->administration)->value),
             Definition::heading($context->translate('instance.this_client')),
             new Definition($context->translate('instance.client'), TerminalText::line($session->profile->clientId)->value),
-            new Definition($context->translate('instance.redirect_uri'), TerminalText::line($session->profile->redirectUri)->value),
+            new Definition($context->translate('instance.redirect_uri'), TerminalText::line(implode(' ', $session->profile->redirectUris))->value),
             new Definition(
                 $context->translate('instance.client_key'),
                 sprintf('%s (%s, private_key_jwt)', $session->profile->clientKey->thumbprint(), SigningKey::ALGORITHM),

@@ -17,7 +17,7 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Uid\Uuid;
 
 /**
- * OIDC Core §3.1.2.1, §4
+ * OIDC Core §3.1.2.1, §4, RFC 8252 §8.6
  */
 final class LoginHintTest extends BrowserTestCase
 {
@@ -29,9 +29,13 @@ final class LoginHintTest extends BrowserTestCase
 
     private const string PAIRWISE_REDIRECT_URI = 'https://launched-pairwise.test/callback';
 
-    private const string ASKING = 'native-app';
+    private const string ASKING = 'consent-app';
 
-    private const string ASKING_REDIRECT_URI = 'http://127.0.0.1/callback';
+    private const string ASKING_REDIRECT_URI = 'https://consent.test/callback';
+
+    private const string NATIVE = 'native-app';
+
+    private const string NATIVE_REDIRECT_URI = 'http://127.0.0.1:53127/callback';
 
     /**
      * OIDC Core §8 "public"
@@ -148,6 +152,23 @@ final class LoginHintTest extends BrowserTestCase
 
         // Then
         static::assertSame('alice', $offered);
+    }
+
+    /**
+     * RFC 8252 §8.6
+     */
+    #[Test]
+    public function aHintOfAPersonWhoGaveAConsentToAPublicClientOnTheLoopbackInterfaceOffersNothing(): void
+    {
+        // Given
+        $alice = self::user('alice');
+        self::agree($alice, self::NATIVE);
+
+        // When
+        $offered = $this->nameOffered(self::NATIVE, self::NATIVE_REDIRECT_URI, $alice->subject->value);
+
+        // Then
+        static::assertSame('', $offered);
     }
 
     #[Test]

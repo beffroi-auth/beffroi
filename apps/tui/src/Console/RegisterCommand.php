@@ -16,9 +16,9 @@ use Beffroi\Tui\Protocol\ProtocolException;
 use Beffroi\Tui\Protocol\Registration;
 use Beffroi\Tui\Provider\ProviderMetadataReader;
 use Beffroi\Tui\Provider\UnsuitableProviderException;
-use Beffroi\Tui\SignIn\CannotListenException;
 use Beffroi\Tui\SignIn\LoopbackListener;
 use function gethostname;
+use function implode;
 use function is_string;
 use function sprintf;
 use Symfony\Component\Console\Attribute\Argument;
@@ -47,8 +47,6 @@ final readonly class RegisterCommand
 
     public const string INITIAL_ACCESS_TOKEN = 'BEFFROI_TUI_INITIAL_ACCESS_TOKEN';
 
-    private const string CALLBACK = 'http://127.0.0.1:%d/callback';
-
     /**
      * @param array<array-key, mixed> $environment
      */
@@ -66,8 +64,6 @@ final readonly class RegisterCommand
         string $administration,
         #[Option(description: 'The name this registration is kept under on this machine.')]
         string $profile = 'default',
-        #[Option(description: 'The port of the loopback interface the browser comes back to; 0 takes one the system has free now, kept from then on.')]
-        int $port = 0,
         #[Option(description: 'A file of certificate authorities the instance is trusted under, in place of those of the system.')]
         ?string $cafile = null,
         #[Option(description: 'The name the tenant shows this client under.')]
@@ -90,12 +86,12 @@ final readonly class RegisterCommand
             $host = gethostname();
             $request = new ClientRegistrationRequest(
                 $clientName ?? sprintf('Beffroi TUI on %s', $host === false ? 'this machine' : $host),
-                sprintf(self::CALLBACK, self::portToRegister($port)),
+                LoopbackListener::redirectUrisToRegister(),
                 $key,
                 $provider->idTokenSigningAlgorithms[0],
             );
             $registered = new Registration($http)->register($provider->registrationEndpoint, $request, $this->initialAccessToken($io));
-        } catch (ProfileException|UnsuitableProviderException|ProtocolException|CannotListenException $exception) {
+        } catch (ProfileException|UnsuitableProviderException|ProtocolException $exception) {
             $io->error(ConsoleText::inBlock($exception->getMessage()));
 
             return Command::FAILURE;
@@ -105,7 +101,7 @@ final readonly class RegisterCommand
             $path = $this->profiles->save($profile, new Profile(
                 $issuer,
                 $registered->clientId,
-                $request->redirectUri,
+                $request->redirectUris,
                 $key,
                 $request->idTokenSigningAlgorithm,
                 $api,
@@ -125,7 +121,7 @@ final readonly class RegisterCommand
 
         $io->definitionList(
             ['Client' => ConsoleText::of($registered->clientId)],
-            ['Redirect URI' => $request->redirectUri],
+            ['Redirect URIs' => implode("\n", $request->redirectUris)],
             ['Administration API' => ConsoleText::of($api)],
             ['Key' => sprintf('%s (%s)', $key->thumbprint(), SigningKey::ALGORITHM)],
             ['Profile' => ConsoleText::of($path)],
@@ -133,21 +129,6 @@ final readonly class RegisterCommand
         $io->success('This program is a client of the tenant. Its private key is in the profile, readable by you alone, and nowhere else.');
 
         return Command::SUCCESS;
-    }
-
-    /**
-     * The port the client registers and keeps: the one given, once it is known that it can be listened on, or one
-     * the system has free now.
-     *
-     * @throws CannotListenException when the port is not one, or something else holds it
-     */
-    private static function portToRegister(int $port): int
-    {
-        $listener = LoopbackListener::on(sprintf(self::CALLBACK, $port), '');
-        $bound = $listener->port();
-        $listener->close();
-
-        return $bound;
     }
 
     private function initialAccessToken(SymfonyStyle $io): ?string

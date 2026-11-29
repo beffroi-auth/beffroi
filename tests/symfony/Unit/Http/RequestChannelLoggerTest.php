@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Symfony\Unit\Http;
 
 use App\Http\RequestChannelLogger;
-use Beffroi\Saml\Tests\Fixture\RecordingLogger;
+use Beffroi\Core\Tests\Fixture\RecordingLogger;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LogLevel;

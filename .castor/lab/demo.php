@@ -4049,12 +4049,20 @@ function demo_native_check(string $issuer, string $password, string $ca): void
             $ports[] = $port;
 
             $cookies = [];
+            $consented = false;
             [$status, $location] = demo_resume(
                 $cookies,
                 $ca,
                 $issuer,
                 demo_login($cookies, $issuer, $password, $ca, (string) $listening['authorization_url']),
+                static function () use (&$consented): void {
+                    $consented = true;
+                },
             );
+            demo_expect($consented, sprintf(
+                'run %d: the provider asks the user to consent, whatever she agreed to before, any program of the machine being able to listen on the loopback interface (RFC 8252 §8.6)',
+                $run,
+            ));
             demo_expect(
                 $status === 302 && str_starts_with($location, $listening['redirect_uri'] . '?'),
                 sprintf('run %d: the provider sends the browser back to the port of this run (got %d %s)', $run, $status, $location),
@@ -4076,7 +4084,7 @@ function demo_native_check(string $issuer, string $password, string $ca): void
                 'run %d: the token names the user, and an ID token came with it',
                 $run,
             ));
-            $verified[] = [sprintf('Run %d', $run), sprintf('port %d, "%s", signed in', $port, (string) ($tokens['scope'] ?? '?'))];
+            $verified[] = [sprintf('Run %d', $run), sprintf('port %d, consent asked, "%s", signed in', $port, (string) ($tokens['scope'] ?? '?'))];
 
             $cli->wait();
             demo_expect($cli->isSuccessful(), sprintf('run %d: the client ends without an error (exit %s)', $run, (string) $cli->getExitCode()));
@@ -4120,7 +4128,7 @@ function demo_native_check(string $issuer, string $password, string $ca): void
     $verified[] = ['A name, not the literal', sprintf('%s refused with %d', DEMO_NATIVE_REFUSED_REDIRECT, $status)];
 
     io()->table(['Step', 'Verified'], $verified);
-    io()->success('A program on somebody\'s machine signed its user in twice, on two ports, against one registration.');
+    io()->success('A program on somebody\'s machine signed its user in twice, on two ports, against one registration, and was consented to each time.');
 }
 
 const DEMO_PUSH_SERVICE = 'tests/demo/push-service.php';

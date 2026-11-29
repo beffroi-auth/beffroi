@@ -33,6 +33,11 @@ final class SectorIdentifiersTest extends TestCase
     private const string SECRET_HASH_SOURCE = Clients::SECRET;
 
     /**
+     * RFC 8252 §7.1
+     */
+    private const string PRIVATE_USE = 'com.example.app:/oauth2redirect/example-provider';
+
+    /**
      * @param callable(Tenant): ClientRegistration $registration
      */
     #[Test]
@@ -63,6 +68,15 @@ final class SectorIdentifiersTest extends TestCase
             static fn (Tenant $tenant): ClientRegistration => Clients::pairwise(
                 $tenant,
                 redirectUri: 'https://rp.example/callback',
+                sectorIdentifierUri: 'https://sector.example/redirect_uris.json',
+            )->registration,
+            'sector.example',
+        ];
+
+        yield 'the host of the sector identifier document of a client sent back to a private-use scheme (RFC 8252 section 7.1)' => [
+            static fn (Tenant $tenant): ClientRegistration => Clients::pairwise(
+                $tenant,
+                redirectUri: self::PRIVATE_USE,
                 sectorIdentifierUri: 'https://sector.example/redirect_uris.json',
             )->registration,
             'sector.example',
@@ -150,6 +164,23 @@ final class SectorIdentifiersTest extends TestCase
 
         // When
         Sectors::ofAProvider()->sectorOf($onTwoHosts);
+    }
+
+    /**
+     * OIDC Core §8.1, RFC 8252 §7.1
+     */
+    #[Test]
+    public function aClientSentBackToAPrivateUseSchemeWithoutADocumentNamesNoSector(): void
+    {
+        // Given
+        $native = Clients::pairwise(Fixtures::tenant(), redirectUri: self::PRIVATE_USE);
+
+        // Then
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs('The client "pairwise-app" registers "com.example.app:/oauth2redirect/example-provider", a redirection URI that names no host (RFC 8252 section 7.1), so it registers a sector_identifier_uri to say which sector its subject identifiers belong to (OIDC Core section 8.1).');
+
+        // When
+        Sectors::ofAProvider()->sectorOf($native->registration);
     }
 
     /**

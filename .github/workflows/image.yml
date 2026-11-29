@@ -9,9 +9,9 @@ name: Image
 # under the tags below, and from any other ref it builds both platforms and publishes nothing. No pull request
 # builds it.
 #
-# A release starts it when it is published, as it starts gitsplit.yml, and not when its tag is pushed:
-# release-on-milestone-closed.yml pushes the tag under the credentials of its checkout, GITHUB_TOKEN, whose
-# pushes start no workflow, and publishes the release under ORGANIZATION_ADMIN_TOKEN, which does.
+# The release of a closed milestone starts it by a dispatch on its tag, as it starts tui.yml: the tag and the
+# release that release-on-milestone-closed.yml makes under GITHUB_TOKEN start no workflow, and its last job
+# dispatches both. A release published by hand starts it by its publication.
 #
 # It is built here and not in the mirror. Its build context is the root of this repository, where the path
 # repositories of apps/beffroi/composer.json resolve beffroi/* to src/, which beffroi-auth/application does not carry; and a

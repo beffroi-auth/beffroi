@@ -17,9 +17,9 @@ name: TUI
 # ref the four files are built, each one is run once, and they are kept as artifacts of the run for three days;
 # nothing is published. No pull request builds them.
 #
-# A release starts it when it is published, as it starts image.yml, and not when its tag is pushed:
-# release-on-milestone-closed.yml pushes the tag under GITHUB_TOKEN, whose pushes start no workflow, and publishes the
-# release under ORGANIZATION_ADMIN_TOKEN, which does.
+# The release of a closed milestone starts it by a dispatch on its tag, as it starts image.yml: the tag and the
+# release that release-on-milestone-closed.yml makes under GITHUB_TOKEN start no workflow, and its last job
+# dispatches both. A release published by hand starts it by its publication.
 #
 # The PHAR is compiled by Box (apps/tui/box.json) from the dependencies of apps/tui/composer.lock, installed without
 # the development ones and with an authoritative class map. The requirement checker Box puts in front of it refuses a

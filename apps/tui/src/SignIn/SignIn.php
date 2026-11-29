@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Beffroi\Tui\SignIn;
 
+use Amp\Socket\ServerSocketFactory;
 use Beffroi\Tui\Key\SigningKey;
 use Beffroi\Tui\Profile\Profile;
 use Beffroi\Tui\Protocol\AuthorizationRequest;
@@ -23,9 +24,9 @@ use Throwable;
  * of a confidential client held to FAPI 2.0 Security Profile §5.3.3, from the browser of this machine back to
  * its loopback interface.
  *
- * Starting it reads the metadata, draws the key the tokens of this run will be bound to, binds the port the
- * client registered before anything is asked of the provider, pushes the request and opens the browser on the
- * URL it ends in. What follows is `PendingSignIn`'s.
+ * Starting it reads the metadata, draws the key the tokens of this run will be bound to, binds the loopback
+ * interface at a port the system hands it, pushes the request with the redirect URI of that address and that port,
+ * and opens the browser on the URL it ends in. What follows is `PendingSignIn`'s.
  */
 final readonly class SignIn
 {
@@ -37,13 +38,14 @@ final readonly class SignIn
         private HttpClientInterface $http,
         private ClockInterface $clock,
         private BrowserInterface $browser,
+        private ServerSocketFactory $sockets,
         private string $page,
     ) {
     }
 
     /**
      * @throws UnsuitableProviderException when the provider does not announce what this sign-in is held to
-     * @throws CannotListenException when the port the client registered cannot be listened on
+     * @throws CannotListenException when a redirect URI of the client is not of the loopback interface, or none can be listened on
      * @throws ProtocolException when the provider refuses the pushed request
      */
     public function start(Profile $profile, string $locale): PendingSignIn
@@ -51,17 +53,17 @@ final readonly class SignIn
         $provider = $this->metadata->read($profile->issuer);
         $proofs = new DpopProofs(SigningKey::generate(), $this->clock);
         $endpoint = new ProviderEndpoint($this->http, new PrivateKeyJwt($profile->clientId, $profile->clientKey, $provider->issuer, $this->clock), $proofs);
-        $listener = LoopbackListener::on($profile->redirectUri, $this->page);
+        $listener = LoopbackListener::on($profile->redirectUris, $this->page, $this->sockets);
 
         try {
-            $request = AuthorizationRequest::draw($profile->clientId, $profile->redirectUri, $locale, $profile->administration);
+            $request = AuthorizationRequest::draw($profile->clientId, $listener->redirectUri, $locale, $profile->administration);
             $authorizationUrl = new PushedAuthorization($endpoint, $provider)->push($request);
+            $this->browser->open($authorizationUrl);
         } catch (Throwable $exception) {
             $listener->close();
 
             throw $exception;
         }
-        $this->browser->open($authorizationUrl);
 
         return new PendingSignIn($authorizationUrl, $listener, $request, $profile, $provider, $endpoint, $proofs, $this->http, $this->clock);
     }

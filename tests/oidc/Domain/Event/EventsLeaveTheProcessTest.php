@@ -20,6 +20,7 @@ use Beffroi\Core\Domain\Author\AnUnauthenticatedCaller;
 use Beffroi\Core\Domain\Author\AnUpstreamProvider;
 use Beffroi\Core\Domain\Identity\Subject;
 use Beffroi\Core\Domain\Event\DomainEventInterface;
+use Beffroi\Core\Domain\Event\MayConcernAClientInterface;
 use Beffroi\Core\Domain\Session\AuthenticationSession;
 use Beffroi\Core\Tests\Fixture\Fixtures;
 use Beffroi\Oidc\Domain\Claims\ClaimNames;
@@ -372,6 +373,32 @@ final class EventsLeaveTheProcessTest extends TestCase
 
         // Then
         static::assertInstanceOf($event::class, unserialize($written));
+    }
+
+    /**
+     * Decision 0062
+     */
+    #[Test]
+    #[DataProvider('eventsThatMayNameAClient')]
+    public function anEventReadBackNamesTheClientItNamed(MayConcernAClientInterface $event): void
+    {
+        // When
+        $read = unserialize(serialize($event));
+
+        // Then
+        static::assertSame($event->clientId, $read instanceof MayConcernAClientInterface ? $read->clientId : 'not an event that may name a client');
+    }
+
+    /**
+     * @return iterable<string, array{MayConcernAClientInterface}>
+     */
+    public static function eventsThatMayNameAClient(): iterable
+    {
+        foreach (self::events() as $name => [$event]) {
+            if ($event instanceof MayConcernAClientInterface) {
+                yield $name => [$event];
+            }
+        }
     }
 
     #[Test]

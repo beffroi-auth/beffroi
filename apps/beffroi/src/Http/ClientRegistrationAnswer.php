@@ -10,6 +10,8 @@ use Beffroi\Oidc\Exception\UnauthorizedBearerRequestException;
 use Beffroi\Oidc\Exception\UnreadableClientMetadataException;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use function ltrim;
+use function str_starts_with;
 use Throwable;
 
 /**
@@ -59,6 +61,10 @@ final readonly class ClientRegistrationAnswer
      */
     public static function members(Request $request): ?array
     {
+        // A JSON array decodes to a PHP array as an object does.
+        if (! str_starts_with(ltrim($request->getContent(), " \t\n\r"), '{')) {
+            return null;
+        }
         try {
             $members = $request->toArray();
         } catch (Throwable) {

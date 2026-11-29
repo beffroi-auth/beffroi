@@ -23,7 +23,7 @@ final readonly class ServedModes
 
     public static function queryAndFormPost(): ServedResponseModesInterface
     {
-        return WiredModes::of([self::QUERY, self::FORM_POST]);
+        return WiredModes::of([self::QUERY, self::FORM_POST], posting: [self::FORM_POST]);
     }
 
     /**
@@ -35,6 +35,7 @@ final readonly class ServedModes
             [self::QUERY, self::FORM_POST, self::SIGNED_QUERY, self::SIGNED_FORM_POST],
             [self::SIGNED_QUERY, self::SIGNED_FORM_POST],
             self::SIGNED_QUERY,
+            [self::FORM_POST, self::SIGNED_FORM_POST],
         );
     }
 }

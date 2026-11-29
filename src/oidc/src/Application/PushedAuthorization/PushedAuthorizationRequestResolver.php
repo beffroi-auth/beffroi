@@ -13,6 +13,7 @@ use Beffroi\Oidc\Domain\PushedAuthorization\PushedAuthorizationRecord;
 use Beffroi\Oidc\Domain\PushedAuthorization\RequestUri;
 use Beffroi\Oidc\Exception\InvalidRequestUriException;
 use Beffroi\Oidc\Exception\OAuth2Exception;
+use Beffroi\Oidc\Port\ClientRepositoryInterface;
 use Beffroi\Oidc\Port\PushedAuthorizationRecordRepositoryInterface;
 use Psr\Clock\ClockInterface;
 use Psr\EventDispatcher\EventDispatcherInterface;
@@ -26,10 +27,14 @@ final readonly class PushedAuthorizationRequestResolver
 {
     private const string REFUSED = 'The request_uri parameter names no request this provider is holding for this client (RFC 9126 section 4).';
 
+    /**
+     * @param ClientRepositoryInterface|null $clients null names no client in a refusal
+     */
     public function __construct(
         private PushedAuthorizationRecordRepositoryInterface $records,
         private ClockInterface $clock,
         private EventDispatcherInterface $events,
+        private ?ClientRepositoryInterface $clients = null,
     ) {
     }
 
@@ -47,10 +52,11 @@ final readonly class PushedAuthorizationRequestResolver
         }
         $clientId = $query->optional('client_id');
         $record = $this->records->findByRequestUriHash(RequestUri::hashOf($requestUri));
-        if ($record === null) {
+        // A reference of another tenant is one this tenant never issued: its journal says nothing of the other.
+        if ($record === null || ! $record->tenant->equals($tenant)) {
             throw $this->refuse($tenant, $context, PushedRequestRefusalReason::Unknown, $clientId, null);
         }
-        if (! $record->tenant->equals($tenant) || $record->clientId !== $clientId) {
+        if ($record->clientId !== $clientId) {
             throw $this->refuse($tenant, $context, PushedRequestRefusalReason::OtherClient, $clientId, $record->clientId);
         }
         if ($record->isExpired($this->clock->now())) {
@@ -75,15 +81,17 @@ final readonly class PushedAuthorizationRequestResolver
     }
 
     /**
-     * The audit trail gets the reason; the client reads one error whatever it ran into.
+     * The audit trail gets the reason and the clients the tenant holds (decision 0062); the client reads one error
+     * whatever it ran into.
      */
     private function refuse(
         Tenant $tenant,
         RequestContext $context,
         PushedRequestRefusalReason $reason,
-        ?string $presentedBy,
+        ?string $named,
         ?string $pushedBy,
     ): OAuth2Exception {
+        $presentedBy = $named === null ? null : $this->clients?->findByClientId($tenant, $named)?->registration->clientId;
         $this->events->dispatch(new PushedRequestRefused($this->clock->now(), $tenant, $reason, $presentedBy, $pushedBy, $context));
 
         return new InvalidRequestUriException(self::REFUSED);

@@ -41,7 +41,9 @@ final class AnnouncedIntrospectionTest extends TestCase
                 'introspection_endpoint' => 'https://as.example/acme/introspect',
                 'introspection_endpoint_auth_methods_supported' => ['client_secret_post'],
                 'introspection_endpoint_auth_signing_alg_values_supported' => [],
-                'introspection_signing_alg_values_supported' => ['RS256'],
+                'introspection_signing_alg_values_supported' => ['RS256', 'PS256', 'ES256', 'EdDSA'],
+                'introspection_encryption_alg_values_supported' => ['ECDH-ES+A256KW', 'RSA-OAEP-256'],
+                'introspection_encryption_enc_values_supported' => ['A256GCM'],
             ],
             $members,
         );
@@ -51,33 +53,39 @@ final class AnnouncedIntrospectionTest extends TestCase
      * RFC 9701 §6, §7
      */
     #[Test]
-    public function aSignedResponseIsAnnouncedUnderTheOneAlgorithmItIsSignedWith(): void
+    public function aSignedResponseIsAnnouncedUnderEveryAlgorithmTheTenantHoldsAKeyFor(): void
     {
         // Given
-        $announced = self::announced(Methods::all(), new JoseSignatureAlgorithms([Algorithms::es256(), Algorithms::rs256()]));
+        $signature = new JoseSignatureAlgorithms([Algorithms::es256(), Algorithms::rs256(), Algorithms::edDsa()]);
+        $announced = self::announced(Methods::all(), $signature, HeldSigning::of([Algorithms::rs256(), Algorithms::es256()], $signature));
 
         // When
         $members = $announced->metadata(Fixtures::tenant());
 
         // Then
-        static::assertSame(['ES256'], $members['introspection_signing_alg_values_supported']);
+        static::assertSame(['ES256', 'RS256'], $members['introspection_signing_alg_values_supported']);
     }
 
     /**
-     * RFC 9701 §6
+     * RFC 9701 §7
      */
     #[Test]
-    public function aTenantThatHoldsNoKeyForItsDefaultAlgorithmAnnouncesNoSignedResponse(): void
+    public function anEncryptionNothingIsWiredForIsNotAnnounced(): void
     {
         // Given
-        $signature = new JoseSignatureAlgorithms([Algorithms::es256(), Algorithms::rs256()]);
-        $announced = self::announced(Methods::all(), $signature, HeldSigning::of([Algorithms::rs256()], $signature));
+        $announced = new AnnouncedIntrospection(
+            new Endpoints(),
+            Methods::all(),
+            new AnnouncedAlgorithms(Algorithms::all(), Algorithms::noKeyEncryption(), Algorithms::noContentEncryption()),
+            HeldSigning::everyAlgorithm(),
+        );
 
         // When
         $members = $announced->metadata(Fixtures::tenant());
 
         // Then
-        static::assertSame([], $members['introspection_signing_alg_values_supported']);
+        static::assertArrayNotHasKey('introspection_encryption_alg_values_supported', $members);
+        static::assertArrayNotHasKey('introspection_encryption_enc_values_supported', $members);
     }
 
     #[Test]

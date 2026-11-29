@@ -74,6 +74,22 @@ final class FormTargetTest extends TestCase
     }
 
     /**
+     * CSP Level 3 §2.3.1, RFC 8252 §7.1
+     */
+    #[Test]
+    public function theAnswerOfAPageThatMayAnswerAClientOfAPrivateUseSchemeNamesThatScheme(): void
+    {
+        // Given
+        $target = new RedirectUri('com.example.app:/oauth2redirect/example-provider');
+
+        // When
+        $response = self::answer("form-action 'self'", $target);
+
+        // Then
+        static::assertSame("form-action 'self' com.example.app:", $response->headers->get(self::ENFORCED));
+    }
+
+    /**
      * CSP Level 3 §6.1
      */
     #[Test]
@@ -168,6 +184,7 @@ final class FormTargetTest extends TestCase
         yield 'two sources' => ["'unsafe-inline' https://sp.example.org"];
         yield 'a path' => ['https://sp.example.org/slo'];
         yield 'no host' => ['javascript://'];
+        yield 'the scheme of a private-use URI, which has no origin' => ['com.example.app:'];
     }
 
     /**

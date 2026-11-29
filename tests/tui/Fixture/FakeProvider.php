@@ -31,7 +31,17 @@ final readonly class FakeProvider
 
     public const string ADMINISTRATION = 'https://admin.op.example';
 
-    public const string REDIRECT_URI = 'http://127.0.0.1:0/callback';
+    /**
+     * What a registration registers: a path drawn for it on each literal of the loopback interface, and no port.
+     *
+     * @var non-empty-list<string>
+     */
+    public const array REDIRECT_URIS = ['http://127.0.0.1/callback/drawn-path', 'http://[::1]/callback/drawn-path'];
+
+    /**
+     * What one sign-in sends: the first of them, at the port the system handed it.
+     */
+    public const string REDIRECT_URI = 'http://127.0.0.1:53127/callback/drawn-path';
 
     public const string KEY_ID = 'provider-key';
 
@@ -94,9 +104,12 @@ final readonly class FakeProvider
         );
     }
 
-    public static function profile(SigningKey $clientKey, string $redirectUri = self::REDIRECT_URI): Profile
+    /**
+     * @param non-empty-list<string> $redirectUris
+     */
+    public static function profile(SigningKey $clientKey, array $redirectUris = self::REDIRECT_URIS): Profile
     {
-        return new Profile(self::ISSUER, self::CLIENT_ID, $redirectUri, $clientKey, 'ES256', self::ADMINISTRATION);
+        return new Profile(self::ISSUER, self::CLIENT_ID, $redirectUris, $clientKey, 'ES256', self::ADMINISTRATION);
     }
 
     /**

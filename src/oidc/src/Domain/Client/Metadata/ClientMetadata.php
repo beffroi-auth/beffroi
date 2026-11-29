@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Beffroi\Oidc\Domain\Client\Metadata;
 
 use function array_key_exists;
+use function array_map;
 use function array_keys;
 use Beffroi\Oidc\Exception\LogicException;
 use function sprintf;
@@ -66,7 +67,8 @@ final readonly class ClientMetadata
             $members += $source->members();
         }
 
-        return array_keys($members);
+        // A member named by digits is an integer key of a PHP array.
+        return array_map(static fn (int|string $member): string => (string) $member, array_keys($members));
     }
 
     private function carrying(string $member): ?ClientMetadataSourceInterface

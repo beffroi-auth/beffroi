@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Beffroi\Oidc\Tests\Application\Client\Registration;
 
 use Beffroi\Oidc\Tests\Fixture\ClientAssertions;
+use Beffroi\Oidc\Tests\Fixture\ClientEncryption;
 use DateInterval;
 use Beffroi\Core\Domain\Tenant\Tenant;
 use Beffroi\Core\Tests\Fixture\Algorithms;
@@ -206,6 +207,73 @@ final class ClientRegistrationHandlerTest extends TestCase
 
         // Then
         static::assertSame($members, $this->store->records[0]->metadata);
+    }
+
+    /**
+     * RFC 9701 §6, RFC 7591 §3.2.1
+     */
+    #[Test]
+    public function aClientIsAnsweredHowItsIntrospectionResponsesAreSecured(): void
+    {
+        // Given
+        $this->issue();
+
+        // When
+        $response = $this->handle(self::request([
+            'redirect_uris' => ['https://rp.example/cb'],
+            'introspection_signed_response_alg' => 'ES256',
+            'introspection_encrypted_response_alg' => 'ECDH-ES+A256KW',
+            'introspection_encrypted_response_enc' => 'A256GCM',
+            'jwks' => [
+                'keys' => [ClientEncryption::privateKey()->toPublic()->all()],
+            ],
+        ]));
+
+        // Then
+        $parameters = $response->parameters();
+        static::assertSame('ES256', $parameters['introspection_signed_response_alg']);
+        static::assertSame('ECDH-ES+A256KW', $parameters['introspection_encrypted_response_alg']);
+        static::assertSame('A256GCM', $parameters['introspection_encrypted_response_enc']);
+    }
+
+    /**
+     * RFC 7591 §2, §3.2.1
+     */
+    #[Test]
+    public function aClientIsNotAnsweredAMemberThisProviderDoesNotUnderstand(): void
+    {
+        // Given
+        $this->issue();
+
+        // When
+        $response = $this->handle(self::request([
+            'redirect_uris' => ['https://rp.example/cb'],
+            'a_member_of_a_later_specification' => 'anything',
+        ]));
+
+        // Then
+        static::assertArrayNotHasKey('a_member_of_a_later_specification', $response->parameters());
+    }
+
+    /**
+     * Decision 0043
+     */
+    #[Test]
+    public function aMemberOfTheProviderIsStillRefusedFromTheClient(): void
+    {
+        // Given
+        $this->issue();
+
+        // Then
+        $this->expectException(InvalidClientMetadataException::class);
+        $this->expectExceptionMessageIs('The member "resources" is not one a client registers: it is written by whoever declares a client, by the registration policy of the tenant or by the initial access token the tenant issued, and never asked for (decisions 0009 and 0043).');
+
+        // When
+        $this->handle(self::request([
+            'redirect_uris' => ['https://rp.example/cb'],
+            'resources' => ['https://invoices.example'],
+            'a_member_of_a_later_specification' => 'anything',
+        ]));
     }
 
     #[Test]

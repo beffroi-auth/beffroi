@@ -7,19 +7,16 @@ namespace Beffroi\Oidc\Domain\Client;
 use Beffroi\Core\Domain\Encoding\Host;
 use Beffroi\Core\Domain\Tenant\Issuer;
 use Beffroi\Oidc\Exception\InvalidArgumentException;
-use function http_build_query;
 use function is_string;
 use function parse_url;
-use const PHP_QUERY_RFC3986;
 use function sprintf;
-use function str_contains;
 use Stringable;
 use function strtolower;
 
 /**
  * A host never holds the ";" or "," RFC 3986 §3.2.2 admits: it is written into Content-Security-Policy headers.
  */
-final readonly class ClientUri implements Stringable
+final readonly class ClientUri implements RedirectionEndpointInterface, Stringable
 {
     public string $value;
 
@@ -76,14 +73,22 @@ final readonly class ClientUri implements Stringable
         return $this->scheme === $other->scheme && $this->host === $other->host && $this->afterAuthority === $other->afterAuthority;
     }
 
+    public function formActionSource(): string
+    {
+        return $this->origin;
+    }
+
+    public function receivesAFormPost(): bool
+    {
+        return true;
+    }
+
     /**
      * @param non-empty-array<string, string> $parameters
      */
     public function withParameters(array $parameters): string
     {
-        $separator = str_contains($this->value, '?') ? '&' : '?';
-
-        return $this->value . $separator . http_build_query($parameters, '', '&', PHP_QUERY_RFC3986);
+        return QueryParameters::appendedTo($this->value, $parameters);
     }
 
     public function equals(self $other): bool

@@ -4,13 +4,10 @@ declare(strict_types=1);
 
 namespace Beffroi\Oidc\Domain\Event;
 
-use Beffroi\Core\Domain\Event\DomainEventInterface;
-
 /**
- * Names the client an act concerns by its identifier, or none: a refusal names the client a request named only when the
- * tenant holds it (decision 0062).
+ * @deprecated the core's Beffroi\Core\Domain\Event\MayConcernAClientInterface, which this one extends, is the
+ *             interface the journal reads; 0.2.0 removes this one
  */
-interface MayConcernAClientInterface extends DomainEventInterface
+interface MayConcernAClientInterface extends \Beffroi\Core\Domain\Event\MayConcernAClientInterface
 {
-    public ?string $clientId { get; }
 }
