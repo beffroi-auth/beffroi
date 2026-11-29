@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Beffroi\Core\Tests\Domain\Journal;
 
+use Beffroi\Core\Domain\Author\AnAdministrator;
 use Beffroi\Core\Domain\Identity\Subject;
 use Beffroi\Core\Domain\Journal\JournalEntry;
 use Beffroi\Core\Domain\Tenant\Tenant;
@@ -105,7 +106,7 @@ final class JournalEntryTest extends TestCase
             Fixtures::context(),
             new Subject('alice-subject'),
             'oidc-demo',
-            new Subject('mallory-subject'),
+            new AnAdministrator(new Subject('mallory-subject')),
             'invalid_secret',
             'client_secret_basic',
         );
