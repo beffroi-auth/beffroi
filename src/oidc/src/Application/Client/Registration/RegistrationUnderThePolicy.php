@@ -66,8 +66,13 @@ final readonly class RegistrationUnderThePolicy
     }
 
     /**
+     * RFC 7591 §3.1.1, §3.2.1
+     *
+     * A software statement is kept only as the one the registration was read with: a statement nobody read is ignored.
+     *
      * @param list<ClientMetadataSourceInterface> $inFront
      * @param array<string, mixed> $members
+     * @param string|null $statement the one the registration was read with
      *
      * @throws UnreadableClientMetadataException
      */
@@ -80,7 +85,12 @@ final readonly class RegistrationUnderThePolicy
         ?ClientSecretInterface $kept = null,
         ?GrantedMembers $granted = null,
         bool $administration = false,
+        ?string $statement = null,
     ): KeptRegistration {
+        unset($members[SoftwareStatementAuthorization::MEMBER]);
+        if ($statement !== null) {
+            $members[SoftwareStatementAuthorization::MEMBER] = $statement;
+        }
         $sent = [...$inFront, new RegisteredMembers($members)];
         $ignored = $this->reader->unknownIn(new ClientMetadata($sent));
         // A source of another kind keeps what it carries, and the reader refuses what it does not understand.
