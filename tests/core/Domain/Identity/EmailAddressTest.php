@@ -80,6 +80,65 @@ final class EmailAddressTest extends TestCase
     }
 
     /**
+     * RFC 5322 §3.4.1: an address written before a local part quoted in part was refused.
+     */
+    #[Test]
+    #[DataProvider('provideLocalPartsQuotedInPart')]
+    public function anAddressReadAsWrittenKeepsALocalPartQuotedInPart(string $value): void
+    {
+        // When
+        $address = EmailAddress::asWritten($value);
+
+        // Then
+        static::assertSame([$value, true], [$address->value, $address->isQuotedInPart()]);
+    }
+
+    /**
+     * RFC 5322 §3.2.4
+     */
+    #[Test]
+    #[DataProvider('provideValidAddresses')]
+    public function anAddressQuotedWholeOrNotAtAllIsNotQuotedInPart(string $value): void
+    {
+        // When / Then
+        static::assertFalse(EmailAddress::asWritten($value)->isQuotedInPart());
+    }
+
+    /**
+     * Decision 0011: a stored address is personal data, which its refusal does not quote.
+     */
+    #[Test]
+    public function aStoredValueThatIsNoAddressIsRefusedWithoutBeingQuoted(): void
+    {
+        // Then
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs('A stored email address is not a valid email address.');
+
+        // When
+        EmailAddress::asWritten('alice smith@acme.example');
+    }
+
+    /**
+     * RFC 6532 §3.1: a local part quoted in part is folded as written, as a build before its refusal folded it.
+     */
+    #[Test]
+    #[DataProvider('provideFoldsOfLocalPartsQuotedInPart')]
+    public function aLocalPartQuotedInPartIsFoldedAsWritten(string $localPart, string $folded): void
+    {
+        // When / Then
+        static::assertSame($folded, EmailAddress::foldedLocalPart($localPart));
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function provideFoldsOfLocalPartsQuotedInPart(): iterable
+    {
+        yield 'a word quoted first' => ['"Alice".X', '"alice".x'];
+        yield 'two quoted words' => ['"Alice"."X"', '"alice"."x"'];
+    }
+
+    /**
      * RFC 4343 §3
      */
     #[Test]

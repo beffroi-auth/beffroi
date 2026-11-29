@@ -12,6 +12,9 @@ use function mb_strtolower;
 use function preg_replace;
 use Beffroi\Core\Exception\InvalidArgumentException;
 use Normalizer;
+use ReflectionClass;
+use ReflectionProperty;
+use SensitiveParameter;
 use function sprintf;
 use Stringable;
 use function str_contains;
@@ -24,31 +27,43 @@ use function substr;
 
 final readonly class EmailAddress implements Stringable
 {
+    /**
+     * An address said, which a local part quoted in part is not: RFC 5322 §3.4.1 keeps the obsolete forms that quote a
+     * word of it, "alice".x, which spell the mailbox alice.x otherwise than it folds.
+     *
+     * @throws InvalidArgumentException
+     */
     public function __construct(
         public string $value,
     ) {
-        if (filter_var($value, FILTER_VALIDATE_EMAIL, FILTER_FLAG_EMAIL_UNICODE) === false) {
-            throw new InvalidArgumentException(sprintf('"%s" is not a valid email address.', $value));
-        }
-        if (! self::isQuotedWholeOrNotAtAll(substr($value, 0, (int) strrpos($value, '@')))) {
+        self::assertIsAnAddress($value, sprintf('"%s" is not a valid email address.', $value));
+        if (self::quotesAPart(self::localPartOf($value))) {
             throw new InvalidArgumentException(sprintf('"%s" is not a valid email address: its local part is quoted whole or not at all.', $value));
         }
     }
 
     /**
-     * RFC 5322 §3.4.1: the obsolete forms that quote a word of a local part, "alice".x, spell the mailbox alice.x
-     * otherwise than it folds; only a local part quoted as a whole is read unquoted (`unquoted()`).
+     * An address read back as it was written, a local part quoted in part included: one written before such a local
+     * part was refused is folded as written, and named by beffroi:user:reindex until it is changed. Its refusal quotes
+     * no value, which is personal data (decision 0011).
+     *
+     * @throws InvalidArgumentException
      */
-    private static function isQuotedWholeOrNotAtAll(string $localPart): bool
+    public static function asWritten(#[SensitiveParameter] string $value): self
     {
-        if (! str_contains($localPart, '"')) {
-            return true;
-        }
-        if (strlen($localPart) < 2 || ! str_starts_with($localPart, '"') || ! str_ends_with($localPart, '"')) {
-            return false;
-        }
+        self::assertIsAnAddress($value, 'A stored email address is not a valid email address.');
+        $address = new ReflectionClass(self::class)->newInstanceWithoutConstructor();
+        new ReflectionProperty(self::class, 'value')->setValue($address, $value);
 
-        return ! str_contains(preg_replace('/\\\\./su', '', substr($localPart, 1, -1)) ?? '"', '"');
+        return $address;
+    }
+
+    /**
+     * A local part quoted in part, which only an address read as written holds.
+     */
+    public function isQuotedInPart(): bool
+    {
+        return self::quotesAPart(self::localPartOf($this->value));
     }
 
     /**
@@ -98,20 +113,53 @@ final readonly class EmailAddress implements Stringable
 
     private function localPart(): string
     {
-        return self::foldedLocalPart(substr($this->value, 0, (int) strrpos($this->value, '@')));
+        return self::foldedLocalPart(self::localPartOf($this->value));
     }
 
     /**
-     * RFC 5322 §3.2.4: a quoted local part is its content, each quoted pair its character, so that "alice" is alice and
-     * no quoting makes a mailbox another one; one that quotes what an atom cannot hold matches no unquoted local part.
+     * RFC 5322 §3.2.4: a local part quoted whole is its content, each quoted pair its character, so that "alice" is
+     * alice and no quoting makes a mailbox another one; one that quotes what an atom cannot hold matches no unquoted
+     * local part, and one quoted in part is read as written.
      */
-    public static function unquoted(string $localPart): string
+    private static function unquoted(string $localPart): string
     {
-        if (strlen($localPart) < 2 || ! str_starts_with($localPart, '"') || ! str_ends_with($localPart, '"')) {
+        if (! self::isQuotedWhole($localPart)) {
             return $localPart;
         }
 
         return preg_replace('/\\\\(.)/su', '$1', substr($localPart, 1, -1)) ?? $localPart;
+    }
+
+    /**
+     * @throws InvalidArgumentException
+     */
+    private static function assertIsAnAddress(#[SensitiveParameter] string $value, string $refusal): void
+    {
+        if (filter_var($value, FILTER_VALIDATE_EMAIL, FILTER_FLAG_EMAIL_UNICODE) === false) {
+            throw new InvalidArgumentException($refusal);
+        }
+    }
+
+    private static function quotesAPart(string $localPart): bool
+    {
+        return str_contains($localPart, '"') && ! self::isQuotedWhole($localPart);
+    }
+
+    /**
+     * RFC 5322 §3.2.4: quotes around the whole local part, and none inside but in a quoted pair.
+     */
+    private static function isQuotedWhole(string $localPart): bool
+    {
+        if (strlen($localPart) < 2 || ! str_starts_with($localPart, '"') || ! str_ends_with($localPart, '"')) {
+            return false;
+        }
+
+        return ! str_contains(preg_replace('/\\\\./su', '', substr($localPart, 1, -1)) ?? '"', '"');
+    }
+
+    private static function localPartOf(string $value): string
+    {
+        return substr($value, 0, (int) strrpos($value, '@'));
     }
 
     public function __toString(): string
