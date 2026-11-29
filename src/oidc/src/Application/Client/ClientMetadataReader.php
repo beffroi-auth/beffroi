@@ -381,12 +381,14 @@ final readonly class ClientMetadataReader
 
             return $name;
         });
-        if ($name === null) {
-            $provisioned->record('client_name', $name = $clientId);
+        if (! $metadata->has('client_name') && self::tagsOf('client_name', $metadata) === []) {
+            // Not for a client named in a language: sent back, this name would be its own beside what an authority signed,
+            // which overriddenIn() leaves out at every replacement.
+            $provisioned->record('client_name', $clientId);
         }
 
         return new ClientPresentation(
-            new LanguageTagged($name, $names),
+            new LanguageTagged($name ?? $clientId, $names),
             $this->pages($clientId, 'client_uri', $metadata, $redirectUris),
             $this->pages($clientId, 'logo_uri', $metadata, $redirectUris),
             $this->pages($clientId, 'policy_uri', $metadata, $redirectUris),

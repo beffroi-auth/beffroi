@@ -19,6 +19,7 @@ use Beffroi\Oidc\Domain\Client\ClientUri;
 use Beffroi\Oidc\Domain\Secret\DrawnSecret;
 use Beffroi\Oidc\Domain\Client\Metadata\AttestedMembers;
 use Beffroi\Oidc\Domain\Client\Metadata\ClientMetadata;
+use Beffroi\Oidc\Domain\Client\Metadata\ClientMetadataSourceInterface;
 use Beffroi\Oidc\Domain\Client\Metadata\DeclaredMembers;
 use Beffroi\Oidc\Domain\Client\Metadata\DeploymentDefaults;
 use Beffroi\Oidc\Domain\Client\Metadata\RegisteredMembers;
@@ -664,6 +665,41 @@ final class ClientMetadataReaderTest extends TestCase
             ],
             $provisioned,
         );
+    }
+
+    /**
+     * RFC 7591 §2.2, §3.2.1, decision 0009
+     *
+     * @param list<ClientMetadataSourceInterface> $sources
+     */
+    #[Test]
+    #[DataProvider('provideNamesInALanguageOnly')]
+    public function itProvisionsNoNameForAClientNamedInALanguageOnly(array $sources): void
+    {
+        // Given
+        $metadata = new ClientMetadata([
+            ...$sources,
+            new RegisteredMembers([
+                'redirect_uris' => ['https://rp.example/cb'],
+            ]),
+            new SpecifiedDefaults(),
+        ]);
+
+        // When
+        $provisioned = Registrations::reader()->readWithWhatItProvisions('drawn', $metadata, true)->provisioned;
+
+        // Then
+        static::assertArrayNotHasKey('client_name', $provisioned);
+    }
+
+    /**
+     * @return iterable<string, array{list<ClientMetadataSourceInterface>}>
+     */
+    public static function provideNamesInALanguageOnly(): iterable
+    {
+        yield 'signed by an authority in French' => [[new AttestedMembers(['client_name#fr' => 'Lecteur de factures'])]];
+
+        yield 'sent by the client in French' => [[new RegisteredMembers(['client_name#fr' => 'Lecteur de factures'])]];
     }
 
     /**
