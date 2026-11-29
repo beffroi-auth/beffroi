@@ -67,6 +67,13 @@ All notable changes to this project are documented in this file, in reverse chro
   encryption ones the provider announces for request objects, an `enc` refused without its `alg` and an `alg` alone
   read as the encryption of the other documents is, and answers them as registered. A request object is still read
   whatever it is encrypted with, or unencrypted, as section 2 allows.
+- `beffroi/oidc`: a registration reads `backchannel_authentication_request_signing_alg` and
+  `backchannel_user_code_parameter` (CIBA Core 1.0 section 4), and answers them as registered. The algorithm is one
+  the provider announces, never `none`, needs published keys, and must be one the client's
+  `request_object_signing_alg` accepts; a signed backchannel authentication request of that client signed with
+  another one is refused (`ClientRegistration::$backchannelAuthenticationRequestSigning`, a new last optional
+  argument). A client that registers none is read as before. `backchannel_user_code_parameter` is a boolean without
+  effect while the provider announces `backchannel_user_code_parameter_supported` false.
 
 ### Changed
 
@@ -98,6 +105,10 @@ All notable changes to this project are documented in this file, in reverse chro
   registered without its `enc` takes A128CBC-HS256, the default OpenID Connect Registration section 2, JARM section 3
   and RFC 9701 section 6 name, when the provider is wired with it, and is refused otherwise, as it always was by the
   application, which does not wire it.
+- `beffroi/oidc`: an `id_token_encrypted_response_alg`, `userinfo_encrypted_response_alg`,
+  `authorization_encrypted_response_alg` or `introspection_encrypted_response_alg` registered without its `enc` takes
+  A128CBC-HS256, the default OpenID Connect Registration section 2, JARM section 3 and RFC 9701 section 6 name, when
+  the provider is wired with it, and is refused otherwise, as it always was by the application, which does not wire it.
 - `beffroi/oidc`: `IntrospectionHandler` takes an `IntrospectionResponseIssuer` as its last, optional argument, which
   the application wires. Without it, a response is signed as 0.1.0 signed it, and a client that registered how its
   responses are signed or encrypted, which no client of 0.1.0 could, is refused with a `LogicException` rather than
