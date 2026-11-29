@@ -299,6 +299,64 @@ final class ClientRecordTest extends TestCase
         static::assertEquals([new AttestedMembers($attested)], $inFront);
     }
 
+    /**
+     * RFC 7591 §2.3, §5
+     */
+    #[Test]
+    public function aMemberAStatementSignedIsReadBackAsAttested(): void
+    {
+        // Given
+        $record = self::attestedWithALogo([
+            'logo_uri' => 'https://cdn.example/logo.png',
+        ]);
+
+        // When
+        $registered = $record->asRegistered();
+
+        // Then
+        static::assertFalse($registered->isSelfAsserted('logo_uri'));
+    }
+
+    /**
+     * RFC 7591 §5
+     */
+    #[Test]
+    public function aMemberTheClientSentBesideAStatementIsReadBackAsSelfAsserted(): void
+    {
+        // Given
+        $record = self::attestedWithALogo([
+            'client_name' => 'Invoice reader, attested',
+        ]);
+
+        // When
+        $registered = $record->asRegistered();
+
+        // Then
+        static::assertTrue($registered->isSelfAsserted('logo_uri'));
+    }
+
+    /**
+     * @param array<string, mixed> $attested
+     */
+    private static function attestedWithALogo(array $attested): ClientRecord
+    {
+        return new ClientRecord(
+            Uuid::v7(),
+            Fixtures::tenant(),
+            'drawn-identifier',
+            [
+                'redirect_uris' => ['https://rp.example/cb'],
+                'logo_uri' => 'https://cdn.example/logo.png',
+                ...$attested,
+            ],
+            [],
+            null,
+            self::digest(),
+            Fixtures::now(),
+            attested: $attested,
+        );
+    }
+
     #[Test]
     public function aClientNoStatementAttestedHasNothingReadInFrontOfWhatItSends(): void
     {

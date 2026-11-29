@@ -11,6 +11,7 @@ use function array_find;
 use function array_keys;
 use function array_map;
 use function array_search;
+use function array_values;
 use function count;
 use Beffroi\Core\Domain\Identity\Subject;
 use Beffroi\Core\Domain\Key\SignatureAlgorithmInterface;
@@ -78,7 +79,8 @@ use function sprintf;
 /**
  * RFC 7591 §2, OIDC Registration §2
  *
- * Strict on purpose: nothing is cast, and a member nobody reads is refused rather than ignored.
+ * Strict on purpose: nothing is cast, and a member nobody reads is refused, so that a declaration with a typo stops the
+ * start; a registration leaves out first what unknownIn() names.
  */
 final readonly class ClientMetadataReader
 {
@@ -138,7 +140,8 @@ final readonly class ClientMetadataReader
         'initiate_login_uri',
         'software_id',
         'software_version',
-        // Never read as metadata: listed so that a tenant whose mode reads no statement ignores it.
+        // Never read as metadata: kept as sent, so that a registration answers unmodified the statement it was read
+        // with (RFC 7591 section 3.2.1).
         'software_statement',
         ...CertificateIdentities::NAMES,
     ];
@@ -160,11 +163,19 @@ final readonly class ClientMetadataReader
     }
 
     /**
+     * @return list<string>
+     */
+    public function unknownIn(ClientMetadata $metadata): array
+    {
+        return array_values(array_diff($metadata->members(), self::MEMBERS));
+    }
+
+    /**
      * @throws UnreadableClientMetadataException
      */
     public function read(string $clientId, ClientMetadata $metadata, bool $secretIsHeld = false): ClientRegistration
     {
-        $unknown = array_diff($metadata->members(), self::MEMBERS);
+        $unknown = $this->unknownIn($metadata);
         if ($unknown !== []) {
             throw new InvalidClientMetadataException(
                 null,

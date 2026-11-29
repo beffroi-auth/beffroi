@@ -33,6 +33,11 @@ services:
     # production writes out as it comes (config/packages/monolog.yaml, decision 0060).
     App\Chain\LoggedCheckpointCopies:
         arguments: ['@monolog.logger.chain']
+    # What a registration leaves out goes to the channel symfony/monolog-bundle declares for it, which production
+    # writes out as it comes (config/packages/monolog.yaml).
+    Beffroi\Oidc\Application\Client\Registration\RegistrationUnderThePolicy:
+        arguments:
+            $logger: '@monolog.logger.registration'
     App\Twig\AccountNavigationExtension: ~
     App\Twig\ThemeExtension: ~
 

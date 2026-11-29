@@ -32,7 +32,7 @@ use Beffroi\Saml\Tests\Fixture\FixedEndpoints;
 use Beffroi\Saml\Tests\Fixture\FixedSalt;
 use Beffroi\Saml\Tests\Fixture\GivenRequests;
 use Beffroi\Saml\Tests\Fixture\InMemoryAcceptedMetadata;
-use Beffroi\Saml\Tests\Fixture\RecordingLogger;
+use Beffroi\Core\Tests\Fixture\RecordingLogger;
 use Beffroi\Saml\Tests\Fixture\RecordingResponder;
 use Beffroi\Saml\Tests\Fixture\ServiceProviderDocuments;
 use Beffroi\Saml\Tests\Fixture\SignOnRequests;
