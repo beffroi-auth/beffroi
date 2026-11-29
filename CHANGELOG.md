@@ -51,12 +51,17 @@ All notable changes to this project are documented in this file, in reverse chro
   `AnnouncedAlgorithms::assertionSigning()` reads.
   `ClientRegistration` takes `$applicationType` and `$assertionSigningAlgorithm` as optional arguments, after the
   format of the introspection responses.
-- `beffroi/oidc`: a registration reads `default_max_age`, `default_acr_values` and `require_auth_time`, and answers
-  them as registered (OpenID Connect Registration 1.0 section 2). An authorization request that carries no `max_age`
-  is held to the `default_max_age` of its client, and one, or a backchannel authentication request, that names no
-  `acr` value takes its `default_acr_values`, which the parameter and an `acr` claim request override.
-  `require_auth_time` needs nothing more: every ID token carries `auth_time`. `ClientRegistration` takes
-  `$defaultMaxAge` and `$defaultAcrValues` as its last, optional arguments.
+- `beffroi/oidc`, `beffroi/beffroi`: a registration reads `default_max_age`, `default_acr_values` and
+  `require_auth_time`, and answers them as registered (OpenID Connect Registration 1.0 section 2). An authorization
+  request that carries no `max_age` is held to the `default_max_age` of its client, and one that names no `acr` value,
+  by the parameter or by an `acr` claim request, takes its `default_acr_values`. A backchannel authentication request
+  (CIBA Core section 7.1) and a device authorization request (RFC 8628 section 3.1), which carry no `max_age`, are
+  approved only by a session no older than the default of their client: an older one is sent to the login, whose page
+  says the person signs in again, before the approval goes through. Both take the `default_acr_values` of their client
+  when they name no class, the device flow, which carries none, always, and ask a step-up for them on the page that
+  approves, as a backchannel request asks one for its `acr_values`. `require_auth_time` needs nothing more: every ID
+  token carries `auth_time`. A client declared in the configuration cannot set the three members, which no node of the
+  configuration carries.
 
 ### Changed
 
@@ -102,6 +107,13 @@ All notable changes to this project are documented in this file, in reverse chro
 - `beffroi/oidc`, `beffroi/beffroi`: a client registered under 0.1.1 with a member 0.1.0 does not read, such as
   `application_type` or `token_endpoint_auth_signing_alg`, is served as no client after a rollback to 0.1.0, whose
   reader refuses a stored member it does not know.
+- `beffroi/oidc`: `ClientRegistration` takes `$defaultMaxAge` and `$defaultAcrValues` as its last, optional arguments.
+  `DeviceApproval` takes an `ApprovalAuthenticationRequirement` as its last, optional argument, which the application
+  wires; without it, a session of any age that proves anything approves, as under 0.1.0.
+  `ApprovalAuthenticationRequirement` takes any `ApprovableRequestInterface`, which `BackchannelAuthenticationRecord`
+  and `DeviceAuthorizationRecord` implement.
+- `beffroi/beffroi`: `LoginTarget::sendToLogin()` takes the `LoginRequirement` the login page names as its last,
+  optional argument, and keeps it with the page it waits for.
 
 ### Deprecated
 
@@ -167,6 +179,9 @@ All notable changes to this project are documented in this file, in reverse chro
   written by 0.1.1 names no port and always listens on one the system hands it, on `127.0.0.1`, or on `[::1]` on a
   machine without the IPv4 loopback (RFC 8252 §7.3). The pushed request and the token request carry the address and
   the port listened on.
+- `beffroi/oidc`: an authorization request whose `max_age` has 14 digits or more is held to it. The age of the session
+  was added to its moment by `DateTimeImmutable::modify()`, which misreads such a number without an error: a
+  `max_age` of 10^13 seconds asked a sign-in every time, and `prompt=none` answered `login_required`.
 
 ## 0.1.0 - 2026-11-26
 
