@@ -1227,6 +1227,50 @@ final class AuthorizationCodeGrantTest extends TestCase
     }
 
     /**
+     * RFC 6749 §4.1.3, RFC 8252 §7.3
+     */
+    #[Test]
+    public function aConfidentialClientExchangesItsCodeOnTheLoopbackPortTheAuthorizationRequestCarried(): void
+    {
+        // Given
+        $client = $this->confidentialLoopbackClientWithACode();
+
+        // When
+        $issued = $this->grant->grant(new AuthenticatedClient($client), $this->request(redirectUri: 'http://127.0.0.1:53127/callback'), $this->context);
+
+        // Then
+        static::assertSame($client, $issued->authorization->client);
+    }
+
+    /**
+     * RFC 6749 §4.1.3, RFC 8252 §7.3
+     */
+    #[Test]
+    #[DataProvider('provideOtherPortsOfTheLoopbackInterface')]
+    public function aConfidentialClientExchangesItsCodeOnNoOtherLoopbackPort(string $redirectUri): void
+    {
+        // Given
+        $client = $this->confidentialLoopbackClientWithACode();
+
+        // Then
+        $this->expectException(InvalidGrantException::class);
+        $this->expectExceptionMessageIs(self::INVALID_GRANT);
+
+        // When
+        $this->grant->grant(new AuthenticatedClient($client), $this->request(redirectUri: $redirectUri), $this->context);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideOtherPortsOfTheLoopbackInterface(): iterable
+    {
+        yield 'the port it registered' => ['http://127.0.0.1:45723/callback'];
+        yield 'another port' => ['http://127.0.0.1:60001/callback'];
+        yield 'no port' => ['http://127.0.0.1/callback'];
+    }
+
+    /**
      * RFC 7636 §4.5, §4.6
      */
     #[Test]
@@ -1509,6 +1553,28 @@ final class AuthorizationCodeGrantTest extends TestCase
         ?string $authorizationDetails = null,
     ): RequestParameters {
         return RequestParameters::of($this->parameters($code, $redirectUri, $verifier, $resource, $authorizationDetails));
+    }
+
+    /**
+     * Registered for a loopback redirect URI with a port, its code issued for another port of the loopback interface.
+     */
+    private function confidentialLoopbackClientWithACode(): Client
+    {
+        $client = Clients::confidential(
+            $this->tenant,
+            new FakePasswordHasher()->hash(Clients::SECRET),
+            clientId: 'loopback-client',
+            redirectUris: [new RedirectUri('http://127.0.0.1:45723/callback')],
+        );
+        $this->codes->save(Tokens::code(
+            'the-code',
+            $client,
+            $this->session,
+            $this->clock->now(),
+            redirectUri: new RedirectUri('http://127.0.0.1:53127/callback'),
+        ));
+
+        return $client;
     }
 
     private function presentedOnAnotherWorker(AuthorizationCode $code): void

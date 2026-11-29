@@ -9,14 +9,17 @@ use Amp\CancelledException;
 use Amp\DeferredFuture;
 use Amp\Socket\InternetAddress;
 use Amp\Socket\ServerSocket;
+use Amp\Socket\ServerSocketFactory;
 use Amp\Socket\Socket;
 use Amp\Socket\SocketException;
 use Amp\TimeoutCancellation;
 use function Amp\async;
-use function Amp\Socket\listen;
+use Beffroi\Tui\Protocol\Drawn;
+use function array_map;
 use Closure;
 use function count;
 use function explode;
+use function implode;
 use function in_array;
 use function is_int;
 use function is_string;
@@ -30,8 +33,12 @@ use Throwable;
 
 /**
  * Where the browser brings the authorization response back to this program (RFC 8252 §7.3): the loopback
- * interface named by its IP literal and never by a name (§8.3), bound on that interface alone, at the port the
- * client registered, and answering the one redirection it waits for.
+ * interface named by its IP literal and never by a name (§8.3), at the first address the client registered that
+ * the machine lets it listen on, IPv4 before IPv6, bound on that interface alone, and answering the one
+ * redirection it waits for. A redirect URI that names a port is listened on at that port while nothing else holds
+ * it, so that a provider holding the client to that port still answers it; otherwise, and for a redirect URI with
+ * no port, at a port the system hands this sign-in. The redirect URI of the sign-in is the registered one at the
+ * address and the port listened on, which the provider lets differ from the port the client registered.
  *
  * The port is one anybody on this machine can see and reach, a local process as much as a page the browser shows,
  * so what reaches it is the response only when the caller says so, which it does by the state of the request
@@ -52,53 +59,72 @@ final readonly class LoopbackListener
     private const int MAXIMUM_CONNECTIONS = 32;
 
     /**
+     * RFC 8252 §7.3, in the order a sign-in tries them
+     *
      * @var list<string>
      */
     private const array LOOPBACK_LITERALS = ['127.0.0.1', '[::1]'];
 
+    private const string CALLBACK = '/callback/';
+
+    /**
+     * @param string $redirectUri the redirect URI of this sign-in: the registered one, at the address and the port listened on
+     */
     private function __construct(
         private ServerSocket $server,
+        public string $redirectUri,
         private string $path,
         private string $page,
     ) {
     }
 
     /**
-     * Binds the address of the redirect URI; port 0 asks the system for one, which `port()` then reads.
+     * The redirect URIs a client registers to be answered here: a path drawn for this registration on each literal
+     * of the loopback interface, and no port, which the system hands each sign-in. The path keeps two
+     * registrations, and so two providers, from sharing a redirect URI once the port no longer tells them apart
+     * (RFC 8252 §8.10).
      *
-     * @param string $page the HTML the browser is answered once it brought the response back
-     *
-     * @throws CannotListenException when the URI is not one of the loopback interface or its port is taken
+     * @return non-empty-list<string>
      */
-    public static function on(string $redirectUri, string $page): self
+    public static function redirectUrisToRegister(): array
     {
-        $parts = parse_url($redirectUri);
-        $host = is_string($parts['host'] ?? null) ? $parts['host'] : '';
-        $port = is_int($parts['port'] ?? null) ? $parts['port'] : null;
-        if (($parts['scheme'] ?? null) !== 'http' || ! in_array($host, self::LOOPBACK_LITERALS, true) || $port === null) {
-            throw new CannotListenException(sprintf(
-                '"%s" is not an address of the loopback interface named by its IP literal, with a port (RFC 8252 §7.3, §8.3).',
-                $redirectUri,
-            ));
-        }
+        $path = self::CALLBACK . Drawn::value();
 
-        try {
-            $server = listen(sprintf('%s:%d', $host, $port));
-        } catch (SocketException $exception) {
-            throw new CannotListenException(
-                sprintf('Nothing can listen on %s:%d, which this client registered: %s', $host, $port, $exception->getMessage()),
-                previous: $exception,
-            );
-        }
-
-        return new self($server, is_string($parts['path'] ?? null) ? $parts['path'] : '/', $page);
+        return array_map(static fn (string $literal): string => sprintf('http://%s%s', $literal, $path), self::LOOPBACK_LITERALS);
     }
 
-    public function port(): int
+    /**
+     * Binds the address of the first redirect URI the system lets this program listen on.
+     *
+     * @param non-empty-list<string> $redirectUris the redirect URIs the client registered, in the order they are tried
+     * @param string $page the HTML the browser is answered once it brought the response back
+     *
+     * @throws CannotListenException when a URI is not one of the loopback interface, or none of their addresses can be listened on
+     */
+    public static function on(array $redirectUris, string $page, ServerSocketFactory $sockets): self
     {
-        $address = $this->server->getAddress();
+        $addresses = array_map(self::addressOf(...), $redirectUris);
+        $refusals = [];
+        $previous = null;
+        foreach ($addresses as [$host, $registeredPort, $path]) {
+            try {
+                $server = self::listen($sockets, $host, $registeredPort);
+            } catch (SocketException $exception) {
+                $refusals[] = sprintf('%s, %s', $host, $exception->getMessage());
+                $previous = $exception;
 
-        return $address instanceof InternetAddress ? $address->getPort() : 0;
+                continue;
+            }
+            $address = $server->getAddress();
+            $port = $address instanceof InternetAddress ? $address->getPort() : 0;
+
+            return new self($server, sprintf('http://%s:%d%s', $host, $port, $path), $path, $page);
+        }
+
+        throw new CannotListenException(
+            sprintf('Nothing can listen on the loopback interface of this machine: %s', implode('; ', $refusals)),
+            previous: $previous,
+        );
     }
 
     /**
@@ -181,6 +207,46 @@ final readonly class LoopbackListener
         } finally {
             $socket->close();
         }
+    }
+
+    /**
+     * The port a redirect URI names while nothing else holds it, and otherwise port 0, which asks the system for a
+     * port free now.
+     *
+     * @throws SocketException when the address cannot be listened on at all
+     */
+    private static function listen(ServerSocketFactory $sockets, string $host, int $registeredPort): ServerSocket
+    {
+        if ($registeredPort > 0) {
+            try {
+                return $sockets->listen(sprintf('%s:%d', $host, $registeredPort));
+            } catch (SocketException) {
+                // another program holds it, and the provider lets another port through
+            }
+        }
+
+        return $sockets->listen(sprintf('%s:0', $host));
+    }
+
+    /**
+     * The host of a redirect URI, the port it names, 0 when it names none, and its path.
+     *
+     * @return array{string, int, string}
+     *
+     * @throws CannotListenException when the URI is not one of the loopback interface named by its IP literal
+     */
+    private static function addressOf(string $redirectUri): array
+    {
+        $parts = parse_url($redirectUri);
+        $host = is_string($parts['host'] ?? null) ? $parts['host'] : '';
+        if (($parts['scheme'] ?? null) !== 'http' || ! in_array($host, self::LOOPBACK_LITERALS, true)) {
+            throw new CannotListenException(sprintf(
+                '"%s" is not an address of the loopback interface named by its IP literal (RFC 8252 §7.3, §8.3).',
+                $redirectUri,
+            ));
+        }
+
+        return [$host, is_int($parts['port'] ?? null) ? $parts['port'] : 0, is_string($parts['path'] ?? null) ? $parts['path'] : '/'];
     }
 
     /**

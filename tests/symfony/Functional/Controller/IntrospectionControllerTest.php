@@ -180,7 +180,7 @@ final class IntrospectionControllerTest extends BrowserTestCase
      * RFC 9701 §6, §7
      */
     #[Test]
-    public function theDocumentAnnouncesTheAlgorithmASignedResponseCarries(): void
+    public function theAlgorithmASignedResponseCarriesIsOneTheDocumentAnnounces(): void
     {
         // Given
         $accessToken = $this->opaqueAccessToken();
@@ -202,7 +202,8 @@ final class IntrospectionControllerTest extends BrowserTestCase
 
         // Then
         [$header] = explode('.', self::string($this->browser->getResponse()->getContent()));
-        static::assertSame([self::decodeSegment($header)['alg']], $announced);
+        static::assertIsArray($announced);
+        static::assertContains(self::decodeSegment($header)['alg'], $announced);
     }
 
     /**

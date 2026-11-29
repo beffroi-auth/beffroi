@@ -14,6 +14,13 @@ All notable changes to this project are documented in this file, in reverse chro
   `ClientRegistration::identityIsAssuredAt()` and `identityIsAssuredAtEveryRedirectUri()`, which say whether the
   redirect URI of a request assures the identity of the client (RFC 8252 section 8.6).
   `SharedIdentity::isSharedThrough()` reads it for an authorization request.
+- `beffroi/oidc`: a registration reads `introspection_signed_response_alg`, `introspection_encrypted_response_alg` and
+  `introspection_encrypted_response_enc` (RFC 9701 section 6). The JWT introspection responses of that client are
+  signed with its algorithm, or, when it names none, with RS256 if the tenant holds a key for it and otherwise with the
+  first algorithm the tenant holds one for. A client that registered an encryption is answered a JWT signed then
+  encrypted to one of its keys, a nested JWT, whatever its `Accept` header asks; a client that registered only an
+  algorithm is answered a JWT when it asks for one (section 4). The doctor checks the algorithm a confidential client
+  names for them. A client declared in the configuration takes the defaults.
 - `beffroi/oidc`, `beffroi/beffroi`: a client registers a redirect URI and a post-logout redirect URI of a private-use
   scheme, which RFC 8252 section 7 has the provider offer a native application, such as
   `com.example.app:/oauth2redirect/example-provider`: a scheme other than `http` and `https` whose name holds a period,
@@ -43,6 +50,24 @@ All notable changes to this project are documented in this file, in reverse chro
 - `beffroi/oidc`, `beffroi/beffroi`: a declared public client that registers a redirect URI other than HTTPS, the
   loopback interface, can no longer carry `requires_consent: false`: the start fails, with a message naming RFC 8252
   section 8.6.
+- `beffroi/tui`: `register` registers `http://127.0.0.1/callback/<path>` and `http://[::1]/callback/<path>`, the path
+  drawn for the registration so that no two profiles share a redirect URI (RFC 8252 §8.10), and no port. A profile
+  keeps them under `redirect_uris`; one written by 0.1.0, which names a single `redirect_uri` with a port, is read as
+  it is and needs no new registration. A profile registered by this client against a provider of 0.1.0 does not sign
+  in there: that provider holds a confidential client to the port it registered, and the profile names none.
+- `beffroi/oidc`: the discovery document announces under `introspection_signing_alg_values_supported` every algorithm
+  the tenant holds a key for, where it announced the default one alone, and announces
+  `introspection_encryption_alg_values_supported` and `introspection_encryption_enc_values_supported` (RFC 9701
+  section 7).
+- `beffroi/oidc`: an `id_token_encrypted_response_alg`, `userinfo_encrypted_response_alg`,
+  `authorization_encrypted_response_alg` or `introspection_encrypted_response_alg` registered without its `enc` takes
+  A128CBC-HS256, the default OpenID Connect Registration section 2, JARM section 3 and RFC 9701 section 6 name, when
+  the provider is wired with it, and is refused otherwise, as it always was by the application, which does not wire it.
+- `beffroi/oidc`: `IntrospectionHandler` takes an `IntrospectionResponseIssuer` as its last, optional argument, which
+  the application wires. Without it, a response is signed as 0.1.0 signed it, and a client that registered how its
+  responses are signed or encrypted, which no client of 0.1.0 could, is refused with a `LogicException` rather than
+  answered less than it registered. `ClientRegistration` takes the format of the introspection responses as its last,
+  optional argument.
 - `beffroi/oidc`: `RedirectUri::$origin` and `RedirectUri::$host` are `null` for a private-use scheme, which has
   neither. `ServedResponseModesInterface` has `postsAForm()`, which an implementation answers for every mode it serves,
   and `RequestedResponseMode::of()` and `assertItIsTheOneDelivered()` take the redirect URI of the request as their last
@@ -50,13 +75,15 @@ All notable changes to this project are documented in this file, in reverse chro
 
 ### Deprecated
 
+- `beffroi/oidc`: the `$signer` and `$algorithms` arguments of `IntrospectionHandler`, read only without an
+  `IntrospectionResponseIssuer`. 0.2.0 removes them.
 - `beffroi/oidc`: `Beffroi\Oidc\Domain\Event\MayConcernAClientInterface`, for
   `Beffroi\Core\Domain\Event\MayConcernAClientInterface`, which it extends and which the journal reads, so that an
   event of the core names its client too. The events of the module still implement the former, which 0.2.0 removes.
 
 ### Removed
 
-- Nothing.
+- `beffroi/tui`: the `--port` option of `register`. Each sign-in listens on a port the system hands it.
 
 ### Fixed
 
@@ -99,6 +126,17 @@ All notable changes to this project are documented in this file, in reverse chro
   the machine could take its `client_id`, listen on a loopback port and receive a code without a page for a person
   who had consented once. The consent given on such a request is recorded as any other. A request on an HTTPS
   redirect URI, and any request of a confidential client, keep the consent in force.
+- `beffroi/oidc`: the port of a redirect URI registered in plain HTTP on `127.0.0.1` or `[::1]` may differ from the
+  registered one for a confidential client as for a public one, at the authorization endpoint and at the end-session
+  endpoint (RFC 8252 §7.3): a confidential native client was held to the port it registered. The scheme, the host,
+  the path and the query are compared byte for byte, a name is held to the exact URI, and the token endpoint compares
+  the URI the code holds, port included (RFC 6749 §4.1.3).
+- `beffroi/tui`: a sign-in no longer fails when another program listens on the port the profile registered. A profile
+  written by 0.1.0 listens on its registered port while nothing else holds it, which a provider of 0.1.0 still
+  answers, and on a port the system hands the sign-in otherwise, which a provider of 0.1.1 or later accepts. A profile
+  written by 0.1.1 names no port and always listens on one the system hands it, on `127.0.0.1`, or on `[::1]` on a
+  machine without the IPv4 loopback (RFC 8252 §7.3). The pushed request and the token request carry the address and
+  the port listened on.
 
 ## 0.1.0 - 2026-11-26
 
