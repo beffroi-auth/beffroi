@@ -133,7 +133,7 @@ final class SamlKeys
     public static function encryptionKeyOfPem(Tenant $tenant, string $identityProvider, string $pem): TenantKey
     {
         $algorithm = new SamlEncryption($identityProvider);
-        $private = JWKFactory::createFromKey($pem);
+        $private = new JWKFactory()->fromKey($pem);
         $kid = $private->thumbprint('sha256');
         $public = self::members($private->toPublic());
         $key = new TenantKey(
@@ -188,7 +188,7 @@ final class SamlKeys
     private static function generate(int $bits = 2048): GeneratedKeyPair
     {
         $algorithm = self::algorithm();
-        $private = JWKFactory::createRSAKey($bits, [
+        $private = new JWKFactory()->rsa($bits, [
             'alg' => $algorithm->name(),
             'use' => $algorithm->keyUse()->value,
         ]);

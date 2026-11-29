@@ -417,6 +417,8 @@ use Beffroi\Core\Bridge\JwtLibrary\Algorithm\Ps256;
 use Beffroi\Core\Bridge\JwtLibrary\Algorithm\Rs256;
 use Beffroi\Core\Bridge\JwtLibrary\Algorithm\RsaKeyBits;
 use Beffroi\Core\Bridge\JwtLibrary\Algorithm\RsaOaep256;
+use Jose\Component\KeyManagement\JWKFactory;
+use Jose\Component\KeyManagement\JWKFactoryInterface;
 use Beffroi\Core\Bridge\JwtLibrary\JoseContentEncryptionAlgorithms;
 use Beffroi\Core\Bridge\JwtLibrary\JoseEncryptionAlgorithms;
 use Beffroi\Core\Bridge\JwtLibrary\JoseKeyAlgorithms;
@@ -1551,6 +1553,7 @@ return static function (ContainerConfigurator $container): void {
             service(DataKeysOfTheTenant::class),
         ]),
     ]);
+    $services->set(JWKFactoryInterface::class, JWKFactory::class);
     // The first one tagged is the default; RS256 stays because OIDC Core §15.1 makes it mandatory.
     $services->set(RsaKeyBits::class);
     $services

@@ -97,7 +97,6 @@ final class RequestObjects
     public static function encryptedTo(array $publicJwk, string $payload, array $header = []): string
     {
         $jwe = new JWEBuilder(Algorithms::encryption()->manager())
-            ->create()
             ->withPayload($payload)
             ->withSharedProtectedHeader([
                 'alg' => $publicJwk['alg'] ?? null,

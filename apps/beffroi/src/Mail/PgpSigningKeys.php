@@ -18,6 +18,7 @@ use function bin2hex;
 use DateTimeImmutable;
 use function is_string;
 use Jose\Component\KeyManagement\JWKFactory;
+use Jose\Component\KeyManagement\JWKFactoryInterface;
 use Psr\Clock\ClockInterface;
 use function sprintf;
 use function strtoupper;
@@ -33,6 +34,7 @@ final readonly class PgpSigningKeys
         private KeySealerInterface $sealer,
         private ClockInterface $clock,
         private RsaKeyBits $bits = new RsaKeyBits(),
+        private JWKFactoryInterface $jwkFactory = new JWKFactory(),
     ) {
     }
 
@@ -44,7 +46,7 @@ final readonly class PgpSigningKeys
     public function draw(Tenant $tenant, EmailAddress $sender): MailSigningKey
     {
         $jwk = [];
-        foreach (JWKFactory::createRSAKey($this->bits->value)->all() as $name => $value) {
+        foreach ($this->jwkFactory->rsa($this->bits->value)->all() as $name => $value) {
             if (is_string($value)) {
                 $jwk[(string) $name] = $value;
             }

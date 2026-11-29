@@ -901,7 +901,6 @@ final class KeyLifecycleTest extends ConsoleTestCase
         $seal = Algorithms::messageSeal();
         $body = new CompactSerializer()->serialize(
             new JWEBuilder(new AlgorithmManager([$seal->keyEncryption()->joseAlgorithm(), $seal->contentEncryption()->joseAlgorithm()]))
-                ->create()
                 ->withPayload('a:0:{}')
                 ->withSharedProtectedHeader([
                     'alg' => $seal->keyEncryption()->name(),

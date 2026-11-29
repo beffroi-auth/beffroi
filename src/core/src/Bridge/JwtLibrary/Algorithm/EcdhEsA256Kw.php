@@ -10,6 +10,7 @@ use Jose\Component\Core\JWK;
 use Jose\Component\Encryption\Algorithm\KeyEncryption\ECDHESA256KW as JoseEcdhEsA256Kw;
 use Jose\Component\Encryption\Algorithm\KeyEncryptionAlgorithm as JoseAlgorithm;
 use Jose\Component\KeyManagement\JWKFactory;
+use Jose\Component\KeyManagement\JWKFactoryInterface;
 
 /**
  * RFC 7518 §4.6
@@ -17,6 +18,11 @@ use Jose\Component\KeyManagement\JWKFactory;
 final readonly class EcdhEsA256Kw implements JoseKeyEncryptionAlgorithmInterface
 {
     public const string CURVE = 'P-256';
+
+    public function __construct(
+        private JWKFactoryInterface $jwkFactory = new JWKFactory(),
+    ) {
+    }
 
     public function name(): string
     {
@@ -40,7 +46,7 @@ final readonly class EcdhEsA256Kw implements JoseKeyEncryptionAlgorithmInterface
 
     public function generateKey(): JWK
     {
-        return JWKFactory::createECKey(self::CURVE, [
+        return $this->jwkFactory->ec(self::CURVE, [
             'alg' => $this->name(),
             'use' => $this->keyUse()->value,
         ]);

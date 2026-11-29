@@ -40,7 +40,7 @@ final readonly class SigningKey
 
     public static function generate(): self
     {
-        $drawn = JWKFactory::createECKey(self::CURVE, [
+        $drawn = new JWKFactory()->ec(self::CURVE, [
             'alg' => self::ALGORITHM,
             'use' => 'sig',
         ]);
@@ -121,7 +121,6 @@ final readonly class SigningKey
     public function sign(array $protectedHeader, array $claims): string
     {
         $jws = new JWSBuilder(new AlgorithmManager([new ES256()]))
-            ->create()
             ->withPayload(json_encode($claims, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES))
             ->addSignature($this->jwk, [...$protectedHeader, 'alg' => self::ALGORITHM])
             ->build();

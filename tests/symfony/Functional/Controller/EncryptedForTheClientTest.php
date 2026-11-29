@@ -210,8 +210,9 @@ final class EncryptedForTheClientTest extends BrowserTestCase
     private function open(string $compactJwe): array
     {
         $jwe = new JweSerializer()->unserialize($compactJwe);
-        static::assertTrue(new JWEDecrypter(Algorithms::encryption()->manager())->decryptUsingKey($jwe, new JWK(self::PRIVATE_KEY), 0));
-        $payload = $jwe->getPayload();
+        $opened = new JWEDecrypter(Algorithms::encryption()->manager())->decrypt($jwe, new JWK(self::PRIVATE_KEY), 0);
+        static::assertTrue($opened->isDecrypted());
+        $payload = $opened->getJwe()->getPayload();
         static::assertIsString($payload);
 
         return [
@@ -231,11 +232,15 @@ final class EncryptedForTheClientTest extends BrowserTestCase
         /** @var array<int, array<string, mixed>> $keys */
         $keys = $published['keys'];
         $jws = new JwsSerializer()->unserialize($compactJws);
-        static::assertTrue(new JWSVerifier(Algorithms::all()->manager())->verifyWithKeySet(
-            $jws,
-            new JWKSet(array_map(static fn (array $key): JWK => new JWK($key), $keys)),
-            0,
-        ));
+        static::assertTrue(
+            new JWSVerifier(Algorithms::all()->manager())
+                ->verify(
+                    $jws,
+                    new JWKSet(array_map(static fn (array $key): JWK => new JWK($key), $keys)),
+                    0,
+                )
+                ->isVerified(),
+        );
         $payload = $jws->getPayload();
         static::assertIsString($payload);
         /** @var array<string, mixed> $claims */

@@ -335,7 +335,6 @@ final class MessageBodySealingTest extends TestCase
 
         return new CompactSerializer()->serialize(
             new JWEBuilder(new AlgorithmManager([new EcdhEsA256Kw()->joseAlgorithm(), $contentEncryption ?? new A256Gcm()->joseAlgorithm()]))
-                ->create()
                 ->withPayload(self::BODY)
                 ->withSharedProtectedHeader($header)
                 ->addRecipient(new JWK([

@@ -66,9 +66,9 @@ final class ClientEncryption
     public static function open(string $compactJwe): array
     {
         $jwe = new CompactSerializer()->unserialize($compactJwe);
-        $opened = new JWEDecrypter(Algorithms::encryption()->manager())->decryptUsingKey($jwe, self::privateKey(), 0);
-        Assert::assertTrue($opened, 'The client could not open the document addressed to it.');
-        $payload = $jwe->getPayload();
+        $opened = new JWEDecrypter(Algorithms::encryption()->manager())->decrypt($jwe, self::privateKey(), 0);
+        Assert::assertTrue($opened->isDecrypted(), 'The client could not open the document addressed to it.');
+        $payload = $opened->getJwe()->getPayload();
         Assert::assertIsString($payload);
 
         return [

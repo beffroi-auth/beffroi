@@ -24,7 +24,7 @@ final readonly class JwtLibraryOpenedSigningKey implements OpenedSigningKeyInter
 
     public function sign(string $payload, array $protectedHeader = []): string
     {
-        $jws = $this->builder->create()->withPayload($payload)->addSignature(new JWK($this->key->privateJwk), [
+        $jws = $this->builder->withPayload($payload)->addSignature(new JWK($this->key->privateJwk), [
             ...$protectedHeader,
             'alg' => $this->key->key->algorithm->name(),
             'kid' => $this->key->key->kid,

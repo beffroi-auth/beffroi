@@ -109,7 +109,7 @@ final class IdTokenValidatorTest extends TestCase
         // Given
         $idToken = $this->provider->idToken(
             FakeProvider::claims(self::NONCE),
-            $signedByAnotherKey ? JWKFactory::createECKey('P-256', ['kid' => FakeProvider::KEY_ID]) : null,
+            $signedByAnotherKey ? new JWKFactory()->ec('P-256', ['kid' => FakeProvider::KEY_ID]) : null,
             $header,
         );
 
@@ -156,7 +156,7 @@ final class IdTokenValidatorTest extends TestCase
     public function aTokenSignedByAnRsaKeyOfFewerThan2048BitsIsRejected(): void
     {
         // Given
-        $weak = JWKFactory::createRSAKey(1024, ['kid' => 'weak-key', 'alg' => 'PS256', 'use' => 'sig']);
+        $weak = new JWKFactory()->rsa(1024, ['kid' => 'weak-key', 'alg' => 'PS256', 'use' => 'sig']);
         $idToken = $this->provider->idToken(FakeProvider::claims(self::NONCE), $weak, ['alg' => 'PS256', 'kid' => 'weak-key']);
 
         // Then
@@ -171,7 +171,7 @@ final class IdTokenValidatorTest extends TestCase
     public function aTokenSignedByAnRsaKeyOf2048BitsIsRead(): void
     {
         // Given
-        $key = JWKFactory::createRSAKey(2048, ['kid' => 'rsa-key', 'alg' => 'PS256', 'use' => 'sig']);
+        $key = new JWKFactory()->rsa(2048, ['kid' => 'rsa-key', 'alg' => 'PS256', 'use' => 'sig']);
         $idToken = $this->provider->idToken(FakeProvider::claims(self::NONCE), $key, ['alg' => 'PS256', 'kid' => 'rsa-key']);
 
         // When

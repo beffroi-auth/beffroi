@@ -115,11 +115,13 @@ final readonly class Jwts
     {
         $jws = new CompactSerializer()->unserialize($compactJws);
         Assert::assertTrue(
-            new JWSVerifier($this->algorithms->manager())->verifyWithKeySet(
-                $jws,
-                JWKSet::createFromKeyData($this->keys->publicKeys($this->tenant)->toJwks()),
-                0,
-            ),
+            new JWSVerifier($this->algorithms->manager())
+                ->verify(
+                    $jws,
+                    JWKSet::createFromKeyData($this->keys->publicKeys($this->tenant)->toJwks()),
+                    0,
+                )
+                ->isVerified(),
             'the signature verifies against the published JWKS',
         );
         $claims = self::decode((string) $jws->getPayload());

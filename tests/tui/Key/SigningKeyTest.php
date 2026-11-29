@@ -55,7 +55,7 @@ final class SigningKeyTest extends TestCase
     public function aKeyOfAnotherKindIsNotTheKeyOfAProfile(): void
     {
         // Given
-        $rsa = new Document(JWKFactory::createRSAKey(2048)->all());
+        $rsa = new Document(new JWKFactory()->rsa(2048)->all());
 
         // Then
         $this->expectException(UnreadableDocumentException::class);

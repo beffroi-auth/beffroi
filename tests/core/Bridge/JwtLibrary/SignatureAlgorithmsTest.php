@@ -80,11 +80,15 @@ final class SignatureAlgorithmsTest extends TestCase
         // Then
         $unserialized = new CompactSerializer()->unserialize($jws);
         static::assertSame($algorithm->name(), $unserialized->getSignature(0)->getProtectedHeader()['alg']);
-        static::assertTrue(new JWSVerifier(Algorithms::all()->manager())->verifyWithKeySet(
-            $unserialized,
-            JWKSet::createFromKeyData($keys->publicKeys($this->tenant)->toJwks()),
-            0,
-        ));
+        static::assertTrue(
+            new JWSVerifier(Algorithms::all()->manager())
+                ->verify(
+                    $unserialized,
+                    JWKSet::createFromKeyData($keys->publicKeys($this->tenant)->toJwks()),
+                    0,
+                )
+                ->isVerified(),
+        );
     }
 
     /**

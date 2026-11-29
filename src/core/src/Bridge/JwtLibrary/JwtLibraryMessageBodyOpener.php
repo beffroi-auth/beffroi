@@ -77,14 +77,14 @@ final readonly class JwtLibraryMessageBodyOpener implements MessageBodyOpenerInt
             'alg' => $algorithm->keyEncryption()->name(),
         ]);
         try {
-            $opened = $this->decrypter->decryptUsingKey($jwe, $jwk, 0);
+            $opened = $this->decrypter->decrypt($jwe, $jwk, 0);
         } catch (Throwable $exception) {
             throw new InvalidJweException('The body of the message cannot be opened as a JWE (RFC 7516 section 5.2).', 0, $exception);
         }
-        if (! $opened) {
+        if (! $opened->isDecrypted()) {
             throw new InvalidJweException(sprintf('The body of the message does not open with the key "%s" it names.', $kid));
         }
 
-        return $jwe->getPayload() ?? throw new InvalidJweException('The body of the message carries no payload.');
+        return $opened->getJwe()->getPayload() ?? throw new InvalidJweException('The body of the message carries no payload.');
     }
 }

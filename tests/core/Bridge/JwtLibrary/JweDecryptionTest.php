@@ -157,7 +157,6 @@ final class JweDecryptionTest extends TestCase
         // Given
         $jws = new JwsCompactSerializer()->serialize(
             new JWSBuilder(new AlgorithmManager([new JoseRs256()]))
-                ->create()
                 ->withPayload('{"sub":"alice"}')
                 ->addSignature(new JWK(Keys::pair()->privateJwk), [
                     'alg' => 'RS256',
@@ -202,7 +201,6 @@ final class JweDecryptionTest extends TestCase
         $rsa = $this->activate(Algorithms::rsaOaep256(), null);
         $jwe = new CompactSerializer()->serialize(
             new JWEBuilder(new AlgorithmManager([new RSAOAEP(), new A256GCM()]))
-                ->create()
                 ->withPayload('{}')
                 ->withSharedProtectedHeader([
                     'alg' => 'RSA-OAEP',
@@ -233,7 +231,6 @@ final class JweDecryptionTest extends TestCase
         // Given
         $jwe = new CompactSerializer()->serialize(
             new JWEBuilder(new AlgorithmManager([new ECDHESA256KW(), new A128GCM()]))
-                ->create()
                 ->withPayload('{}')
                 ->withSharedProtectedHeader([
                     'alg' => 'ECDH-ES+A256KW',
@@ -364,7 +361,6 @@ final class JweDecryptionTest extends TestCase
 
         return new CompactSerializer()->serialize(
             new JWEBuilder(new AlgorithmManager([new ECDHESA256KW(), new A256GCM()]))
-                ->create()
                 ->withPayload($payload)
                 ->withSharedProtectedHeader($header)
                 ->addRecipient(new JWK($key->publicJwk))

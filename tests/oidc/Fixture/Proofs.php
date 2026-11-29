@@ -85,7 +85,6 @@ final class Proofs
             }
         }
         $jws = new JWSBuilder(new AlgorithmManager([Algorithms::es256()->joseAlgorithm()]))
-            ->create()
             ->withPayload(json_encode($claims, JSON_THROW_ON_ERROR))
             ->addSignature($key, [
                 'alg' => 'ES256',

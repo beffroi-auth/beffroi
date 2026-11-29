@@ -51,7 +51,7 @@ final readonly class FakeProvider
 
     public function __construct()
     {
-        $this->key = JWKFactory::createECKey('P-256', [
+        $this->key = new JWKFactory()->ec('P-256', [
             'kid' => self::KEY_ID,
             'alg' => 'ES256',
             'use' => 'sig',
@@ -123,7 +123,7 @@ final readonly class FakeProvider
         $keys = [
             $this->key->toPublic()->all(),
             [
-                ...JWKFactory::createECKey('P-256')->toPublic()->all(),
+                ...new JWKFactory()->ec('P-256')->toPublic()->all(),
                 'kid' => 'encryption-key',
                 'use' => 'enc',
             ],
@@ -172,7 +172,6 @@ final readonly class FakeProvider
     public function idToken(array $claims, ?JWK $key = null, array $header = []): string
     {
         $jws = new JWSBuilder(new AlgorithmManager([new ES256(), new PS256()]))
-            ->create()
             ->withPayload(json_encode($claims, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES))
             ->addSignature($key ?? $this->key, [
                 ...[

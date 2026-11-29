@@ -10,6 +10,7 @@ use Beffroi\Core\Domain\Key\KeyUse;
 use Beffroi\Saml\Domain\Key\SamlSigningAlgorithmInterface;
 use Jose\Component\Core\JWK;
 use Jose\Component\KeyManagement\JWKFactory;
+use Jose\Component\KeyManagement\JWKFactoryInterface;
 
 /**
  * beffroi/saml S-1
@@ -20,6 +21,7 @@ final readonly class SamlSigning implements JoseKeyAlgorithmInterface, SamlSigni
 
     public function __construct(
         private RsaKeyBits $keyBits = new RsaKeyBits(),
+        private JWKFactoryInterface $jwkFactory = new JWKFactory(),
     ) {
     }
 
@@ -43,7 +45,7 @@ final readonly class SamlSigning implements JoseKeyAlgorithmInterface, SamlSigni
 
     public function generateKey(): JWK
     {
-        return JWKFactory::createRSAKey($this->keyBits->value, [
+        return $this->jwkFactory->rsa($this->keyBits->value, [
             'alg' => $this->name(),
             'use' => $this->keyUse()->value,
         ]);
