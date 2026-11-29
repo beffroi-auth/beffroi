@@ -2717,7 +2717,8 @@
                                         "additionalProperties": {
                                             "$ref": "#/$defs/types/variable"
                                         },
-                                        "minProperties": 1
+                                        "minProperties": 1,
+                                        "minItems": 1
                                     }
                                 },
                                 "patternProperties": {
@@ -3456,7 +3457,8 @@
                                                 "identity_generation_preferences": []
                                             }
                                         },
-                                        "minProperties": 1
+                                        "minProperties": 1,
+                                        "minItems": 1
                                     },
                                     "resolve_target_entities": {
                                         "$ref": "#/$defs/types/object_null",
@@ -4922,7 +4924,7 @@
                                     },
                                     "save_path": {
                                         "$ref": "#/$defs/types/scalar",
-                                        "description": "Defaults to \"%kernel.cache_dir%/sessions\" if the \"handler_id\" option is not null."
+                                        "description": "Defaults to \"%kernel.share_dir%/sessions\" if the \"handler_id\" option is not null."
                                     },
                                     "metadata_update_threshold": {
                                         "$ref": "#/$defs/types/integer",
@@ -6666,7 +6668,7 @@
                                                 "additionalProperties": {
                                                     "$ref": "#/$defs/types/scalar"
                                                 },
-                                                "description": "Recipient PGP public keys, as a map of email address to public key file path. Cannot be used together with \"repository\"."
+                                                "description": "Recipient PGP public keys, as a map of email address to the path of a file holding exactly one key with a user ID for that address. Cannot be used together with \"repository\"."
                                             },
                                             "binary": {
                                                 "$ref": "#/$defs/types/scalar",
@@ -6701,7 +6703,7 @@
                                             "hide_recipients": {
                                                 "$ref": "#/$defs/types/boolean",
                                                 "default": false,
-                                                "description": "Hide every recipient's key ID in the encrypted message (gpg --hidden-recipient). Recipients listed in the Bcc header are always hidden regardless of this option; set it to true to also hide To and Cc recipients."
+                                                "description": "Hide every recipient's key ID in the encrypted message (gpg --hidden-recipient-file). Recipients listed in the Bcc header are always hidden regardless of this option; set it to true to also hide To and Cc recipients."
                                             },
                                             "on_missing_key": {
                                                 "anyOf": [
@@ -9394,7 +9396,8 @@
                                             },
                                             "additionalProperties": false
                                         },
-                                        "minProperties": 1
+                                        "minProperties": 1,
+                                        "minItems": 1
                                     }
                                 },
                                 "patternProperties": {
@@ -10090,7 +10093,8 @@
                                     "!php/enum Symfony\\Component\\Security\\Http\\Authentication\\ExposeSecurityLevel::AccountStatus",
                                     "account_status",
                                     "!php/enum Symfony\\Component\\Security\\Http\\Authentication\\ExposeSecurityLevel::All",
-                                    "all"
+                                    "all",
+                                    null
                                 ]
                             },
                             {
@@ -10221,6 +10225,7 @@
                             ]
                         },
                         "minProperties": 1,
+                        "minItems": 1,
                         "examples": [
                             {
                                 "App\\Entity\\User1": "auto",
@@ -10448,6 +10453,7 @@
                             "additionalProperties": false
                         },
                         "minProperties": 1,
+                        "minItems": 1,
                         "examples": [
                             {
                                 "my_memory_provider": {
@@ -12510,10 +12516,9 @@
                                                             "minItems": 1,
                                                             "default": [
                                                                 "ES256",
-                                                                "PS256",
                                                                 "RS256"
                                                             ],
-                                                            "description": "The algorithms a proof may be signed with, announced in the challenge."
+                                                            "description": "The algorithms a proof may be signed with, announced in the challenge. \"PS256\", \"PS384\" and \"PS512\" need the GMP or BCMath extension."
                                                         },
                                                         "cache": {
                                                             "$ref": "#/$defs/types/scalar",
@@ -12547,10 +12552,9 @@
                                                                     "minItems": 1,
                                                                     "default": [
                                                                         "ES256",
-                                                                        "PS256",
                                                                         "RS256"
                                                                     ],
-                                                                    "description": "The algorithms a proof may be signed with, announced in the challenge."
+                                                                    "description": "The algorithms a proof may be signed with, announced in the challenge. \"PS256\", \"PS384\" and \"PS512\" need the GMP or BCMath extension."
                                                                 }
                                                             ]
                                                         }
@@ -12567,7 +12571,6 @@
                                                 "enabled": false,
                                                 "algorithms": [
                                                     "ES256",
-                                                    "PS256",
                                                     "RS256"
                                                 ],
                                                 "cache": "cache.security",
@@ -12907,7 +12910,8 @@
                             },
                             "additionalProperties": false
                         },
-                        "minProperties": 1
+                        "minProperties": 1,
+                        "minItems": 1
                     },
                     "access_control": {
                         "$ref": "#/$defs/types/array_null",
