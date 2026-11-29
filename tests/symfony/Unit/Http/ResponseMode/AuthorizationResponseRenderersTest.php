@@ -6,10 +6,12 @@ namespace App\Tests\Symfony\Unit\Http\ResponseMode;
 
 use App\Http\ResponseMode\AuthorizationResponseRenderers;
 use App\Tests\Symfony\Functional\ResponseMode\FakeAliasedRenderer;
+use App\Tests\Symfony\Functional\ResponseMode\FakeFormPostingRenderer;
 use App\Tests\Symfony\Functional\ResponseMode\FakeResponseModeRenderer;
 use App\Tests\Symfony\Functional\ResponseMode\FakeSigningRenderer;
 use Beffroi\Oidc\Domain\Authorization\ResponseModeNames;
 use LogicException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -105,6 +107,30 @@ final class AuthorizationResponseRenderersTest extends TestCase
 
         // When / Then
         static::assertFalse($renderers->signsAnyAnswer());
+    }
+
+    /**
+     * OAuth 2.0 Form Post Response Mode §2
+     */
+    #[Test]
+    #[DataProvider('provideModes')]
+    public function aModePostsAFormWhenItsWayOfAnsweringSaysSo(string $mode, bool $posts): void
+    {
+        // Given
+        $renderers = new AuthorizationResponseRenderers([new FakeResponseModeRenderer('query'), new FakeFormPostingRenderer('form_post')]);
+
+        // When / Then
+        static::assertSame($posts, $renderers->postsAForm($mode));
+    }
+
+    /**
+     * @return iterable<string, array{string, bool}>
+     */
+    public static function provideModes(): iterable
+    {
+        yield 'a mode whose way of answering posts a form' => ['form_post', true];
+        yield 'a mode whose way of answering redirects' => ['query', false];
+        yield 'a mode nothing wired answers' => ['fragment', false];
     }
 
     #[Test]

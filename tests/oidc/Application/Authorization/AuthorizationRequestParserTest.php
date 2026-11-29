@@ -16,6 +16,7 @@ use Beffroi\Oidc\Domain\Authorization\ClaimRequest;
 use Beffroi\Oidc\Domain\Authorization\Display;
 use Beffroi\Oidc\Domain\Authorization\Prompt;
 use Beffroi\Oidc\Domain\Client\Client;
+use Beffroi\Oidc\Domain\Client\RedirectUri;
 use Beffroi\Oidc\Domain\Scope\Scope;
 use Beffroi\Oidc\Domain\Token\KeyConfirmation;
 use Beffroi\Oidc\Exception\InvalidRequestException;
@@ -46,6 +47,13 @@ final class AuthorizationRequestParserTest extends TestCase
      * RFC 7515 §7.1
      */
     private const string ID_TOKEN = 'eyJhbGciOiJSUzI1NiIsImtpZCI6IjFlOWdkazcifQ.eyJpc3MiOiJodHRwczovL2lkLmFjbWUuZXhhbXBsZSJ9.c2lnbmF0dXJl';
+
+    /**
+     * RFC 8252 §7.1
+     */
+    private const string PRIVATE_USE = 'com.example.app:/oauth2redirect/example-provider';
+
+    private const string NATIVE = 'native-app';
 
     private Tenant $tenant;
 
@@ -483,6 +491,115 @@ final class AuthorizationRequestParserTest extends TestCase
 
         // Then
         static::assertSame(ServedModes::FORM_POST, $target->responseMode);
+    }
+
+    /**
+     * RFC 8252 §7.1, Multiple Response Type Encoding Practices §2.1, JARM §2.1
+     */
+    #[Test]
+    #[DataProvider('provideModesThatRedirect')]
+    public function aPrivateUseSchemeIsAnsweredInAModeThatRedirects(?string $requested, string $delivered): void
+    {
+        // Given
+        $parser = new AuthorizationRequestParser($this->clients, ServedModes::signedToo(), AuthorizationDetailTypes::served(), ChallengeMethods::s256());
+        $parameters = $this->sentBackToAPrivateUseScheme(['response_mode' => $requested]);
+
+        // When
+        $request = $parser->parse($parser->redirectTarget($this->tenant, $parameters), $parameters);
+
+        // Then
+        static::assertSame($delivered, $request->responseMode);
+    }
+
+    /**
+     * @return iterable<string, array{string|null, string}>
+     */
+    public static function provideModesThatRedirect(): iterable
+    {
+        yield 'no mode asked for' => [null, ServedModes::QUERY];
+        yield 'the query' => ['query', ServedModes::QUERY];
+        yield 'the signed query the alias names' => ['jwt', ServedModes::SIGNED_QUERY];
+    }
+
+    /**
+     * OAuth 2.0 Form Post Response Mode §2, JARM §2.1, RFC 8252 §7.1
+     */
+    #[Test]
+    #[DataProvider('provideModesThatPostAForm')]
+    public function aModeThatPostsAFormToAPrivateUseSchemeIsRefused(string $mode): void
+    {
+        // Given
+        $parser = new AuthorizationRequestParser($this->clients, ServedModes::signedToo(), AuthorizationDetailTypes::served(), ChallengeMethods::s256());
+        $parameters = $this->sentBackToAPrivateUseScheme(['response_mode' => $mode]);
+        $target = $parser->redirectTarget($this->tenant, $parameters);
+
+        // When
+        try {
+            $parser->parse($target, $parameters);
+            static::fail('The request should have been refused.');
+        } catch (InvalidRequestException $exception) {
+            // Then
+            static::assertSame(
+                'The requested response mode posts a form, which the redirect URI does not receive (OAuth 2.0 Form Post Response Mode section 2, RFC 8252 section 7.1).',
+                $exception->errorDescription,
+            );
+            static::assertTrue($exception->redirectable);
+        }
+    }
+
+    /**
+     * Multiple Response Type Encoding Practices §2.1, RFC 8252 §7.1
+     */
+    #[Test]
+    #[DataProvider('provideModesThatPostAForm')]
+    public function theRefusalOfAFormPostedToAPrivateUseSchemeIsDeliveredInTheQuery(string $mode): void
+    {
+        // Given
+        $parser = new AuthorizationRequestParser($this->clients, ServedModes::signedToo(), AuthorizationDetailTypes::served(), ChallengeMethods::s256());
+
+        // When
+        $target = $parser->redirectTarget($this->tenant, $this->sentBackToAPrivateUseScheme(['response_mode' => $mode]));
+
+        // Then
+        static::assertSame(ServedModes::QUERY, $target->responseMode);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideModesThatPostAForm(): iterable
+    {
+        yield 'the form post' => [ServedModes::FORM_POST];
+        yield 'the signed form post' => [ServedModes::SIGNED_FORM_POST];
+    }
+
+    /**
+     * OAuth 2.0 Form Post Response Mode §2, RFC 8252 §7.1
+     */
+    #[Test]
+    public function aDeploymentThatServesOnlyFormPostsRefusesAPrivateUseSchemeOnAPage(): void
+    {
+        // Given
+        $parser = new AuthorizationRequestParser(
+            $this->clients,
+            WiredModes::of([ServedModes::FORM_POST], posting: [ServedModes::FORM_POST]),
+            AuthorizationDetailTypes::served(),
+            ChallengeMethods::s256(),
+        );
+        $parameters = $this->sentBackToAPrivateUseScheme([]);
+
+        // When
+        try {
+            $parser->redirectTarget($this->tenant, $parameters);
+            static::fail('The request should have been refused.');
+        } catch (InvalidRequestException $exception) {
+            // Then
+            static::assertSame(
+                'No response mode this provider serves reaches the redirect URI: each posts a form, which it does not receive (OAuth 2.0 Form Post Response Mode section 2, RFC 8252 section 7.1).',
+                $exception->errorDescription,
+            );
+            static::assertFalse($exception->redirectable);
+        }
     }
 
     /**
@@ -1537,6 +1654,22 @@ final class AuthorizationRequestParserTest extends TestCase
     private function legacyClient(): void
     {
         $this->clients->save(Clients::confidential($this->tenant, new FakePasswordHasher()->hash(Clients::SECRET), clientId: 'legacy', requiresPkce: false));
+    }
+
+    /**
+     * @param array<string, mixed> $overrides a null value removes the parameter
+     *
+     * @return array<string, mixed>
+     */
+    private function sentBackToAPrivateUseScheme(array $overrides): array
+    {
+        $this->clients->save(Clients::public($this->tenant, self::NATIVE, redirectUris: [new RedirectUri(self::PRIVATE_USE)]));
+
+        return self::parameters(array_merge([
+            'client_id' => self::NATIVE,
+            'redirect_uri' => self::PRIVATE_USE,
+            'scope' => 'openid',
+        ], $overrides));
     }
 
     /**

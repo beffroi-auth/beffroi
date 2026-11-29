@@ -12,7 +12,7 @@ use Symfony\Component\HttpFoundation\Response;
 /**
  * OAuth 2.0 Form Post Response Mode §2
  */
-final readonly class FormPostResponseRenderer implements AuthorizationResponseRendererInterface
+final readonly class FormPostResponseRenderer implements PostsAFormInterface
 {
     public const string TEMPLATE = 'form_post.html.twig';
 
