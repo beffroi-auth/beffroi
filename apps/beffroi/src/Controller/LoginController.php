@@ -75,7 +75,7 @@ final readonly class LoginController
                 return $this->responder->unknownInteraction();
             }
             $stepUp = $this->loginTargets->pendingStepUp($request->getSession());
-            $requirement = $stepUp === null ? null : LoginRequirement::StrongerFactorRequired;
+            $requirement = $stepUp === null ? $this->loginTargets->pendingRequirement($request->getSession()) : LoginRequirement::StrongerFactorRequired;
             $asksForAnAddress = $this->discovery->asksForAnAddress($tenant);
             if ($asksForAnAddress && ! $this->addresses->passed($request->getSession(), null)) {
                 return $this->address($request, $tenant, null, $requirement, $stepUp);

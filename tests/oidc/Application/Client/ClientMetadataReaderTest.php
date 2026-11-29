@@ -791,6 +791,69 @@ final class ClientMetadataReaderTest extends TestCase
             'token_endpoint_auth_signing_alg',
             'The client "drawn" authenticates with client_secret_jwt, which verifies an assertion signed with HS256, and registers "ES256" as its token_endpoint_auth_signing_alg (OIDC Registration section 2).',
         ];
+        yield 'a default max age that is no integer' => [
+            [
+                'redirect_uris' => ['https://rp.example/cb'],
+                'default_max_age' => '3600',
+            ],
+            InvalidClientMetadataException::class,
+            'default_max_age',
+            'must be a number of seconds, an integer from 0 to 999999999999999999',
+        ];
+        yield 'a default max age with a fraction' => [
+            [
+                'redirect_uris' => ['https://rp.example/cb'],
+                'default_max_age' => 3600.5,
+            ],
+            InvalidClientMetadataException::class,
+            'default_max_age',
+            'must be a number of seconds',
+        ];
+        yield 'a negative default max age' => [
+            [
+                'redirect_uris' => ['https://rp.example/cb'],
+                'default_max_age' => -1,
+            ],
+            InvalidClientMetadataException::class,
+            'default_max_age',
+            'must be a number of seconds',
+        ];
+        yield 'a default max age longer than a max_age is read' => [
+            [
+                'redirect_uris' => ['https://rp.example/cb'],
+                'default_max_age' => 1_000_000_000_000_000_000,
+            ],
+            InvalidClientMetadataException::class,
+            'default_max_age',
+            'must be a number of seconds',
+        ];
+        yield 'default acr values that are no list' => [
+            [
+                'redirect_uris' => ['https://rp.example/cb'],
+                'default_acr_values' => 'phr',
+            ],
+            InvalidClientMetadataException::class,
+            'default_acr_values',
+            'must be a list of strings',
+        ];
+        yield 'an empty default acr value' => [
+            [
+                'redirect_uris' => ['https://rp.example/cb'],
+                'default_acr_values' => ['phr', ''],
+            ],
+            InvalidClientMetadataException::class,
+            'default_acr_values',
+            'The default_acr_values option of the client "drawn" names no empty acr value (OIDC Registration section 2).',
+        ];
+        yield 'a require_auth_time that is no boolean' => [
+            [
+                'redirect_uris' => ['https://rp.example/cb'],
+                'require_auth_time' => 'true',
+            ],
+            InvalidClientMetadataException::class,
+            'require_auth_time',
+            'must be a boolean',
+        ];
         yield 'a redirect URI with a fragment (oidcc-registration-regfrag)' => [
             [
                 'redirect_uris' => ['https://rp.example/cb#part'],
@@ -1522,5 +1585,86 @@ final class ClientMetadataReaderTest extends TestCase
         // Then
         static::assertSame('4NRB1-0XZABZI9E6-5SM3R', $registration->softwareId);
         static::assertSame('2.1 (build 2026-11-23)', $registration->softwareVersion);
+    }
+
+    /**
+     * OIDC Registration §2
+     */
+    #[Test]
+    #[DataProvider('provideDefaultMaxAges')]
+    public function theDefaultMaxAgeOfAClientIsReadAsItWrote(int $seconds): void
+    {
+        // When
+        $registration = self::read([
+            'redirect_uris' => ['https://rp.example/cb'],
+            'default_max_age' => $seconds,
+        ]);
+
+        // Then
+        static::assertSame($seconds, $registration->defaultMaxAge);
+    }
+
+    /**
+     * @return iterable<string, array{int}>
+     */
+    public static function provideDefaultMaxAges(): iterable
+    {
+        yield 'none at all' => [0];
+        yield 'an hour' => [3600];
+        yield 'the longest a max_age is read' => [999_999_999_999_999_999];
+    }
+
+    /**
+     * OIDC Registration §2, RFC 7591 §3.2.2
+     */
+    #[Test]
+    public function aRefusedDefaultMaxAgeNamesWhereItWasRead(): void
+    {
+        // Given
+        $metadata = self::registered([
+            'redirect_uris' => ['https://rp.example/cb'],
+            'default_max_age' => -1,
+        ]);
+
+        // When
+        try {
+            Registrations::reader()->read('drawn', $metadata, true);
+            static::fail('The registration was read.');
+        } catch (UnreadableClientMetadataException $exception) {
+            // Then
+            static::assertSame('default_max_age', $exception->member);
+            static::assertSame('the registration the client sent', $exception->source);
+        }
+    }
+
+    /**
+     * OIDC Registration §2
+     */
+    #[Test]
+    public function aClientThatRegistersNoDefaultMaxAgeHasNone(): void
+    {
+        // When
+        $registration = self::read([
+            'redirect_uris' => ['https://rp.example/cb'],
+        ]);
+
+        // Then
+        static::assertNull($registration->defaultMaxAge);
+    }
+
+    /**
+     * OIDC Registration §2
+     */
+    #[Test]
+    public function theDefaultAcrValuesOfAClientAreReadInItsOrder(): void
+    {
+        // When
+        $registration = self::read([
+            'redirect_uris' => ['https://rp.example/cb'],
+            'default_acr_values' => ['phr', '1', 'phr'],
+        ]);
+
+        // Then
+        static::assertSame(['phr', '1'], $registration->defaultAcrValues);
     }
 }

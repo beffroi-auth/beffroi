@@ -86,14 +86,21 @@ final readonly class PendingApprovalsController implements ReachedOnTheSessionAl
         }
         if ($answer === self::ANSWER_DENY) {
             $this->approval->deny($record, $this->contexts->fromRequest($request));
+            $this->loginTargets->forgetAskedToSignInAgain($request->getSession(), $record->authRequestIdHash);
 
             return $this->page->renderAnswer($record);
+        }
+        $context = $this->contexts->fromRequest($request);
+        $askedAt = $this->loginTargets->askedToSignInAgainAt($request->getSession(), $record->authRequestIdHash);
+        if ($this->approval->asksToAuthenticateAgain($record, $session, $askedAt)) {
+            return $this->loginTargets->sendToSignInAgain($request->getSession(), self::ROUTE, [], $record->authRequestIdHash, $context->receivedAt);
         }
         $stepUp = $this->approval->stepUpFor($record, $session);
         if ($stepUp !== null) {
             return $this->loginTargets->sendToLogin($request->getSession(), self::ROUTE, [], StepUpOffer::of($stepUp));
         }
-        $this->approval->approve($record, $session, $this->contexts->fromRequest($request));
+        $this->approval->approve($record, $session, $context, $askedAt);
+        $this->loginTargets->forgetAskedToSignInAgain($request->getSession(), $record->authRequestIdHash);
 
         return $this->page->renderAnswer($record);
     }

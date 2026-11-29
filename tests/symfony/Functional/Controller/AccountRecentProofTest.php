@@ -134,6 +134,7 @@ final class AccountRecentProofTest extends PasskeyTestCase
                 'route' => 'beffroi_interaction_account_passkeys',
                 'parameters' => [],
                 'step_up' => null,
+                'requirement' => null,
             ],
             $this->browser->getRequest()->getSession()->get(LoginTarget::SESSION_KEY),
         );

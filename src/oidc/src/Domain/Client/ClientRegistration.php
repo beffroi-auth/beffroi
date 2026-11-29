@@ -74,6 +74,13 @@ final readonly class ClientRegistration
      */
     public array $authorizationDetailsTypes;
 
+    /**
+     * OIDC Registration §2, in order of preference
+     *
+     * @var list<non-empty-string>
+     */
+    public array $defaultAcrValues;
+
     public Scopes $allowedScopes;
 
     public ResponseFormat $idToken;
@@ -96,6 +103,8 @@ final readonly class ClientRegistration
      * @param list<string> $authorizationDetailsTypes
      * @param list<RequestUri> $requestUris
      * @param non-empty-string|null $assertionSigningAlgorithm
+     * @param int<0, max>|null $defaultMaxAge in seconds, OIDC Registration §2
+     * @param list<string> $defaultAcrValues
      *
      * @throws InvalidArgumentException
      */
@@ -142,6 +151,8 @@ final readonly class ClientRegistration
         ?ResponseFormat $introspectionResponse = null,
         public ApplicationTypeInterface $applicationType = new WebApplication(),
         public ?string $assertionSigningAlgorithm = null,
+        public ?int $defaultMaxAge = null,
+        array $defaultAcrValues = [],
     ) {
         $this->allowedScopes = $allowedScopes ?? new Scopes([Scope::openid()]);
         $this->idToken = $idToken ?? ResponseFormat::signed();
@@ -155,6 +166,7 @@ final readonly class ClientRegistration
         $this->requestUris = self::unique($requestUris);
         $this->resources = self::unique($resources);
         $this->authorizationDetailsTypes = self::uniqueNames($authorizationDetailsTypes);
+        $this->defaultAcrValues = self::uniqueNames($defaultAcrValues);
 
         $this->assertHoldsTogether();
     }

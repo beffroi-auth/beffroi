@@ -63,6 +63,7 @@ final class Clients
      * @param list<string> $authorizationDetailsTypes
      * @param list<RedirectUri>|null $redirectUris
      * @param list<RedirectUri>|null $postLogoutRedirectUris
+     * @param list<string> $defaultAcrValues
      */
     public static function confidential(
         Tenant $tenant,
@@ -76,6 +77,7 @@ final class Clients
         array $authorizationDetailsTypes = [],
         ?array $redirectUris = null,
         ?array $postLogoutRedirectUris = null,
+        array $defaultAcrValues = [],
     ): Client {
         return new Client(
             $tenant,
@@ -92,6 +94,7 @@ final class Clients
                 requiresPkce: $requiresPkce,
                 resources: $resources,
                 authorizationDetailsTypes: $authorizationDetailsTypes,
+                defaultAcrValues: $defaultAcrValues,
             ),
             new HashedClientSecret($secretHash),
         );
@@ -201,6 +204,8 @@ final class Clients
      *
      * @param list<ResourceIndicator> $resources
      * @param list<GrantTypeName>|null $grantTypes
+     * @param int<0, max>|null $defaultMaxAge
+     * @param list<string> $defaultAcrValues
      */
     public static function appliance(
         Tenant $tenant,
@@ -209,6 +214,8 @@ final class Clients
         ?array $grantTypes = null,
         array $resources = [],
         ?Scopes $allowedScopes = null,
+        ?int $defaultMaxAge = null,
+        array $defaultAcrValues = [],
     ): Client {
         return new Client(
             $tenant,
@@ -224,6 +231,8 @@ final class Clients
                 $allowedScopes ?? new Scopes([new Scope('openid'), new Scope('profile')]),
                 requiresConsent: false,
                 resources: $resources,
+                defaultMaxAge: $defaultMaxAge,
+                defaultAcrValues: $defaultAcrValues,
             ),
             new HashedClientSecret($secretHash),
         );
@@ -236,6 +245,8 @@ final class Clients
      * @param list<GrantTypeName>|null $grantTypes
      * @param non-empty-string|null $subjectType
      * @param list<RedirectUri> $redirectUris
+     * @param list<string> $defaultAcrValues
+     * @param int<0, max>|null $defaultMaxAge
      */
     public static function backchannel(
         Tenant $tenant,
@@ -253,6 +264,8 @@ final class Clients
         ?string $subjectType = null,
         ?ClientAuthenticationMethodInterface $method = null,
         array $redirectUris = [],
+        array $defaultAcrValues = [],
+        ?int $defaultMaxAge = null,
     ): Client {
         $method ??= Methods::clientSecretBasic();
         $keepsASecret = $method instanceof SecretBearingMethodInterface;
@@ -278,6 +291,8 @@ final class Clients
                 jwksUri: $jwksUri === null ? null : new ClientUri($jwksUri),
                 subjectType: $subjectType,
                 sectorIdentifierUri: $sectorIdentifierUri === null ? null : new ClientUri($sectorIdentifierUri),
+                defaultMaxAge: $defaultMaxAge,
+                defaultAcrValues: $defaultAcrValues,
             ),
             $keepsASecret ? new HashedClientSecret($secretHash) : null,
         );
@@ -372,6 +387,7 @@ final class Clients
      * @param list<GrantTypeName>|null $grantTypes
      * @param list<RedirectUri>|null $redirectUris
      * @param list<RedirectUri> $postLogoutRedirectUris
+     * @param int<0, max>|null $defaultMaxAge
      */
     public static function public(
         Tenant $tenant,
@@ -381,6 +397,7 @@ final class Clients
         ?array $redirectUris = null,
         array $postLogoutRedirectUris = [],
         ?Scopes $allowedScopes = null,
+        ?int $defaultMaxAge = null,
     ): Client {
         return new Client(
             $tenant,
@@ -395,6 +412,7 @@ final class Clients
                 grantTypes: $grantTypes ?? [Grants::authorizationCode()],
                 allowedScopes: $allowedScopes,
                 resources: $resources,
+                defaultMaxAge: $defaultMaxAge,
             ),
         );
     }

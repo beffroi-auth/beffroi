@@ -337,6 +337,38 @@ final class BackchannelAuthenticationRecordTest extends TestCase
     }
 
     /**
+     * CIBA Core §7.1, OIDC Registration §2
+     */
+    #[Test]
+    public function aRequestThatNamesNoClassAsksForTheDefaultOfItsClient(): void
+    {
+        // Given
+        $this->client = Clients::backchannel($this->client->tenant, new FakePasswordHasher()->hash(Clients::SECRET), defaultAcrValues: ['phr']);
+
+        // When
+        $requested = $this->record()->requestedAuthenticationContext();
+
+        // Then
+        static::assertSame(['phr'], $requested->values);
+    }
+
+    /**
+     * CIBA Core §7.1, OIDC Registration §2
+     */
+    #[Test]
+    public function theAcrValuesOfARequestOverrideTheDefaultOfItsClient(): void
+    {
+        // Given
+        $this->client = Clients::backchannel($this->client->tenant, new FakePasswordHasher()->hash(Clients::SECRET), defaultAcrValues: ['phr']);
+
+        // When
+        $requested = $this->record(acrValues: ['2'])->requestedAuthenticationContext();
+
+        // Then
+        static::assertSame(['2'], $requested->values);
+    }
+
+    /**
      * @param list<string> $acrValues
      */
     private function record(

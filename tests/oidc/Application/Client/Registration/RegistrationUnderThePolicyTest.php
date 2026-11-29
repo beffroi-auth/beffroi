@@ -146,6 +146,32 @@ final class RegistrationUnderThePolicyTest extends TestCase
     }
 
     /**
+     * OIDC Registration §2
+     */
+    #[Test]
+    #[DataProvider('provideRequirementsOfAuthTime')]
+    public function whetherAClientRequiresAuthTimeIsKeptAsItRegisteredIt(bool $required): void
+    {
+        // When
+        $kept = $this->read([
+            'redirect_uris' => [self::REDIRECT_URI],
+            'require_auth_time' => $required,
+        ]);
+
+        // Then
+        static::assertSame($required, $kept->metadata['require_auth_time']);
+    }
+
+    /**
+     * @return iterable<string, array{bool}>
+     */
+    public static function provideRequirementsOfAuthTime(): iterable
+    {
+        yield 'required' => [true];
+        yield 'not required' => [false];
+    }
+
+    /**
      * RFC 7591 §2
      */
     #[Test]
