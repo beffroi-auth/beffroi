@@ -389,11 +389,13 @@ final readonly class ClientMetadataReader
     }
 
     /**
-     * RFC 7591 §2.2, §3.1.1
+     * RFC 7591 §2, §2.2, §3.2.1, decision 0009
      *
      * The member and each "<member>#<tag>", each read as the member is read, counted before any is read. Once a source
      * that is not the client's own word carries one of them, every one the client sent itself is ignored, whatever its
-     * tag: a client does not translate what a deployment declared or an authority signed.
+     * tag, as a requested value the provider replaces: what a deployment declared or an authority signed is what the
+     * client is. This goes beyond the precedence a statement has over the same member name (RFC 7591 §2, §3.1.1),
+     * each tagged member being a name of its own.
      *
      * @template T of string|ClientUri
      *
@@ -445,10 +447,10 @@ final readonly class ClientMetadataReader
     }
 
     /**
-     * RFC 7591 §3.1.1
+     * RFC 7591 §2, §3.2.1, decision 0009
      *
      * The variants a client sent itself of a member that a deployment declares or an authority signs, which a reading
-     * ignores.
+     * ignores beyond the precedence a statement has over the same member name (RFC 7591 §3.1.1).
      *
      * @return list<string>
      */

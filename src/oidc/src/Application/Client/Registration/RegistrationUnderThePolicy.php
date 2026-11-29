@@ -128,7 +128,7 @@ final readonly class RegistrationUnderThePolicy
             $ignored,
         );
         $this->leftOut(
-            'The client "{client_id}" sent members a deployment or an authority writes for it, left out of its registration (RFC 7591 section 3.1.1): {members}',
+            'The client "{client_id}" sent its own variants of members an authority signed for it, left out of its registration (decision 0009, RFC 7591 sections 2 and 3.2.1): {members}',
             $clientId,
             $overridden,
         );

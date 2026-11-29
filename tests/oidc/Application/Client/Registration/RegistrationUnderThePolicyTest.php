@@ -261,7 +261,7 @@ final class RegistrationUnderThePolicyTest extends TestCase
     }
 
     /**
-     * RFC 7591 §2.2, §3.1.1
+     * RFC 7591 §2, §2.2, §3.2.1, Decision 0009
      */
     #[Test]
     public function aVariantTheClientSendsOfAMemberAStatementSignedIsLeftOutOfWhatItSent(): void
@@ -284,7 +284,7 @@ final class RegistrationUnderThePolicyTest extends TestCase
     }
 
     /**
-     * RFC 7591 §3.1.1
+     * RFC 7591 §2, §3.2.1, Decision 0009
      */
     #[Test]
     public function theVariantsTheClientSendsOfAMemberAStatementSignedAreNamedInTheLog(): void
@@ -311,7 +311,7 @@ final class RegistrationUnderThePolicyTest extends TestCase
             [
                 [
                     'level' => LogLevel::NOTICE,
-                    'message' => 'The client "{client_id}" sent members a deployment or an authority writes for it, left out of its registration (RFC 7591 section 3.1.1): {members}',
+                    'message' => 'The client "{client_id}" sent its own variants of members an authority signed for it, left out of its registration (decision 0009, RFC 7591 sections 2 and 3.2.1): {members}',
                     'context' => [
                         'client_id' => 'drawn-identifier',
                         'members' => '"client_name#de"',

@@ -83,8 +83,10 @@ All notable changes to this project are documented in this file, in reverse chro
   tag: plain text of at most a hundred characters for a name, which is never empty, and the hosts of the redirect
   URIs for a page the client registers itself. A member carries a hundred languages at most, counted before any is
   read. Once a deployment declares or an authority signs one variant of a member, tagged or not, the variants the
-  client sent itself are ignored, whatever their tag (RFC 7591 section 3.1.1): a registration leaves them out of what
-  it keeps and answers, and the channel `registration` names them. A tag on any other member, or one that is not well
+  client sent itself are ignored, whatever their tag, as requested values the provider replaces (RFC 7591 sections 2
+  and 3.2.1): what an attestation says is what the client is (decision 0009). This goes beyond the precedence RFC 7591
+  gives a statement over the same member name (sections 2 and 3.1.1), each tagged member being a name of its own. A
+  registration leaves them out of what it keeps and answers, and the channel `registration` names them. A tag on any other member, or one that is not well
   formed, is a member the provider does not understand. Every page that shows a client to a person, and the texts of
   a backchannel request, show it in the language of the person, looked up as RFC 4647 section 3.4 says, then in the
   first tag of that language, since the provider serves languages without a region and a lookup never shortens a

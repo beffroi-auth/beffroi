@@ -1807,7 +1807,7 @@ final class ClientMetadataReaderTest extends TestCase
     }
 
     /**
-     * RFC 7591 §2.2, §3.1.1
+     * RFC 7591 §2, §2.2, §3.2.1, Decision 0009
      */
     #[Test]
     public function aNameTheClientSendsInALanguageGivesWayToTheNameAnAuthoritySigned(): void
@@ -1827,7 +1827,7 @@ final class ClientMetadataReaderTest extends TestCase
     }
 
     /**
-     * RFC 7591 §2.2, §3.1.1
+     * RFC 7591 §2, §2.2, §3.2.1, Decision 0009
      */
     #[Test]
     #[DataProvider('providePages')]
@@ -1848,7 +1848,7 @@ final class ClientMetadataReaderTest extends TestCase
     }
 
     /**
-     * RFC 7591 §2.2, §3.1.1
+     * RFC 7591 §2, §2.2, §3.2.1, Decision 0009
      */
     #[Test]
     public function aNameTheClientSendsGivesWayToTheNameAnAuthoritySignedInALanguage(): void
@@ -1868,7 +1868,7 @@ final class ClientMetadataReaderTest extends TestCase
     }
 
     /**
-     * RFC 7591 §2.2, §3.1.1
+     * RFC 7591 §2, §2.2, §3.2.1, Decision 0009
      */
     #[Test]
     public function aTagTheClientSendsInAnotherCaseThanASignedOneGivesWayRatherThanBeingRefused(): void
@@ -1888,7 +1888,7 @@ final class ClientMetadataReaderTest extends TestCase
     }
 
     /**
-     * RFC 7591 §3.1.1
+     * RFC 7591 §2, §3.2.1, Decision 0009
      */
     #[Test]
     public function itNamesTheVariantsTheClientSentOfAMemberAnAuthoritySigned(): void
