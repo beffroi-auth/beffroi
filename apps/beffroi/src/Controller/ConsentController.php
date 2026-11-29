@@ -80,7 +80,7 @@ final readonly class ConsentController
             return $this->responder->respond($request, $decision);
         }
 
-        $page = new ConsentPage($interaction->request->client->registration->presentation);
+        $page = new ConsentPage($interaction->request->client->registration->presentation->in($request->getLocale()));
         $this->images->mayLoadFrom($request, $page->imageOrigins);
         $this->formTargets->mayEndAt($request, $interaction->request->redirectUri);
 

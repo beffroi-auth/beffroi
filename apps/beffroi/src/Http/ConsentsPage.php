@@ -13,6 +13,7 @@ use Beffroi\Oidc\Port\ActiveConsentsInterface;
 use Beffroi\Oidc\Port\CanPageActiveConsentsInterface;
 use function explode;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
  * An access is asked for by one word, its kind before a colon and its name after it ("scope:email",
@@ -37,6 +38,7 @@ final readonly class ConsentsPage
         private AskedPeriod $period,
         private AskedWord $word,
         private InteractionPages $pages,
+        private TranslatorInterface $translator,
     ) {
     }
 
@@ -55,6 +57,7 @@ final readonly class ConsentsPage
             claim: $kind === self::CLAIM ? $name : null,
             detailType: $kind === self::DETAIL_TYPE ? $name : null,
             applicationName: $this->word->text(self::APPLICATION),
+            locale: $this->translator->getLocale(),
         );
 
         return $this->pages->render('account/consents.html.twig', [

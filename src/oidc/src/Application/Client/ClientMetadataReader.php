@@ -7,12 +7,15 @@ namespace Beffroi\Oidc\Application\Client;
 use Beffroi\Core\Domain\Encoding\PlainText;
 use function array_any;
 use function array_diff;
+use function array_filter;
 use function array_find;
+use function array_key_first;
 use function array_keys;
 use function array_map;
 use function array_search;
 use function array_values;
 use function count;
+use function explode;
 use Beffroi\Core\Domain\Identity\Subject;
 use Beffroi\Core\Domain\Key\SignatureAlgorithmInterface;
 use Beffroi\Core\Exception\InvalidArgumentException as CoreInvalidArgumentException;
@@ -40,6 +43,8 @@ use Beffroi\Oidc\Domain\Client\ClientRegistration;
 use Beffroi\Oidc\Domain\Client\ClientUri;
 use Beffroi\Oidc\Domain\Client\GrantTypeName;
 use Beffroi\Oidc\Domain\Client\InitiateLoginUri;
+use Beffroi\Oidc\Domain\Client\LanguageTag;
+use Beffroi\Oidc\Domain\Client\LanguageTagged;
 use Beffroi\Oidc\Domain\Client\Metadata\ClientMetadata;
 use Beffroi\Oidc\Domain\Client\Metadata\GrantedMembers;
 use Beffroi\Oidc\Domain\Client\Metadata\NestedMembers;
@@ -80,6 +85,7 @@ use function is_bool;
 use function is_int;
 use function is_string;
 use function sprintf;
+use function strtolower;
 
 /**
  * RFC 7591 §2, OIDC Registration §2
@@ -100,6 +106,11 @@ final readonly class ClientMetadataReader
      * OIDC Registration §2, JARM §3, RFC 9701 §6
      */
     private const string DEFAULT_CONTENT_ENCRYPTION = 'A128CBC-HS256';
+
+    /**
+     * RFC 7591 §2.2: the members a client may register again under a language tag, as "client_name#fr".
+     */
+    private const array HUMAN_READABLE = ['client_name', 'client_uri', 'logo_uri', 'policy_uri', 'tos_uri'];
 
     private const array MEMBERS = [
         'client_name',
@@ -191,7 +202,25 @@ final readonly class ClientMetadataReader
      */
     public function unknownIn(ClientMetadata $metadata): array
     {
-        return array_values(array_diff($metadata->members(), self::MEMBERS));
+        return array_values(array_filter(
+            $metadata->members(),
+            static fn (string $member): bool => ! in_array($member, self::MEMBERS, true) && self::taggedOf($member) === null,
+        ));
+    }
+
+    /**
+     * RFC 7591 §2.2
+     *
+     * @return array{string, string}|null the member and its language tag
+     */
+    private static function taggedOf(string $member): ?array
+    {
+        $parts = explode('#', $member, 2);
+        if (count($parts) !== 2 || ! in_array($parts[0], self::HUMAN_READABLE, true) || ! LanguageTag::isWellFormed($parts[1])) {
+            return null;
+        }
+
+        return [$parts[0], $parts[1]];
     }
 
     /**
@@ -317,14 +346,154 @@ final readonly class ClientMetadataReader
      */
     private function presentation(string $clientId, ClientMetadata $metadata, array $redirectUris): ClientPresentation
     {
+        [$name, $names] = $this->variants($clientId, 'client_name', $metadata, function (string $variant) use ($clientId, $metadata): ?string {
+            $name = $this->plainText($clientId, $variant, $metadata, self::MAX_NAME_LENGTH);
+            if ($name === '' && $variant !== 'client_name') {
+                throw new InvalidClientMetadataException(
+                    $variant,
+                    $metadata->sourceOf($variant),
+                    sprintf('The %s option of the client "%s" is a name, and no name is empty.', $variant, $clientId),
+                );
+            }
+
+            return $name;
+        });
+
         return new ClientPresentation(
-            $this->plainText($clientId, 'client_name', $metadata, self::MAX_NAME_LENGTH) ?? $clientId,
-            $this->page($clientId, 'client_uri', $metadata, $redirectUris),
-            $this->page($clientId, 'logo_uri', $metadata, $redirectUris),
-            $this->page($clientId, 'policy_uri', $metadata, $redirectUris),
-            $this->page($clientId, 'tos_uri', $metadata, $redirectUris),
+            new LanguageTagged($name ?? $clientId, $names),
+            $this->pages($clientId, 'client_uri', $metadata, $redirectUris),
+            $this->pages($clientId, 'logo_uri', $metadata, $redirectUris),
+            $this->pages($clientId, 'policy_uri', $metadata, $redirectUris),
+            $this->pages($clientId, 'tos_uri', $metadata, $redirectUris),
             $this->contacts($clientId, $metadata),
         );
+    }
+
+    /**
+     * @param list<RedirectUri> $redirectUris
+     *
+     * @throws UnreadableClientMetadataException
+     *
+     * @return LanguageTagged<ClientUri|null>
+     */
+    private function pages(string $clientId, string $member, ClientMetadata $metadata, array $redirectUris): LanguageTagged
+    {
+        [$page, $pages] = $this->variants(
+            $clientId,
+            $member,
+            $metadata,
+            fn (string $variant): ?ClientUri => $this->page($clientId, $variant, $metadata, $redirectUris),
+        );
+
+        return new LanguageTagged($page, $pages);
+    }
+
+    /**
+     * RFC 7591 §2, §2.2, §3.2.1, decision 0009
+     *
+     * The member and each "<member>#<tag>", each read as the member is read, counted before any is read. Once a source
+     * that is not the client's own word carries one of them, every one the client sent itself is ignored, whatever its
+     * tag, as a requested value the provider replaces: what a deployment declared or an authority signed is what the
+     * client is. This goes beyond the precedence a statement has over the same member name (RFC 7591 §2, §3.1.1),
+     * each tagged member being a name of its own.
+     *
+     * @template T of string|ClientUri
+     *
+     * @param callable(string): (T|null) $read
+     *
+     * @throws UnreadableClientMetadataException
+     *
+     * @return array{T|null, array<string, T>} the value without a tag, then the values keyed by tag
+     */
+    private function variants(string $clientId, string $member, ClientMetadata $metadata, callable $read): array
+    {
+        $tags = self::tagsOf($member, $metadata);
+        if (count($tags) > self::MOST_VALUES) {
+            throw new InvalidClientMetadataException(
+                $member,
+                $metadata->sourceOf(array_key_first($tags)),
+                sprintf('The client "%s" registers its %s in %d languages at most.', $clientId, $member, self::MOST_VALUES),
+            );
+        }
+        $vouched = self::isVouchedFor([$member, ...array_keys($tags)], $metadata);
+        $heard = static fn (string $variant): bool => ! $vouched || ! $metadata->isSelfAsserted($variant);
+
+        $values = [];
+        $seen = [];
+        foreach ($tags as $variant => $tag) {
+            if (! $heard($variant)) {
+                continue;
+            }
+            if (in_array($tag, $seen, true)) {
+                throw new InvalidClientMetadataException(
+                    $variant,
+                    $metadata->sourceOf($variant),
+                    sprintf(
+                        'The client "%s" registers its %s in the language "%s" twice, a tag being compared without case (RFC 7591 section 2.2).',
+                        $clientId,
+                        $member,
+                        $tag,
+                    ),
+                );
+            }
+            $seen[] = $tag;
+            $value = $read($variant);
+            if ($value !== null) {
+                $values[$tag] = $value;
+            }
+        }
+
+        return [$heard($member) ? $read($member) : null, $values];
+    }
+
+    /**
+     * RFC 7591 §2, §3.2.1, decision 0009
+     *
+     * The variants a client sent itself of a member that a deployment declares or an authority signs, which a reading
+     * ignores beyond the precedence a statement has over the same member name (RFC 7591 §3.1.1).
+     *
+     * @return list<string>
+     */
+    public function overriddenIn(ClientMetadata $metadata): array
+    {
+        $overridden = [];
+        foreach (self::HUMAN_READABLE as $member) {
+            $variants = [$member, ...array_keys(self::tagsOf($member, $metadata))];
+            if (! self::isVouchedFor($variants, $metadata)) {
+                continue;
+            }
+            foreach ($variants as $variant) {
+                if ($metadata->has($variant) && $metadata->isSelfAsserted($variant)) {
+                    $overridden[] = $variant;
+                }
+            }
+        }
+
+        return $overridden;
+    }
+
+    /**
+     * @return array<string, string> the tag in lower case of each "<member>#<tag>" a source carries, by variant
+     */
+    private static function tagsOf(string $member, ClientMetadata $metadata): array
+    {
+        $tags = [];
+        foreach ($metadata->members() as $variant) {
+            $tagged = self::taggedOf($variant);
+            if ($tagged !== null && $tagged[0] === $member && $metadata->has($variant)) {
+                $tags[$variant] = strtolower($tagged[1]);
+            }
+        }
+
+        return $tags;
+    }
+
+    /**
+     * @param list<string> $variants
+     */
+    private static function isVouchedFor(array $variants, ClientMetadata $metadata): bool
+    {
+        return array_any($variants, static fn (string $variant): bool => $metadata->has($variant) && ! $metadata->isSelfAsserted($variant));
     }
 
     /**

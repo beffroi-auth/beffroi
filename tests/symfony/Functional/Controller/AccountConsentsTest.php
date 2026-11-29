@@ -258,6 +258,38 @@ final class AccountConsentsTest extends BrowserTestCase
     }
 
     /**
+     * RFC 7591 §2.2
+     */
+    #[Test]
+    public function theApplicationWhoseNameInTheLanguageOfThePageHoldsWhatWasTypedIsRead(): void
+    {
+        // Given
+        $alice = self::user('alice');
+        $clientId = $this->registerClient('https://rp.test/callback', [
+            'client_name' => 'Invoices',
+            'client_name#fr' => 'Factures',
+        ]);
+        $this->signIn($alice);
+        $invoices = self::consented($alice, $clientId, ['openid']);
+        self::consented($alice, 'native-app', ['openid']);
+
+        // When
+        $crawler = $this->browser->request(
+            'GET',
+            '/account/consents',
+            [
+                ConsentsPage::APPLICATION => 'factures',
+            ],
+            server: [
+                'HTTP_ACCEPT_LANGUAGE' => 'fr',
+            ],
+        );
+
+        // Then
+        static::assertSame([(string) $invoices->id], $crawler->filter('tbody tr[data-consent]')->extract(['data-consent']));
+    }
+
+    /**
      * @param list<string> $scopes
      * @param list<string> $claims
      */

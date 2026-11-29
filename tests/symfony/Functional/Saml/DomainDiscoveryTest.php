@@ -74,6 +74,30 @@ final class DomainDiscoveryTest extends PasskeyTestCase
     }
 
     /**
+     * S-61, RFC 7591 §2.2
+     */
+    #[Test]
+    public function theAddressPageNamesTheClientInTheLanguageOfTheInteraction(): void
+    {
+        // Given
+        $clientId = $this->registerClient('https://rp.test/callback', [
+            'client_name' => 'Invoices',
+            'client_name#fr' => 'Factures',
+        ]);
+        $interaction = $this->authorize([
+            'client_id' => $clientId,
+            'redirect_uri' => 'https://rp.test/callback',
+            'ui_locales' => 'fr',
+        ]);
+
+        // When
+        $crawler = $this->loginPage($interaction);
+
+        // Then
+        static::assertSame('Factures', $crawler->filter('main b[data-client-name]')->text());
+    }
+
+    /**
      * S-61
      */
     #[Test]

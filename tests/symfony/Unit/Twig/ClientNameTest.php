@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Tests\Symfony\Unit\Twig;
 
 use App\Twig\ClientNameExtension;
+use Beffroi\Oidc\Domain\Client\ClientPresentation;
+use Beffroi\Oidc\Domain\Client\LanguageTagged;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -88,9 +90,39 @@ final class ClientNameTest extends TestCase
         static::assertSame('<b data-client-name>Link &lt;audit&gt;</b> asks for access to:', $page);
     }
 
-    private static function extension(): ClientNameExtension
+    /**
+     * RFC 7591 §2.2
+     */
+    #[Test]
+    public function aClientIsNamedInTheLanguageOfTheSentence(): void
     {
-        $translator = new Translator('en');
+        // When
+        $sentence = self::extension('fr')->translate('consent.request', self::invoices());
+
+        // Then
+        static::assertSame('<b data-client-name>Factures</b> demande l’accès à :', $sentence);
+    }
+
+    /**
+     * RFC 7591 §2.2
+     */
+    #[Test]
+    public function aClientIsNamedAloneInTheLanguageOfThePage(): void
+    {
+        // When / Then
+        static::assertSame('Factures', self::extension('fr')->name(self::invoices()));
+    }
+
+    private static function invoices(): ClientPresentation
+    {
+        return new ClientPresentation(new LanguageTagged('Invoices', [
+            'fr' => 'Factures',
+        ]));
+    }
+
+    private static function extension(string $locale = 'en'): ClientNameExtension
+    {
+        $translator = new Translator($locale);
         $translator->addLoader('array', new ArrayLoader());
         $translator->addResource(
             'array',
@@ -99,6 +131,14 @@ final class ClientNameTest extends TestCase
                 'approvals.binding_message' => '{client} says: {message}',
             ],
             'en',
+            'beffroi+intl-icu',
+        );
+        $translator->addResource(
+            'array',
+            [
+                'consent.request' => '{client} demande l’accès à :',
+            ],
+            'fr',
             'beffroi+intl-icu',
         );
 

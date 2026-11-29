@@ -157,6 +157,32 @@ final class StepUpTest extends PasskeyTestCase
     }
 
     /**
+     * RFC 7591 §2.2
+     */
+    #[Test]
+    public function theRequirementOfTheLoginNamesTheClientInTheLanguageOfTheInteraction(): void
+    {
+        // Given
+        $clientId = $this->registerClient('https://rp.test/callback', [
+            'client_name' => 'Invoices',
+            'client_name#fr' => 'Factures',
+        ]);
+        $this->enrol(self::userWithPassword('alice', self::PASSWORD), self::device(), signedInAt: self::currentSecond()->modify('-10 minutes'));
+        $interaction = $this->authorize([
+            'client_id' => $clientId,
+            'redirect_uri' => 'https://rp.test/callback',
+            'acr_values' => 'phr',
+            'ui_locales' => 'fr',
+        ]);
+
+        // When
+        $crawler = $this->loginPage($interaction);
+
+        // Then
+        static::assertSame('Factures', $crawler->filter('p[data-requirement] b[data-client-name]')->text());
+    }
+
+    /**
      * RFC 8176 §2
      */
     #[Test]
