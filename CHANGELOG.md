@@ -155,6 +155,9 @@ All notable changes to this project are documented in this file, in reverse chro
   deployment that replaces that store replaces it with one that renews. `ClientConfigurationAccess::grantedConfiguration()`
   answers the client with the digest of the token presented. `InMemoryClientStore` keeps a copy of each record it is
   handed and hands out copies, as a database keeps rows: a record changed and never saved changes nothing it stores.
+- `beffroi/oidc`: `AuthorizedRegistration` takes the statement the mode read as its last, optional argument
+  (`$statement`), and `RegistrationUnderThePolicy::read()` the statement the registration was read with as its last,
+  optional argument. A mode of another package that answers none has no statement kept.
 
 ### Deprecated
 
@@ -233,6 +236,11 @@ All notable changes to this project are documented in this file, in reverse chro
   way, a client that stops before reading it, or an HTTP client that retries the request, has lost its registration
   access token: its configuration endpoint refuses it from then on. `HEAD` on that endpoint is answered `405`, since it
   would renew the token and answer no body to carry it.
+- `beffroi/oidc`: a `software_statement` is kept and answered only as the one the registration was read with (RFC 7591
+  sections 3.1.1 and 3.2.1). A tenant whose mode reads no statement ignores the one a client sends, where it kept and
+  answered it unverified, and a replacement keeps the statement the registration was read with, whatever the request
+  carries in its place. A client registered before 0.1.1 by a mode that read no statement loses the one it sent at its
+  next replacement.
 
 ## 0.1.0 - 2026-11-26
 
