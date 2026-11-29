@@ -460,7 +460,8 @@ final readonly class ClientMetadataReader
     /**
      * OIDC Registration §2, JARM §3, RFC 9701 §6
      *
-     * An "enc" needs its "alg", and an "alg" alone takes the default "enc" of each, when the provider is wired with it.
+     * The response documents and the request objects alike: an "enc" needs its "alg", and an "alg" alone takes the
+     * default "enc" its section names, when the provider is wired with it.
      */
     private function encryptionUnder(string $clientId, string $algorithmOption, string $methodOption, ClientMetadata $metadata): ?ResponseEncryption
     {

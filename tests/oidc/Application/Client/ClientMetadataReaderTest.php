@@ -526,6 +526,29 @@ final class ClientMetadataReaderTest extends TestCase
     }
 
     /**
+     * OIDC Registration §2
+     */
+    #[Test]
+    public function anEncryptionOfItsRequestObjectsWithoutItsContentAlgorithmIsReadWhenTheDefaultIsWired(): void
+    {
+        // Given
+        $reader = Registrations::reader(contentEncryption: new JoseContentEncryptionAlgorithms([Algorithms::a256Gcm(), new A128CbcHs256()]));
+
+        // When
+        $registration = $reader->read(
+            'drawn',
+            self::registered([
+                'redirect_uris' => ['https://rp.example/cb'],
+                'request_object_encryption_alg' => 'ECDH-ES+A256KW',
+            ]),
+            true,
+        );
+
+        // Then
+        static::assertSame('drawn', $registration->clientId);
+    }
+
+    /**
      * OIDC Registration §2, JARM §3, RFC 9701 §6
      */
     #[Test]
