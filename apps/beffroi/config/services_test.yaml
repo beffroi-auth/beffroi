@@ -27,6 +27,9 @@ services:
     test.beffroi.users:
         alias: Beffroi\Core\Port\UserRepositoryInterface
         public: true
+    test.beffroi.directory_provisioning:
+        alias: Beffroi\Core\Application\Identity\DirectoryProvisioning
+        public: true
     test.beffroi.credentials:
         alias: Beffroi\Core\Port\CredentialRepositoryInterface
         public: true

@@ -52,7 +52,7 @@ final readonly class BlindIndexDerivations implements ClassifiedFieldsInterface
     {
         $row = $this->connection
             ->createQueryBuilder()
-            ->select('derivation', 'unicode_version', 'refused', 'joined', 'derived_at', 'reserved')
+            ->select('derivation', 'unicode_version', 'refused', 'joined', 'derived_at', 'reserved', 'quoted_in_part')
             ->from(self::TABLE)
             ->where('tenant_id = :tenant')
             ->setParameter('tenant', $tenant->id, UuidType::NAME)
@@ -68,6 +68,7 @@ final readonly class BlindIndexDerivations implements ClassifiedFieldsInterface
             self::integer($row['joined']),
             new DateTimeImmutable(is_string($row['derived_at']) ? $row['derived_at'] : '@0'),
             self::tags($row['reserved']),
+            self::integer($row['quoted_in_part']),
         );
     }
 
@@ -75,10 +76,11 @@ final readonly class BlindIndexDerivations implements ClassifiedFieldsInterface
      * @param int $refused the persons whose username the profile refuses
      * @param int $joined the persons whose usernames it compares as the username of another
      * @param list<string> $reserved the tag of each username several persons hold
+     * @param int $quotedInPart the persons whose address, written before such a local part was refused, quotes a part of it
      */
-    public function record(Tenant $tenant, int $refused, int $joined, array $reserved = []): void
+    public function record(Tenant $tenant, int $refused, int $joined, array $reserved = [], int $quotedInPart = 0): void
     {
-        $this->connection->transactional(function (Connection $connection) use ($tenant, $refused, $joined, $reserved): void {
+        $this->connection->transactional(function (Connection $connection) use ($tenant, $refused, $joined, $reserved, $quotedInPart): void {
             $connection->delete(
                 self::TABLE,
                 [
@@ -98,6 +100,7 @@ final readonly class BlindIndexDerivations implements ClassifiedFieldsInterface
                     'joined' => $joined,
                     'derived_at' => $this->clock->now(),
                     'reserved' => $reserved,
+                    'quoted_in_part' => $quotedInPart,
                 ],
                 [
                     'tenant_id' => UuidType::NAME,
@@ -107,6 +110,7 @@ final readonly class BlindIndexDerivations implements ClassifiedFieldsInterface
                     'joined' => Types::INTEGER,
                     'derived_at' => Types::DATETIME_IMMUTABLE,
                     'reserved' => Types::JSON,
+                    'quoted_in_part' => Types::INTEGER,
                 ],
             );
         });
@@ -137,6 +141,7 @@ final readonly class BlindIndexDerivations implements ClassifiedFieldsInterface
             'joined' => new NoPersonalDatum(Reason::NAMES_NO_PERSON),
             'derived_at' => new NoPersonalDatum(Reason::NAMES_NO_PERSON),
             'reserved' => new BlindIndex(),
+            'quoted_in_part' => new NoPersonalDatum(Reason::NAMES_NO_PERSON),
         ];
     }
 
@@ -151,6 +156,7 @@ final readonly class BlindIndexDerivations implements ClassifiedFieldsInterface
             ->addColumn(Column::editor()->setUnquotedName('joined')->setTypeName(Types::INTEGER)->create())
             ->addColumn(Column::editor()->setUnquotedName('derived_at')->setTypeName(Types::DATETIME_IMMUTABLE)->create())
             ->addColumn(Column::editor()->setUnquotedName('reserved')->setTypeName(Types::JSON)->create())
+            ->addColumn(Column::editor()->setUnquotedName('quoted_in_part')->setTypeName(Types::INTEGER)->setDefaultValue(0)->create())
             ->addPrimaryKeyConstraint(PrimaryKeyConstraint::editor()->setUnquotedColumnNames('tenant_id')->create())
             ->addForeignKeyConstraint(
                 ForeignKeyConstraint::editor()

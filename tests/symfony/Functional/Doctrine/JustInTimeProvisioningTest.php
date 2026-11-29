@@ -6,6 +6,8 @@ namespace App\Tests\Symfony\Functional\Doctrine;
 
 use Beffroi\Core\Application\Group\MembershipWrites;
 use Beffroi\Core\Application\Notification\ChannelChangeNotice;
+use Beffroi\Core\Tests\Fixture\AddressesOneAtATime;
+use Beffroi\Core\Application\Identity\HeldAddresses;
 use Beffroi\Core\Application\Group\UpstreamMemberships;
 use Beffroi\Core\Application\Identity\IdentityLinker;
 use Beffroi\Core\Application\Identity\JustInTimeProvisioning;
@@ -78,6 +80,7 @@ final class JustInTimeProvisioningTest extends DatabaseTestCase
             self::service('test.beffroi.upstream_memberships', UpstreamMemberships::class),
             self::service('test.beffroi.users', ReservedUsernamesInterface::class),
             self::service('test.beffroi.channel_change_notice', ChannelChangeNotice::class),
+            new HeldAddresses(self::users(), new AddressesOneAtATime()),
         );
 
         // When
@@ -300,6 +303,7 @@ final class JustInTimeProvisioningTest extends DatabaseTestCase
             $memberships ?? self::service('test.beffroi.upstream_memberships', UpstreamMemberships::class),
             self::service('test.beffroi.users', ReservedUsernamesInterface::class),
             self::service('test.beffroi.channel_change_notice', ChannelChangeNotice::class),
+            new HeldAddresses($users, new AddressesOneAtATime()),
         );
     }
 

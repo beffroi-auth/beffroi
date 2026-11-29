@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Beffroi\Core\Tests\Domain\Identity;
 
+use function array_map;
 use Beffroi\Core\Domain\Identity\EmailAddress;
 use Beffroi\Core\Domain\Identity\MailEncryptionKey;
 use Beffroi\Core\Exception\InvalidArgumentException;
@@ -116,6 +117,23 @@ final class MailEncryptionKeyTest extends TestCase
 
         // Then
         static::assertEquals($key, $read);
+    }
+
+    /**
+     * RFC 5322 §3.4.1: a key stored for an address written before a local part quoted in part was refused.
+     */
+    #[Test]
+    public function aKeyForAnAddressQuotedInPartIsReadBackAsWritten(): void
+    {
+        // Given
+        $document = self::key()->toDocument();
+        $document['addresses'] = ['"alice".x@acme.example'];
+
+        // When
+        $read = MailEncryptionKey::fromDocument($document);
+
+        // Then
+        static::assertSame(['"alice".x@acme.example'], array_map(static fn (EmailAddress $address): string => $address->value, $read->addresses));
     }
 
     #[Test]

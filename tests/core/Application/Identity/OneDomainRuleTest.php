@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Beffroi\Core\Tests\Application\Identity;
 
 use Beffroi\Core\Tests\Fixture\ChannelChangeNotices;
+use Beffroi\Core\Tests\Fixture\AddressesOneAtATime;
+use Beffroi\Core\Application\Identity\HeldAddresses;
 use Beffroi\Core\Application\Credential\ActiveCredentials;
 use Beffroi\Core\Application\Credential\ActivePassword;
 use Beffroi\Core\Application\Credential\BreachedPasswordRefusal;
@@ -100,6 +102,7 @@ final class OneDomainRuleTest extends TestCase
             ),
             new ReservedUsernamesOfARecord(),
             ChannelChangeNotices::recordedBy(),
+            new HeldAddresses($users, new AddressesOneAtATime()),
         );
     }
 

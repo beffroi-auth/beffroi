@@ -6,7 +6,10 @@ namespace App\Tests\Symfony\Functional\Administration;
 
 use Beffroi\Core\Domain\Event\PersonDisabled;
 use Beffroi\Core\Domain\Event\PersonEnabled;
+use Beffroi\Core\Domain\Identity\Subject;
 use Beffroi\Core\Domain\Identity\User;
+use Beffroi\Core\Domain\Identity\UserSource;
+use Beffroi\Core\Port\UserRepositoryInterface;
 use Beffroi\Oidc\Domain\Event\PersonReadByAnAdministrator;
 use Beffroi\Core\Domain\Session\SessionEnd;
 use PHPUnit\Framework\Attributes\Test;
@@ -37,6 +40,24 @@ final class AdministrationApiDisablingTest extends AdministrationTestCase
             [Response::HTTP_OK, false, false],
             [$response->getStatusCode(), self::members($response, ['enabled'])[0], self::personAgain($bob)->isEnabled()],
         );
+    }
+
+    /**
+     * Decision 0063
+     */
+    #[Test]
+    public function anAdministratorDisablesAPersonADirectoryHolds(): void
+    {
+        // Given
+        $bob = User::create(Uuid::v7(), self::tenant(), new Subject('bob-subject'), 'bob', self::now(), source: UserSource::directory('Entra ID', ['email']));
+        self::service('test.beffroi.users', UserRepositoryInterface::class)->save($bob);
+        $token = $this->administratorToken(self::user('alice'));
+
+        // When
+        $response = $this->api(self::disabledPath($bob), $token, method: 'PUT');
+
+        // Then
+        static::assertSame([Response::HTTP_OK, false], [$response->getStatusCode(), self::personAgain($bob)->isEnabled()]);
     }
 
     #[Test]

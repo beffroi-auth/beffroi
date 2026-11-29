@@ -1051,6 +1051,22 @@ final class UsersSection implements SectionInterface
     }
 
     /**
+     * What created the person (decision 0063): its kind by the string the catalogue names after it, then the name the
+     * deployment declares it under.
+     */
+    private static function source(?Document $source, SectionContext $context): string
+    {
+        if ($source === null) {
+            return '-';
+        }
+        $kind = $source->nullableString('kind');
+        $told = $context->named('user.source', $kind) ?? TerminalText::line($kind ?? '-')->value;
+        $name = $source->nullableString('name');
+
+        return $name === null ? $told : sprintf('%s %s', $told, TerminalText::line($name)->value);
+    }
+
+    /**
      * @return list<Definition>
      */
     private static function person(Document $person, SectionContext $context): array
@@ -1058,7 +1074,7 @@ final class UsersSection implements SectionInterface
         $definitions = [
             new Definition($context->translate('user.username'), TerminalText::line($person->nullableString('username') ?? '-')->value),
             new Definition($context->translate('user.enabled'), $context->yesOrNo($person->nullableBool('enabled'))),
-            new Definition($context->translate('user.source'), TerminalText::line($person->nullableString('source') ?? '-')->value),
+            new Definition($context->translate('user.source'), self::source($person->nested('source'), $context)),
             new Definition($context->translate('user.created_at'), ApiMoment::of($person->nullableString('created_at'))),
             new Definition($context->translate('user.groups'), self::groups($person, $context)),
             new Definition($context->translate('user.subject'), TerminalText::line($person->nullableString('subject') ?? '-')->value),

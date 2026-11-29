@@ -16,6 +16,7 @@ parameters:
     env(BEFFROI_TEST_SAML_IDENTITY_PROVIDERS): '{}'
     env(BEFFROI_TEST_TENANT_ADMINISTRATORS): '[]'
     env(BEFFROI_TEST_LOCALES): '[]'
+    env(BEFFROI_TEST_DIRECTORIES): '{}'
 
 beffroi:
     tenant:
@@ -26,6 +27,7 @@ beffroi:
         data_key_secrets: '%env(json:BEFFROI_TEST_DATA_KEY_SECRETS)%'
     locales: '%env(json:BEFFROI_TEST_LOCALES)%'
     trusted_issuers: '%env(json:BEFFROI_TEST_TRUSTED_ISSUERS)%'
+    directories: '%env(json:BEFFROI_TEST_DIRECTORIES)%'
     client_registration:
         statement_issuers: '%env(json:BEFFROI_TEST_STATEMENT_ISSUERS)%'
     saml:
@@ -45,6 +47,9 @@ services:
         public: true
     test.beffroi.environment_lists.administrator_groups:
         alias: Beffroi\Core\Bridge\Configuration\ConfigurationAdministratorGroups
+        public: true
+    test.beffroi.environment_lists.directories:
+        alias: Beffroi\Core\Bridge\Configuration\ConfigurationDirectories
         public: true
     test.beffroi.environment_lists.registration_policy:
         alias: Beffroi\Oidc\Bridge\Configuration\ConfigurationClientRegistrationPolicy

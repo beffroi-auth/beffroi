@@ -58,4 +58,30 @@ final class FoldedEmailAddressTest extends TestCase
         yield 'an empty domain' => ['ada@'];
         yield 'a domain of a zero' => ['ada@0'];
     }
+
+    #[Test]
+    #[DataProvider('provideSpellingsOfOneMailbox')]
+    public function twoSpellingsOfOneMailboxAreIndexedAlike(string $one, string $other): void
+    {
+        // When / Then
+        static::assertSame(new FoldedEmailAddress()->project($one), new FoldedEmailAddress()->project($other));
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function provideSpellingsOfOneMailbox(): iterable
+    {
+        yield 'the local part in another case' => ['alice@acme.example', 'Alice@acme.example'];
+        yield 'the domain in another case' => ['alice@acme.example', 'alice@ACME.example'];
+        yield 'a quoted local part, RFC 5322 §3.2.4' => ['alice@acme.example', '"alice"@acme.example'];
+        yield 'a quoted pair' => ['alice@acme.example', '"al\ice"@acme.example'];
+    }
+
+    #[Test]
+    public function aQuotedLocalPartNoAtomHoldsIsAnotherMailbox(): void
+    {
+        // When / Then
+        static::assertNotSame(new FoldedEmailAddress()->project('alice@acme.example'), new FoldedEmailAddress()->project('"alice."@acme.example'));
+    }
 }

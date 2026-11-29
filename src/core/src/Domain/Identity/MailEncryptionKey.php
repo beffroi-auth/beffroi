@@ -94,7 +94,7 @@ final readonly class MailEncryptionKey
             if (! is_string($address)) {
                 throw new InvalidArgumentException('The addresses a key mail is encrypted to names are strings.');
             }
-            $addresses[] = new EmailAddress($address);
+            $addresses[] = EmailAddress::asWritten($address);
         }
         $notBefore = $read->nullableInt('not_before');
         $notAfter = $read->nullableInt('not_after');

@@ -9,6 +9,7 @@ use Beffroi\Core\Exception\InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use function sprintf;
 
 final class EmailAddressTest extends TestCase
 {
@@ -27,6 +28,8 @@ final class EmailAddressTest extends TestCase
     {
         yield 'ascii' => ['alice@acme.example'];
         yield 'unicode local part' => ['zoé@acme.example'];
+        yield 'a local part quoted whole, RFC 5322 §3.2.4' => ['"alice"@acme.example'];
+        yield 'a local part quoted whole that holds a quoted quote' => ['"al\\"ice"@acme.example'];
     }
 
     #[Test]
@@ -49,6 +52,90 @@ final class EmailAddressTest extends TestCase
         yield 'no at sign' => ['alice.acme.example'];
         yield 'no domain' => ['alice@'];
         yield 'space' => ['alice smith@acme.example'];
+    }
+
+    /**
+     * RFC 5322 §3.2.4, §3.4.1
+     */
+    #[Test]
+    #[DataProvider('provideLocalPartsQuotedInPart')]
+    public function aLocalPartQuotedInPartIsRefused(string $value): void
+    {
+        // Then
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs(sprintf('"%s" is not a valid email address: its local part is quoted whole or not at all.', $value));
+
+        // When
+        new EmailAddress($value);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideLocalPartsQuotedInPart(): iterable
+    {
+        yield 'a word quoted first' => ['"alice".x@acme.example'];
+        yield 'a word quoted last' => ['alice."x"@acme.example'];
+        yield 'two quoted words' => ['"alice"."x"@acme.example'];
+    }
+
+    /**
+     * RFC 5322 §3.4.1: an address written before a local part quoted in part was refused.
+     */
+    #[Test]
+    #[DataProvider('provideLocalPartsQuotedInPart')]
+    public function anAddressReadAsWrittenKeepsALocalPartQuotedInPart(string $value): void
+    {
+        // When
+        $address = EmailAddress::asWritten($value);
+
+        // Then
+        static::assertSame([$value, true], [$address->value, $address->isQuotedInPart()]);
+    }
+
+    /**
+     * RFC 5322 §3.2.4
+     */
+    #[Test]
+    #[DataProvider('provideValidAddresses')]
+    public function anAddressQuotedWholeOrNotAtAllIsNotQuotedInPart(string $value): void
+    {
+        // When / Then
+        static::assertFalse(EmailAddress::asWritten($value)->isQuotedInPart());
+    }
+
+    /**
+     * Decision 0011: a stored address is personal data, which its refusal does not quote.
+     */
+    #[Test]
+    public function aStoredValueThatIsNoAddressIsRefusedWithoutBeingQuoted(): void
+    {
+        // Then
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs('A stored email address is not a valid email address.');
+
+        // When
+        EmailAddress::asWritten('alice smith@acme.example');
+    }
+
+    /**
+     * RFC 6532 §3.1: a local part quoted in part is folded as written, its quotes kept.
+     */
+    #[Test]
+    #[DataProvider('provideFoldsOfLocalPartsQuotedInPart')]
+    public function aLocalPartQuotedInPartIsFoldedAsWritten(string $localPart, string $folded): void
+    {
+        // When / Then
+        static::assertSame($folded, EmailAddress::foldedLocalPart($localPart));
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function provideFoldsOfLocalPartsQuotedInPart(): iterable
+    {
+        yield 'a word quoted first' => ['"Alice".X', '"alice".x'];
+        yield 'two quoted words' => ['"Alice"."X"', '"alice"."x"'];
     }
 
     /**
@@ -96,6 +183,9 @@ final class EmailAddressTest extends TestCase
         yield 'a local part of a compatibility ideograph and of its unified ideograph' => ["\u{F900}@acme.example", "\u{8C48}@acme.example", true];
         yield 'another domain' => ['alice@acme.example', 'alice@acme.test', false];
         yield 'another local part' => ['alice@acme.example', 'bob@acme.example', false];
+        yield 'a quoted local part, RFC 5322 §3.2.4' => ['"alice"@acme.example', 'Alice@acme.example', true];
+        yield 'a quoted pair' => ['"al\\ice"@acme.example', 'alice@acme.example', true];
+        yield 'a quoted local part no atom holds' => ['"alice."@acme.example', 'alice@acme.example', false];
     }
 
     /**

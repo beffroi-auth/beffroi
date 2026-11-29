@@ -6,6 +6,7 @@ namespace Beffroi\Oidc\Application\Administration;
 
 use Beffroi\Core\Domain\Author\AnAdministrator;
 use Beffroi\Core\Application\Identity\PersonDescription;
+use Beffroi\Core\Application\Identity\AddressAlreadyHeldException;
 use Beffroi\Core\Application\Identity\UserAlreadyExistsException;
 use Beffroi\Core\Domain\Identity\User;
 use Beffroi\Core\Domain\Session\RequestContext;
@@ -40,6 +41,7 @@ final readonly class AdministeredDescription
      * @throws UsernameRefusedException   when the username said is one RFC 8265 §3.3 refuses
      * @throws UsernameUniquenessPendingException when a username is said before the usernames of the tenant are all
      *                                             compared by their enforced form
+     * @throws AddressAlreadyHeldException when a person of a directory or of an upstream provider holds the address said
      * @throws PersonsBudgetSpentException when the budget of the administrator has no person left
      *
      * @return User|null the person as they now are, null when the tenant has no person of that identifier

@@ -6,6 +6,8 @@ namespace Beffroi\Core\Tests\Application\Identity;
 
 use Beffroi\Core\Tests\Fixture\RecordingCredentialChangeNotifier;
 use Beffroi\Core\Tests\Fixture\ChannelChangeNotices;
+use Beffroi\Core\Tests\Fixture\AddressesOneAtATime;
+use Beffroi\Core\Application\Identity\HeldAddresses;
 use function array_map;
 use function str_repeat;
 use Beffroi\Core\Application\Identity\FederatedDomains;
@@ -110,6 +112,7 @@ final class JustInTimeProvisioningTest extends TestCase
     private InMemoryGroupMembershipRepository $memberships;
 
     private RecordingCredentialChangeNotifier $notifier;
+    private AddressesOneAtATime $sections;
 
     protected function setUp(): void
     {
@@ -120,6 +123,7 @@ final class JustInTimeProvisioningTest extends TestCase
         $this->events = new RecordingEventDispatcher();
         $this->clock = new MockClock('2026-10-22T09:00:00+00:00');
         $this->writes = new WritesAsTheyCome();
+        $this->sections = new AddressesOneAtATime($this->writes);
         $this->provisioner = $this->provisionerWriting($this->users);
         $this->linker = new IdentityLinker($this->identities, new SymfonyUuidGenerator(), $this->clock);
         $this->memberships = new InMemoryGroupMembershipRepository();
@@ -222,6 +226,38 @@ final class JustInTimeProvisioningTest extends TestCase
 
         // Then
         static::assertFalse($alice->source->holds('birthdate'));
+    }
+
+    /**
+     * Decision 0063, spec/scim.md P-14
+     */
+    #[Test]
+    public function aFirstSignInWritesThePersonUnderTheLockOfTheirAddress(): void
+    {
+        // When
+        $this->signIn();
+
+        // Then
+        static::assertSame([[self::ADDRESS], [1]], [$this->sections->entered, $this->sections->unitsWithin]);
+    }
+
+    /**
+     * Decision 0063, spec/scim.md P-14
+     */
+    #[Test]
+    public function aNewAddressALaterSignInSaysIsWrittenUnderItsLock(): void
+    {
+        // Given
+        $this->signIn();
+
+        // When
+        $this->signIn('alice.liddell@acme.example');
+
+        // Then
+        static::assertSame(
+            [[self::ADDRESS, 'alice.liddell@acme.example'], [1, 1]],
+            [$this->sections->entered, $this->sections->unitsWithin],
+        );
     }
 
     #[Test]
@@ -1359,6 +1395,7 @@ final class JustInTimeProvisioningTest extends TestCase
             ),
             $reserved ?? new ReservedUsernamesOfARecord(),
             ChannelChangeNotices::recordedBy($this->notifier),
+            new HeldAddresses($users ?? $this->users, $this->sections),
         );
     }
 

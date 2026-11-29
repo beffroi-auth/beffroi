@@ -78,13 +78,14 @@ final readonly class ProfileChapter implements ArchiveChapterInterface
     }
 
     /**
-     * @return array{provider: string|null, claims: list<string>}
+     * @return array<string, string|list<string>|null> the name of what created the person under its kind, the provider of
+     *                                                  a local person being none
      */
     private static function source(UserSource $source): array
     {
-        return [
-            'provider' => $source->provider,
-            'claims' => $source->claims,
+        return $source->toDocument() ?? [
+            'provider' => null,
+            UserSource::CLAIMS => $source->claims,
         ];
     }
 

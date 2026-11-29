@@ -430,7 +430,7 @@ final class UserProvisionerTest extends TestCase
 
         // Then
         static::assertSame($user, $this->users->find($user->id));
-        static::assertSame(self::PROVIDER, $user->source->provider);
+        static::assertSame(self::PROVIDER, $user->source->creator?->name());
         static::assertSame(['email', 'given_name'], $user->source->claims);
     }
 
@@ -464,6 +464,23 @@ final class UserProvisionerTest extends TestCase
         yield 'a claim of the profile' => [new Profile(givenName: 'Alicia'), null, null, 'given_name'];
         yield 'the phone number' => [Profile::empty(), '+44 1865 999999', null, 'phone_number'];
         yield 'the address' => [Profile::empty(), null, new Address(locality: 'London'), 'address'];
+    }
+
+    /**
+     * Decision 0063
+     */
+    #[Test]
+    public function aDescriptionThatSaysOtherwiseAClaimADirectoryHoldsIsRefusedNamingTheDirectory(): void
+    {
+        // Given
+        $user = $this->provisioner->create($this->tenant, 'alice', source: UserSource::directory('Entra ID', ['email', 'given_name']));
+
+        // Then
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs('The directory "Entra ID" created this person and holds "given_name": a manual description does not change what its source holds.');
+
+        // When
+        $this->provisioner->setProfile($user, new Profile(givenName: 'Alicia'));
     }
 
     #[Test]

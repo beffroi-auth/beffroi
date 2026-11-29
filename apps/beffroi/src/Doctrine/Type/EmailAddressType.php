@@ -20,7 +20,7 @@ final class EmailAddressType extends StringObjectType
 
     protected function decode(string $value): object
     {
-        return new EmailAddress($value);
+        return EmailAddress::asWritten($value);
     }
 
     protected function expects(): string

@@ -29,7 +29,8 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 use Symfony\Component\Uid\Uuid;
 
 /**
- * Two walks: the first names the usernames RFC 8265 §3.3 refuses and the persons whose usernames one tag would join,
+ * Two walks: the first names the usernames RFC 8265 §3.3 refuses, the persons whose usernames one tag would join and
+ * those whose address, written before such a local part was refused, quotes a part of it (RFC 5322 §3.4.1),
  * the second writes the tags of each person under the projections of this build, and a tag drawn at random for each
  * person joined, whom no lookup finds until renamed rather than one found under the name of the other. The derivation
  * is recorded at the end with the tag of each name the persons joined share, which nobody takes meanwhile
@@ -37,7 +38,7 @@ use Symfony\Component\Uid\Uuid;
  */
 #[AsCommand(
     name: self::NAME,
-    description: 'Derive the blind indexes of every person of the tenant under the projections of this build, and name the usernames to rename.',
+    description: 'Derive the blind indexes of every person of the tenant under the projections of this build, and name the usernames to rename and the addresses to write again.',
 )]
 final readonly class UserReindexCommand
 {
@@ -46,7 +47,8 @@ final readonly class UserReindexCommand
     public const int PAGE = 100;
 
     /**
-     * Every tag is derived, and persons are named whom an administrator renames: no failure of the deployment.
+     * Every tag is derived, and persons are named whom an administrator renames or writes another address of: no failure
+     * of the deployment.
      */
     public const int PERSONS_NAMED = 3;
 
@@ -89,11 +91,15 @@ final readonly class UserReindexCommand
         $refused = [];
         $first = [];
         $joined = [];
-        self::walk($manager, $tenant, static function (User $user) use ($usernames, &$refused, &$first, &$joined): void {
+        $quotedInPart = [];
+        self::walk($manager, $tenant, static function (User $user) use ($usernames, &$refused, &$first, &$joined, &$quotedInPart): void {
             try {
                 UsernameCaseMapped::enforce($user->username);
             } catch (UsernameRefusedException) {
                 $refused[] = [$user->id->toRfc4122(), PrintedText::of($user->username)];
+            }
+            if ($user->email?->isQuotedInPart() === true) {
+                $quotedInPart[] = [$user->id->toRfc4122()];
             }
             // A tag and an identifier per person, the username of a refused one alone, which it prints: a large tenant must
             // fit in the memory of a console.
@@ -118,7 +124,7 @@ final readonly class UserReindexCommand
             $this->write($manager, $user, $set ? bin2hex(random_bytes(32)) : $usernames->of($user->username));
             $derived += $set ? 0 : 1;
         });
-        $this->derivations->record($tenant, count($refused), count($left), array_keys($joined));
+        $this->derivations->record($tenant, count($refused), count($left), array_keys($joined), count($quotedInPart));
 
         $io->success(sprintf('The blind indexes of %d person(s) of the tenant "%s" were derived again.', $derived, $tenant->slug));
         if ($refused !== []) {
@@ -127,6 +133,13 @@ final readonly class UserReindexCommand
                 count($refused),
             ));
             $io->table(['Identifier', 'Username'], $refused);
+        }
+        if ($quotedInPart !== []) {
+            $io->warning(sprintf(
+                'The address of %d person(s) quotes a part of its local part, which this build writes no more: it is read and folded as written until an administrator writes another, through "PATCH /users/<identifier>" of the administration API.',
+                count($quotedInPart),
+            ));
+            $io->table(['Identifier'], $quotedInPart);
         }
         foreach ($joined as $ids) {
             $io->warning(sprintf(
@@ -142,7 +155,7 @@ final readonly class UserReindexCommand
             );
         }
 
-        return $refused === [] && $joined === [] ? Command::SUCCESS : self::PERSONS_NAMED;
+        return $refused === [] && $joined === [] && $quotedInPart === [] ? Command::SUCCESS : self::PERSONS_NAMED;
     }
 
     /**

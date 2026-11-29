@@ -37,7 +37,7 @@ final class EmailAddressFoldTest extends TestCase
         yield 'a local part decomposed, in NFC' => ["Rene\u{301}e@example.org", "ren\u{E9}e@example.org"];
         yield 'a domain outside ASCII, as its A-label' => ['ada@Bücher.example', 'ada@xn--bcher-kva.example'];
         yield 'a domain the IDNA refuses, in lower case' => ['ada@EXAMPLE_ORG', 'ada@example_org'];
-        yield 'the last at sign separating the domain' => ['"a@b"@Example.org', '"a@b"@example.org'];
+        yield 'the last at sign separating the domain, of a local part quoted whole read unquoted, RFC 5322 §3.2.4' => ['"a@b"@Example.org', 'a@b@example.org'];
         yield 'no domain' => ['ADA', 'ada'];
         yield 'an empty domain' => ['Ada@', 'ada@'];
     }

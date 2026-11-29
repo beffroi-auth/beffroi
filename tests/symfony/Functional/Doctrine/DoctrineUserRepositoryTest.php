@@ -158,6 +158,50 @@ final class DoctrineUserRepositoryTest extends DatabaseTestCase
         static::assertEquals(UserSource::upstream('https://idp.acme.example/saml', ['email']), $again->source);
     }
 
+    /**
+     * Decision 0063
+     */
+    #[Test]
+    public function aPersonOfADirectoryComesBackNamingIt(): void
+    {
+        // Given
+        $user = User::create(
+            Uuid::v7(),
+            self::tenant(),
+            new Subject('alice-subject'),
+            'alice',
+            self::now(),
+            source: UserSource::directory('Entra ID', ['email', 'given_name']),
+        );
+        self::users()->save($user);
+        self::reload();
+
+        // When
+        $found = self::users()->find($user->id) ?? static::fail('The user was not stored.');
+
+        // Then
+        static::assertEquals(UserSource::directory('Entra ID', ['email', 'given_name']), $found->source);
+    }
+
+    /**
+     * RFC 5322 §3.4.1: an address written before a local part quoted in part was refused is read as it was written.
+     */
+    #[Test]
+    public function aPersonWhoseAddressQuotesAPartOfItsLocalPartComesBackAsWritten(): void
+    {
+        // Given
+        $john = self::user('john', 'john-subject');
+        $john->changeEmail(EmailAddress::asWritten('"john".doe@acme.example'), true, self::now());
+        self::users()->save($john);
+        self::reload();
+
+        // When
+        $found = self::users()->find($john->id) ?? static::fail('The user was not stored.');
+
+        // Then
+        static::assertSame('"john".doe@acme.example', $found->email?->value);
+    }
+
     #[Test]
     public function aUserIsFoundBySubjectWithinTheTenant(): void
     {

@@ -27,7 +27,7 @@ final readonly class BlindIndexedColumns
      * tenant records it, with the version of Unicode the profile of a username reads, once every tag of its persons is
      * derived under it (BlindIndexDerivations); no tag of 0.1 was derived under any.
      */
-    public const int DERIVATION = 1;
+    public const int DERIVATION = 2;
 
     /**
      * @return list<BlindIndexedColumn>

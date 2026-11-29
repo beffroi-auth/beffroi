@@ -4,13 +4,18 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use Beffroi\Core\Domain\Identity\EmailAddress;
 use Beffroi\Core\Domain\Identity\Profile;
+use Beffroi\Core\Domain\Identity\Subject;
+use Beffroi\Core\Domain\Identity\User;
+use Beffroi\Core\Domain\Identity\UserSource;
 use Beffroi\Core\Port\UserRepositoryInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use function sprintf;
 use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Uid\Uuid;
 
 final class AccountProfileTest extends BrowserTestCase
 {
@@ -142,6 +147,52 @@ final class AccountProfileTest extends BrowserTestCase
         static::assertSame('Al', self::reread($alice)->profile->nickname);
     }
 
+    /**
+     * Decision 0063
+     */
+    #[Test]
+    public function aClaimADirectoryHoldsIsShownAsTheDirectorysAndOfferedNoForm(): void
+    {
+        // Given
+        $this->signIn(self::ofTheDirectory());
+
+        // When
+        $page = $this->profilePage();
+
+        // Then
+        static::assertSame(
+            [[], ['Held by the directory Entra ID']],
+            [
+                $page->filter('form[data-editable="given_name"]')->extract(['data-editable']),
+                $page->filter('li[data-claim="given_name"] span[data-held-by="directory"]')->extract(['_text']),
+            ],
+        );
+    }
+
+    /**
+     * Decision 0063
+     */
+    #[Test]
+    public function aClaimADirectoryHoldsIsNotWrittenFromThePage(): void
+    {
+        // Given
+        $bob = self::ofTheDirectory();
+        $this->signIn($bob);
+        $form = $this->profilePage()->filter('form[data-editable="nickname"]')->form();
+        $form->setValues([
+            'claim[value]' => 'Robert',
+        ]);
+
+        // When
+        $this->browser->request('POST', '/account/profile/given_name', $form->getPhpValues());
+
+        // Then
+        static::assertSame(
+            [Response::HTTP_SEE_OTHER, 'Bob'],
+            [$this->browser->getResponse()->getStatusCode(), self::reread($bob)->profile->givenName],
+        );
+    }
+
     #[Test]
     public function thePageRunsNoScript(): void
     {
@@ -154,6 +205,24 @@ final class AccountProfileTest extends BrowserTestCase
         // Then
         static::assertCount(0, $page->filter('script'));
         static::assertCount(0, $page->filter('[onclick], [onchange], [onsubmit]'));
+    }
+
+    private static function ofTheDirectory(): User
+    {
+        $bob = User::create(
+            Uuid::v7(),
+            self::tenant(),
+            new Subject('bob-subject'),
+            'bob',
+            self::now(),
+            new EmailAddress('bob@acme.example'),
+            true,
+            UserSource::directory('Entra ID', ['email', 'given_name']),
+        );
+        $bob->updateProfile(new Profile(givenName: 'Bob'), self::now());
+        self::service('test.beffroi.users', UserRepositoryInterface::class)->save($bob);
+
+        return $bob;
     }
 
     private function describe(string $claim, string $value): Crawler

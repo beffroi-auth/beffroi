@@ -9,6 +9,7 @@ use App\Administration\PersonDocument;
 use App\Http\RequestContextFactory;
 use function array_is_list;
 use Beffroi\Core\Application\Identity\Member\UsernameMember;
+use Beffroi\Core\Application\Identity\AddressAlreadyHeldException;
 use Beffroi\Core\Application\Identity\UserAlreadyExistsException;
 use Beffroi\Core\Exception\InvalidArgumentException;
 use Beffroi\Core\Exception\UsernameRefusedException;
@@ -74,6 +75,12 @@ final readonly class UserDescriptionController
             return AdministrationAnswer::refusal(Response::HTTP_CONFLICT, 'conflict', 'The tenant has a person of this username already.');
         } catch (UsernameUniquenessPendingException $exception) {
             return AdministrationAnswer::refusal(Response::HTTP_SERVICE_UNAVAILABLE, 'temporarily_unavailable', $exception->getMessage());
+        } catch (AddressAlreadyHeldException) {
+            return AdministrationAnswer::refusal(
+                Response::HTTP_CONFLICT,
+                'conflict',
+                'A person a directory or an upstream provider created holds this address.',
+            );
         }
         if ($user === null) {
             return AdministrationAnswer::refusal(Response::HTTP_NOT_FOUND, 'not_found', 'The tenant has no person of this identifier.');

@@ -17,9 +17,11 @@ use Beffroi\Core\Domain\Event\PersonDescribed;
 use Beffroi\Core\Domain\Identity\ClaimChange;
 use Beffroi\Core\Domain\Identity\EmailAddress;
 use Beffroi\Core\Domain\Identity\User;
+use Beffroi\Core\Domain\Identity\UserSource;
 use Beffroi\Core\Port\ChangesOfAPersonInterface;
 use Beffroi\Core\Port\UserRepositoryInterface;
 use Beffroi\Oidc\Domain\Event\PersonReadByAnAdministrator;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use function sprintf;
 use Symfony\Component\HttpFoundation\Response;
@@ -169,6 +171,28 @@ final class AdministrationApiDescriptionTest extends AdministrationTestCase
         );
     }
 
+    /**
+     * RFC 5322 §3.4.1: an address written before a local part quoted in part was refused is read, never written again.
+     */
+    #[Test]
+    public function anAddressQuotedInPartThePersonHoldsIsRefusedWhenWrittenAgain(): void
+    {
+        // Given
+        $bob = self::user('bob', 'bob-subject');
+        $bob->changeEmail(EmailAddress::asWritten('"bob".x@acme.example'), true, self::now());
+        self::service('test.beffroi.users', UserRepositoryInterface::class)->save($bob);
+        $token = $this->administratorToken(self::user('alice'));
+
+        // When
+        $response = $this->patch($bob, $token, '{"claims": {"nickname": "Bobby", "email": "\\"Bob\\".x@acme.example"}}');
+
+        // Then
+        static::assertSame(
+            [Response::HTTP_BAD_REQUEST, null, []],
+            [$response->getStatusCode(), self::personAgain($bob)->profile->nickname, self::authored(PersonDescribed::NAME)],
+        );
+    }
+
     #[Test]
     public function aUsernameAnotherPersonOfTheTenantHasIsAConflict(): void
     {
@@ -184,6 +208,52 @@ final class AdministrationApiDescriptionTest extends AdministrationTestCase
         static::assertSame(
             [Response::HTTP_CONFLICT, 'conflict', 'bob'],
             [$response->getStatusCode(), self::members($response, ['error'])[0], self::personAgain($bob)->username],
+        );
+    }
+
+    /**
+     * Decision 0063
+     */
+    #[Test]
+    public function aClaimADirectoryHoldsIsRefusedNamingTheDirectory(): void
+    {
+        // Given
+        $bob = self::ofTheDirectory('bob', 'bob@acme.example');
+        $token = $this->administratorToken(self::user('alice'));
+
+        // When
+        $response = $this->patch($bob, $token, '{"claims": {"given_name": "Robert"}}');
+
+        // Then
+        static::assertSame(
+            [
+                Response::HTTP_BAD_REQUEST,
+                'The directory "Entra ID" created this person and holds "given_name": a manual description does not change what its source holds.',
+                null,
+            ],
+            [$response->getStatusCode(), self::members($response, ['error_description'])[0], self::personAgain($bob)->profile->givenName],
+        );
+    }
+
+    /**
+     * Decision 0063
+     */
+    #[Test]
+    #[DataProvider('provideSourcesThatHoldAnAddressAlone')]
+    public function anAddressAPersonOfAProviderOrOfADirectoryHoldsIsAConflict(UserSource $source): void
+    {
+        // Given
+        $bob = self::user('bob', 'bob-subject');
+        self::holding('carol', 'carol@acme.example', $source);
+        $token = $this->administratorToken(self::user('alice'));
+
+        // When
+        $response = $this->patch($bob, $token, '{"claims": {"email": "carol@acme.example"}}');
+
+        // Then
+        static::assertSame(
+            [Response::HTTP_CONFLICT, 'conflict', null],
+            [$response->getStatusCode(), self::members($response, ['error'])[0], self::personAgain($bob)->email],
         );
     }
 
@@ -208,6 +278,31 @@ final class AdministrationApiDescriptionTest extends AdministrationTestCase
     }
 
     /**
+     * Decision 0063
+     */
+    #[Test]
+    #[DataProvider('provideSourcesThatHoldAnAddressAlone')]
+    public function aPersonIsNotCreatedWithAnAddressAPersonOfAProviderOrOfADirectoryHolds(UserSource $source): void
+    {
+        // Given
+        self::holding('carol', 'carol@acme.example', $source);
+        $token = $this->administratorToken(self::user('alice'));
+
+        // When
+        $response = $this->api('/users', $token, method: 'POST', content: '{"username": "caroline", "email": "carol@acme.example"}');
+
+        // Then
+        static::assertSame(
+            [Response::HTTP_CONFLICT, 'conflict', null],
+            [
+                $response->getStatusCode(),
+                self::members($response, ['error'])[0],
+                self::service('test.beffroi.users', UserRepositoryInterface::class)->findByUsername(self::tenant(), 'caroline'),
+            ],
+        );
+    }
+
+    /**
      * RFC 8265 §3.3.4, RFC 7644 §5
      */
     #[Test]
@@ -227,6 +322,35 @@ final class AdministrationApiDescriptionTest extends AdministrationTestCase
         static::assertSame(
             [Response::HTTP_CONFLICT, 'conflict', 'bob'],
             [$response->getStatusCode(), self::members($response, ['error'])[0], self::personAgain($bob)->username],
+        );
+    }
+
+    /**
+     * @return iterable<string, array{UserSource}>
+     */
+    public static function provideSourcesThatHoldAnAddressAlone(): iterable
+    {
+        yield 'a directory' => [UserSource::directory('Entra ID', ['email'])];
+        yield 'an upstream provider' => [UserSource::upstream('https://idp.acme.example/saml', ['email'])];
+    }
+
+    /**
+     * Decision 0063
+     */
+    #[Test]
+    public function theAccountNamesItsSourceByItsKindAndItsName(): void
+    {
+        // Given
+        $bob = self::ofTheDirectory('bob', 'bob@acme.example');
+        $token = $this->administratorToken(self::user('alice'));
+
+        // When
+        $response = $this->patch($bob, $token, '{"claims": {"nickname": "Bobby"}}');
+
+        // Then
+        static::assertSame(
+            [Response::HTTP_OK, ['kind' => 'directory', 'name' => 'Entra ID']],
+            [$response->getStatusCode(), self::members($response, ['source'])[0]],
         );
     }
 
@@ -361,6 +485,38 @@ final class AdministrationApiDescriptionTest extends AdministrationTestCase
         }
 
         return $notices;
+    }
+
+    private static function holding(string $username, string $address, UserSource $source): void
+    {
+        self::service('test.beffroi.users', UserRepositoryInterface::class)
+            ->save(User::create(
+                Uuid::v7(),
+                self::tenant(),
+                new Subject($username . '-subject'),
+                $username,
+                self::now(),
+                new EmailAddress($address),
+                true,
+                $source,
+            ));
+    }
+
+    private static function ofTheDirectory(string $username, string $address): User
+    {
+        $person = User::create(
+            Uuid::v7(),
+            self::tenant(),
+            new Subject($username . '-subject'),
+            $username,
+            self::now(),
+            new EmailAddress($address),
+            true,
+            UserSource::directory('Entra ID', ['email', 'given_name']),
+        );
+        self::service('test.beffroi.users', UserRepositoryInterface::class)->save($person);
+
+        return $person;
     }
 
     private function patch(User $person, string $token, string $patch, string $contentType = UserDescriptionController::MERGE_PATCH): Response

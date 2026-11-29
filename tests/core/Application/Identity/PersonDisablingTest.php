@@ -18,6 +18,7 @@ use Beffroi\Core\Domain\Event\AuthenticationSessionEnded;
 use Beffroi\Core\Domain\Event\PersonDisabled;
 use Beffroi\Core\Domain\Identity\Subject;
 use Beffroi\Core\Domain\Identity\User;
+use Beffroi\Core\Domain\Identity\UserSource;
 use Beffroi\Core\Domain\Session\AuthenticationSession;
 use Beffroi\Core\Domain\Session\SessionEnd;
 use Beffroi\Core\Port\UserRepositoryInterface;
@@ -28,6 +29,7 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Psr\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Clock\MockClock;
+use Symfony\Component\Uid\Uuid;
 
 /**
  * Decisions 0038 and 0066
@@ -58,6 +60,29 @@ final class PersonDisablingTest extends TestCase
 
         // Then
         static::assertSame([false, $this->clock->now()->getTimestamp()], [$this->alice->isEnabled(), $this->alice->disabledAt?->getTimestamp()]);
+    }
+
+    /**
+     * Decision 0063, spec/scim.md P-16: whether a person is enabled is no field a directory holds against a local edit.
+     */
+    #[Test]
+    public function anAdministratorDisablesAPersonOfADirectory(): void
+    {
+        // Given
+        $bob = User::create(
+            Uuid::v7(),
+            Fixtures::tenant(),
+            new Subject('bob-subject'),
+            'bob',
+            Fixtures::now(),
+            source: UserSource::directory('Entra ID', ['email', 'given_name']),
+        );
+
+        // When
+        $this->disabling()->disable($bob, new AnAdministrator(new Subject('administrator-subject')), Fixtures::context());
+
+        // Then
+        static::assertFalse($bob->isEnabled());
     }
 
     #[Test]

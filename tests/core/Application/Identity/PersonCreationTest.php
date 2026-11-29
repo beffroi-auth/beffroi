@@ -9,7 +9,9 @@ use Beffroi\Core\Application\Credential\ActiveCredentials;
 use Beffroi\Core\Application\Credential\ActivePassword;
 use Beffroi\Core\Application\Credential\BreachedPasswordRefusal;
 use Beffroi\Core\Application\Credential\EnrolmentRefusal;
+use Beffroi\Core\Application\Identity\AddressAlreadyHeldException;
 use Beffroi\Core\Application\Identity\FederatedDomains;
+use Beffroi\Core\Application\Identity\HeldAddresses;
 use Beffroi\Core\Application\Identity\PersonCreation;
 use Beffroi\Core\Application\Identity\UserAlreadyExistsException;
 use Beffroi\Core\Application\Identity\UserProvisioner;
@@ -25,7 +27,10 @@ use Beffroi\Core\Domain\Author\TheHost;
 use Beffroi\Core\Domain\Event\PersonCreated;
 use Beffroi\Core\Domain\Identity\EmailAddress;
 use Beffroi\Core\Domain\Identity\Subject;
+use Beffroi\Core\Domain\Identity\User;
+use Beffroi\Core\Domain\Identity\UserSource;
 use Beffroi\Core\Domain\Tenant\Tenant;
+use Beffroi\Core\Tests\Fixture\AddressesOneAtATime;
 use Beffroi\Core\Tests\Fixture\BreachedPasswordsOfARecord;
 use Beffroi\Core\Tests\Fixture\FixedClaims;
 use Beffroi\Core\Tests\Fixture\Fixtures;
@@ -34,6 +39,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Clock\MockClock;
+use Symfony\Component\Uid\Uuid;
 
 final class PersonCreationTest extends TestCase
 {
@@ -47,6 +53,8 @@ final class PersonCreationTest extends TestCase
 
     private PersonCreation $creation;
 
+    private AddressesOneAtATime $sections;
+
     protected function setUp(): void
     {
         $this->tenant = Fixtures::tenant();
@@ -54,6 +62,7 @@ final class PersonCreationTest extends TestCase
         $this->events = new RecordingEventDispatcher();
         $this->clock = new MockClock('2026-11-17T12:00:00+00:00');
         $credentials = new InMemoryCredentialRepository();
+        $this->sections = new AddressesOneAtATime();
         $this->creation = new PersonCreation(
             new UserProvisioner(
                 $this->users,
@@ -67,6 +76,7 @@ final class PersonCreationTest extends TestCase
                 new FixedClaims([]),
                 ChannelChangeNotices::recordedBy(),
             ),
+            new HeldAddresses($this->users, $this->sections),
             $this->events,
         );
     }
@@ -133,5 +143,72 @@ final class PersonCreationTest extends TestCase
 
         // Then
         static::assertCount(1, $this->events->of(PersonCreated::class));
+    }
+
+    /**
+     * Decision 0063
+     */
+    #[Test]
+    #[DataProvider('provideSourcesThatHoldAnAddressAlone')]
+    public function anAddressAPersonOfAProviderOrOfADirectoryHoldsCreatesNobodyAndWritesNoAct(UserSource $source): void
+    {
+        // Given
+        $this->users->save(User::create(
+            Uuid::v7(),
+            $this->tenant,
+            new Subject('bob-subject'),
+            'bob',
+            $this->clock->now(),
+            new EmailAddress('bob@acme.example'),
+            true,
+            $source,
+        ));
+
+        // When
+        try {
+            $this->creation->create($this->tenant, 'bobby', new TheHost(), Fixtures::context(), new EmailAddress('BOB@acme.example'));
+        } catch (AddressAlreadyHeldException) {
+        }
+
+        // Then
+        static::assertSame([null, []], [$this->users->findByUsername($this->tenant, 'bobby'), $this->events->events]);
+    }
+
+    /**
+     * @return iterable<string, array{UserSource}>
+     */
+    public static function provideSourcesThatHoldAnAddressAlone(): iterable
+    {
+        yield 'a directory' => [UserSource::directory('Entra ID', ['email'])];
+        yield 'an upstream provider' => [UserSource::upstream('https://idp.acme.example/saml', ['email'])];
+    }
+
+    /**
+     * Decision 0064
+     */
+    #[Test]
+    public function twoLocalPersonsShareAnAddress(): void
+    {
+        // Given
+        $this->creation->create($this->tenant, 'alice', new TheHost(), Fixtures::context(), new EmailAddress('family@acme.example'));
+
+        // When
+        $this->creation->create($this->tenant, 'bob', new TheHost(), Fixtures::context(), new EmailAddress('family@acme.example'));
+
+        // Then
+        static::assertCount(2, $this->users->findAllByEmail($this->tenant, new EmailAddress('family@acme.example')));
+    }
+
+    /**
+     * spec/scim.md P-14
+     */
+    #[Test]
+    public function aPersonIsCreatedUnderTheLockOfTheirAddress(): void
+    {
+        // When
+        $this->creation->create($this->tenant, 'alice', new TheHost(), Fixtures::context(), new EmailAddress('alice@acme.example'));
+
+        // Then
+        static::assertSame(['alice@acme.example'], $this->sections->entered);
     }
 }

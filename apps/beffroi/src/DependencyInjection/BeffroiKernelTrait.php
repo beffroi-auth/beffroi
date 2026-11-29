@@ -12,6 +12,8 @@ use App\Doctrine\Type\NeedsCodeChallengeMethodsInterface;
 use App\Doctrine\Type\NeedsConfirmationReaderInterface;
 use App\Doctrine\Type\NeedsPasskeyAttestationsInterface;
 use App\Doctrine\Type\NeedsPasswordAlgorithmsInterface;
+use App\Doctrine\Type\NeedsStoredUserSourceInterface;
+use Beffroi\Core\Application\Identity\StoredUserSource;
 use Beffroi\Core\Application\Passkey\PasskeyAttestations;
 use Beffroi\Core\Port\AuthenticationPredicatesInterface;
 use Beffroi\Core\Port\AuthorReaderInterface;
@@ -47,6 +49,7 @@ trait BeffroiKernelTrait
         $predicates = $container->has('beffroi.authentication_predicates') ? $container->get('beffroi.authentication_predicates') : null;
         $passkeyAttestations = $container->has('beffroi.passkey_attestations') ? $container->get('beffroi.passkey_attestations') : null;
         $authors = $container->has('beffroi.authors') ? $container->get('beffroi.authors') : null;
+        $sources = $container->has('beffroi.stored_user_source') ? $container->get('beffroi.stored_user_source') : null;
         foreach (BeffroiExtension::DBAL_TYPES as $class) {
             if ($algorithms instanceof PasswordAlgorithmsInterface && is_a($class, NeedsPasswordAlgorithmsInterface::class, true)) {
                 $class::resolveWith($algorithms);
@@ -68,6 +71,9 @@ trait BeffroiKernelTrait
             }
             if ($authors instanceof AuthorReaderInterface && is_a($class, NeedsAuthorReaderInterface::class, true)) {
                 $class::resolveWith($authors);
+            }
+            if ($sources instanceof StoredUserSource && is_a($class, NeedsStoredUserSourceInterface::class, true)) {
+                $class::resolveWith($sources);
             }
         }
     }

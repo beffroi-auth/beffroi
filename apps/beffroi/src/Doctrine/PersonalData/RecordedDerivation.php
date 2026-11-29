@@ -24,6 +24,7 @@ final readonly class RecordedDerivation
         public int $joined,
         public DateTimeImmutable $derivedAt,
         public array $reserved = [],
+        public int $quotedInPart = 0,
     ) {
     }
 

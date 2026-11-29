@@ -19,9 +19,9 @@ use function trim;
 
 /**
  * The form two spellings of one address share, which the blind index of an address holds and a filter of SCIM
- * compares by (decision 0065): trimmed, the local part in NFC and in lower case (EmailAddress::foldedLocalPart()),
- * which RFC 5321 §2.4 leaves to the receiving server, and the domain folded by the IDNA of UTS #46, in lower case
- * when the IDNA refuses it.
+ * compares by (decision 0065): trimmed, the local part read unquoted when it is quoted whole (RFC 5322 §3.2.4), in NFC
+ * and in lower case (EmailAddress::foldedLocalPart()), which RFC 5321 §2.4 leaves to the receiving server, and the
+ * domain folded by the IDNA of UTS #46, in lower case when the IDNA refuses it.
  */
 final readonly class EmailAddressFold
 {

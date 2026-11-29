@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Beffroi\Oidc\Application\Administration;
 
 use Beffroi\Core\Domain\Author\AnAdministrator;
+use Beffroi\Core\Application\Identity\AddressAlreadyHeldException;
 use Beffroi\Core\Application\Identity\PersonCreation;
 use Beffroi\Core\Application\Identity\UserAlreadyExistsException;
 use Beffroi\Core\Domain\Identity\EmailAddress;
@@ -31,6 +32,7 @@ final readonly class AdministeredPersonCreation
      * @throws UsernameRefusedException
      * @throws UsernameUniquenessPendingException
      * @throws InvalidArgumentException   when an absent address is said verified
+     * @throws AddressAlreadyHeldException when a person of a directory or of an upstream provider holds the address
      */
     public function create(
         ActingAdministrator $administrator,

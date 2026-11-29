@@ -5,7 +5,8 @@
    A row of the same list as the claims they may change, because what is read and what is written are one
    list: a page that read a value in one place and offered it in another made somebody find the same claim
    twice. Beside a verified address, the way to the page where the mail written to it is encrypted
-   (decision 0051). #}
+   (decision 0051). Beside what the source of the person holds, the provider or the directory that holds it, by
+   the name the deployment declares it under (decision 0063). #}
 {% trans_default_domain 'beffroi' %}
 <li data-claim="{{ detail.key }}">
     <span data-label>{{ ('profile.' ~ detail.key)|trans }}</span>
@@ -20,4 +21,8 @@
         {{- include('@Beffroi/account/verification.html.twig', {detail: detail}) -}}
         {%- if detail.key == 'email' and detail.verified %} <a href="{{ path('beffroi_interaction_account_mail_encryption') }}" data-mail-encryption-link>{{ 'mail_encryption.title'|trans }}</a>{% endif -%}
     </span>
+    {%- set creator = user.source.creator -%}
+    {%- if creator is not null and user.source.holds(detail.key) %}
+        <span data-held-by="{{ creator.kind }}">{{ ('profile.held_by.' ~ creator.kind)|trans({name: creator.name}) }}</span>
+    {%- endif %}
 </li>

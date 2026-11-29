@@ -54,6 +54,7 @@ final readonly class JustInTimeProvisioning
         private UpstreamMemberships $memberships,
         private ReservedUsernamesInterface $reservedUsernames,
         private ChannelChangeNotice $channelChanges,
+        private HeldAddresses $addresses,
     ) {
     }
 
@@ -85,8 +86,13 @@ final readonly class JustInTimeProvisioning
             $snapshot[UpstreamProvider::PHONE_NUMBER] = $phoneNumber;
         }
         $linked = $this->identities->find($tenant, $provider->name, $subject);
+        // The check of the address and the unit that writes it under one lock, against a directory writing it meanwhile.
         if ($linked === null) {
-            return $this->created($tenant, $provider, $subject, $email, $claims, $snapshot, $context, $phoneNumber, $groups, $asserted);
+            return $this->addresses->exclusively(
+                $tenant,
+                $email->value,
+                fn (): User => $this->created($tenant, $provider, $subject, $email, $claims, $snapshot, $context, $phoneNumber, $groups, $asserted),
+            );
         }
         $user = $linked->user;
         // Before any write, the snapshot of an identity the console linked included: a disabled person follows the
@@ -99,6 +105,53 @@ final readonly class JustInTimeProvisioning
 
             return $user;
         }
+        $author = $groups === null ? null : $provider->author;
+        $channels = ChannelSnapshot::of($user);
+        $now = $this->clock->now();
+        $change = $this->addresses->exclusively(
+            $tenant,
+            $email->value,
+            fn (): ?UpstreamMembershipChange => $this->refreshed(
+                $tenant,
+                $user,
+                $provider,
+                $subject,
+                $email,
+                $claims,
+                $snapshot,
+                $phoneNumber,
+                $groups,
+                $asserted,
+                $now,
+            ),
+        );
+        $this->announceMemberships($user, $author, $change, $context);
+        $this->channelChanges->tell($channels, $user, $now);
+
+        return $user;
+    }
+
+    /**
+     * @param array<string, string> $claims
+     * @param array<string, string> $snapshot
+     * @param list<mixed> $asserted
+     *
+     * @throws UpstreamProvisioningRefusedException
+     * @throws InvalidArgumentException
+     */
+    private function refreshed(
+        Tenant $tenant,
+        User $user,
+        UpstreamProvider $provider,
+        string $subject,
+        EmailAddress $email,
+        array $claims,
+        array $snapshot,
+        ?string $phoneNumber,
+        ?GroupMapping $groups,
+        array $asserted,
+        DateTimeImmutable $now,
+    ): ?UpstreamMembershipChange {
         $source = $provider->source($claims, $phoneNumber !== null);
         $profile = $source->rewrite($user->profile, $claims);
         $this->assertAnswersFor($provider, $email);
@@ -110,11 +163,8 @@ final readonly class JustInTimeProvisioning
         if ($renamed) {
             $this->assertNobodyIsNamed($tenant, $email, $user);
         }
-        $author = $groups === null ? null : $provider->author;
-        $channels = ChannelSnapshot::of($user);
-        $now = $this->clock->now();
         try {
-            $change = $this->writes->atomically(function () use (
+            return $this->writes->atomically(function () use (
                 $user,
                 $provider,
                 $subject,
@@ -148,10 +198,6 @@ final readonly class JustInTimeProvisioning
         } catch (MembershipAlreadyHeldException) {
             throw new UpstreamProvisioningRefusedException(UpstreamProvisioningRefusalReason::MembershipWrittenMeanwhile);
         }
-        $this->announceMemberships($user, $author, $change, $context);
-        $this->channelChanges->tell($channels, $user, $now);
-
-        return $user;
     }
 
     /**

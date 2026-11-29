@@ -7,6 +7,7 @@ namespace Beffroi\Core\Application\Identity;
 use function array_key_exists;
 use function array_keys;
 use Beffroi\Core\Application\Identity\Member\ClaimMember;
+use Beffroi\Core\Application\Identity\Member\EmailMember;
 use Beffroi\Core\Application\Identity\Member\MemberInterface;
 use Beffroi\Core\Application\Notification\ChannelChangeNotice;
 use Beffroi\Core\Domain\Author\AuthorInterface;
@@ -24,13 +25,14 @@ use Beffroi\Core\Port\ClaimsInterface;
 use Beffroi\Core\Port\UserRepositoryInterface;
 use Psr\Clock\ClockInterface;
 use Psr\EventDispatcher\EventDispatcherInterface;
+use function is_string;
 use function sprintf;
 use Symfony\Component\Uid\Uuid;
 
 /**
  * What an administrator of the tenant or a directory says of a person, written whole or not at all (decision 0038): each
  * value that changed is a row of the history of the person, and the description one act of theirs, both naming the
- * author (decision 0066). What the upstream source of the person holds stays its own.
+ * author (decision 0066). What the source of the person holds stays its own, and an address said is written alone.
  */
 final readonly class PersonDescription
 {
@@ -51,6 +53,7 @@ final readonly class PersonDescription
         private EventDispatcherInterface $events,
         private ClockInterface $clock,
         private ChannelChangeNotice $channelChanges,
+        private HeldAddresses $addresses,
     ) {
         $byName = [];
         foreach ($members as $member) {
@@ -67,6 +70,7 @@ final readonly class PersonDescription
      * @throws UsernameRefusedException   when the username said is one RFC 8265 §3.3 refuses
      * @throws UsernameUniquenessPendingException when a username is said before the usernames of the tenant are all
      *                                             compared by their enforced form
+     * @throws AddressAlreadyHeldException when a person of a directory or of an upstream provider holds the address said
      *
      * @return list<string> the names of what changed, none when every value was said as it is
      */
@@ -76,7 +80,7 @@ final readonly class PersonDescription
         $before = $this->read($user, $members);
         $channels = ChannelSnapshot::of($user);
         $now = $this->clock->now();
-        $changed = $this->writes->atomically(function () use ($user, $said, $members, $before, $now, $context, $author): array {
+        $writes = function () use ($user, $said, $members, $before, $now, $context, $author): array {
             foreach ($members as $member) {
                 $member->say($user, $said[$member->name()], $now);
             }
@@ -92,7 +96,9 @@ final readonly class PersonDescription
             }
 
             return $changed;
-        });
+        };
+        $address = $said[EmailMember::NAME] ?? null;
+        $changed = $this->addresses->exclusively($user->tenant, is_string($address) ? $address : null, fn (): array => $this->writes->atomically($writes));
         if ($changed !== []) {
             $this->events->dispatch(new PersonDescribed($user->tenant, $user->subject, $changed, $now, $context, $author));
         }
