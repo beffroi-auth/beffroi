@@ -12,7 +12,10 @@ use Beffroi\Core\Tests\Fixture\Algorithms;
 use Beffroi\Core\Tests\Fixture\Fixtures;
 use Beffroi\Core\Tests\Fixture\HeldSigning;
 use Beffroi\Oidc\Bridge\InMemory\InMemoryClientRepository;
+use Beffroi\Core\Tests\Fixture\FakePasswordHasher;
 use Beffroi\Oidc\Domain\Client\Client;
+use Beffroi\Oidc\Domain\Client\HashedClientSecret;
+use Beffroi\Oidc\Tests\Fixture\Clients;
 use Beffroi\Oidc\Tests\Fixture\Registrations;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -111,18 +114,59 @@ final class ClientsSignedWithHeldKeysTest extends TestCase
     }
 
     /**
+     * RFC 9701 §6
+     */
+    #[Test]
+    public function aConfidentialClientWhoseIntrospectionResponsesNameAnAlgorithmWithoutAKeyIsRed(): void
+    {
+        // Given
+        $tenant = Fixtures::tenant();
+        $check = self::check($tenant, [Algorithms::rs256()], ['introspection_signed_response_alg' => 'ES256'], true);
+
+        // When
+        $finding = $check->finding();
+
+        // Then
+        static::assertSame(
+            'The client "rp" receives its introspection responses signed with ES256, which the tenant "acme" holds no active key for: the first one it asks for fails with a server error.',
+            $finding->lines[0] ?? null,
+        );
+    }
+
+    /**
+     * RFC 7662 §2.1: a public client never introspects.
+     */
+    #[Test]
+    public function thePublicClientIsAskedNoKeyForIntrospectionResponses(): void
+    {
+        // Given
+        $tenant = Fixtures::tenant();
+        $check = self::check($tenant, [Algorithms::rs256()], ['introspection_signed_response_alg' => 'ES256']);
+
+        // When
+        $finding = $check->finding();
+
+        // Then
+        static::assertTrue($finding->green);
+    }
+
+    /**
      * @param list<SignatureAlgorithmInterface> $held
      * @param array<string, mixed> $signed
      */
-    private static function check(Tenant $tenant, array $held, array $signed): ClientsSignedWithHeldKeys
+    private static function check(Tenant $tenant, array $held, array $signed, bool $confidential = false): ClientsSignedWithHeldKeys
     {
         $metadata = Registrations::registered([
             'redirect_uris' => ['https://rp.example/cb'],
-            'token_endpoint_auth_method' => 'none',
+            'token_endpoint_auth_method' => $confidential ? 'client_secret_basic' : 'none',
             ...$signed,
         ]);
         $clients = new InMemoryClientRepository();
-        $clients->save(new Client($tenant, Registrations::reader()->read('rp', $metadata)));
+        $clients->save(new Client(
+            $tenant,
+            Registrations::reader()->read('rp', $metadata, $confidential),
+            $confidential ? new HashedClientSecret(new FakePasswordHasher()->hash(Clients::SECRET)) : null,
+        ));
 
         return new ClientsSignedWithHeldKeys(new AmbientTenant($tenant), [$clients], HeldSigning::of($held), Algorithms::all());
     }

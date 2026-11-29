@@ -39,6 +39,23 @@ final class FormPostResponseTest extends TestCase
     }
 
     /**
+     * OAuth 2.0 Form Post Response Mode §2, RFC 8252 §7.1
+     */
+    #[Test]
+    public function itIsNeverPostedToAPrivateUseScheme(): void
+    {
+        // Given
+        $redirectUri = new RedirectUri('com.example.app:/oauth2redirect/example-provider');
+
+        // Then
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs('A form post response is never sent to "com.example.app:/oauth2redirect/example-provider", where a browser posts no form (Form Post Response Mode section 2, RFC 8252 section 7.1).');
+
+        // When
+        new FormPostResponse($redirectUri, ['code' => 'SplxlOBeZQQYbYS6WxSbIA']);
+    }
+
+    /**
      * CSP Level 3 §6.6.2.2
      */
     #[Test]

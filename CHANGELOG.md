@@ -204,19 +204,84 @@ All notable changes to this project are documented in this file, in reverse chro
 
 ### Added
 
-- Nothing.
+- `beffroi/oidc`: `ClientMetadataReader::unknownIn()` names the members of a registration the provider does not
+  understand, and `SentMembersInterface`, which `RegisteredMembers` and `AttestedMembers` implement, leaves them out.
+- `beffroi/beffroi`: the log channel `registration`, which production writes to the standard error as it comes, in
+  JSON, from the level `notice`.
+- `beffroi/oidc`: `RedirectUri::provesItsRecipient()`, true of an HTTPS redirect URI only, and
+  `ClientRegistration::identityIsAssuredAt()` and `identityIsAssuredAtEveryRedirectUri()`, which say whether the
+  redirect URI of a request assures the identity of the client (RFC 8252 section 8.6).
+  `SharedIdentity::isSharedThrough()` reads it for an authorization request.
+- `beffroi/oidc`: a registration reads `introspection_signed_response_alg`, `introspection_encrypted_response_alg` and
+  `introspection_encrypted_response_enc` (RFC 9701 section 6). The JWT introspection responses of that client are
+  signed with its algorithm, or, when it names none, with RS256 if the tenant holds a key for it and otherwise with the
+  first algorithm the tenant holds one for. A client that registered an encryption is answered a JWT signed then
+  encrypted to one of its keys, a nested JWT, whatever its `Accept` header asks; a client that registered only an
+  algorithm is answered a JWT when it asks for one (section 4). The doctor checks the algorithm a confidential client
+  names for them. A client declared in the configuration takes the defaults.
+- `beffroi/oidc`, `beffroi/beffroi`: a client registers a redirect URI and a post-logout redirect URI of a private-use
+  scheme, which RFC 8252 section 7 has the provider offer a native application, such as
+  `com.example.app:/oauth2redirect/example-provider`: a scheme other than `http` and `https` whose name holds a period,
+  a single slash after it, no fragment, compared byte for byte and on no other port. The configuration and dynamic
+  registration (`invalid_redirect_uri`) refuse a scheme without a period, an authority and a fragment, each naming its
+  section. A public client sent back there is asked consent at every request (RFC 8252 section 8.6), a pairwise one
+  names its `sector_identifier_uri`, and a request in `form_post` or `form_post.jwt` to it is refused with
+  `invalid_request`. Every other URI of a client keeps its rules.
+- `beffroi/oidc`: `PrivateUseUri`, and `RedirectionEndpointInterface`, which it and `ClientUri` implement, what a
+  `RedirectUri` sends the browser to. `RedirectUri::formActionSource()` names what a `form-action` directive lets a form
+  end at, the origin or the scheme of a private-use URI, and `RedirectUri::receivesAFormPost()` whether a form post
+  response may be sent there.
 
 ### Changed
 
-- Nothing.
+- `beffroi/beffroi`: the route of the metadata of the SAML service provider for one upstream identity provider is
+  named `beffroi_protocol_saml_sp_metadata_for_identity_provider`, which an act of the journal can name in its
+  64 characters. Its URL, `/saml/sp/metadata/{identityProvider}`, does not change.
+- `beffroi/oidc`: `PushedRequestRefused::$presentedBy` names the client the request named only when the tenant holds it,
+  and `$pushedBy` the client that pushed the reference only when the reference is one of the tenant's; each is `null`
+  otherwise, where they carried the `client_id` as the request sent it and the client of another tenant. A refusal
+  queued by 0.1.0 reads back naming neither. One queued by 0.1.1 does not read back under 0.1.0: a rollback drains the
+  lane of events, `async_priority_low`, first. `PushedAuthorizationRequestResolver` takes the clients of the tenant as
+  its last, optional argument, and names no client without them.
+- `beffroi/oidc`: `RegistrationUnderThePolicy` takes a PSR-3 logger as its last, optional argument, which the
+  application gives the channel `registration`.
+- `beffroi/oidc`, `beffroi/beffroi`: a declared public client that registers a redirect URI other than HTTPS, the
+  loopback interface, can no longer carry `requires_consent: false`: the start fails, with a message naming RFC 8252
+  section 8.6.
+- `beffroi/tui`: `register` registers `http://127.0.0.1/callback/<path>` and `http://[::1]/callback/<path>`, the path
+  drawn for the registration so that no two profiles share a redirect URI (RFC 8252 §8.10), and no port. A profile
+  keeps them under `redirect_uris`; one written by 0.1.0, which names a single `redirect_uri` with a port, is read as
+  it is and needs no new registration. A profile registered by this client against a provider of 0.1.0 does not sign
+  in there: that provider holds a confidential client to the port it registered, and the profile names none.
+- `beffroi/oidc`: the discovery document announces under `introspection_signing_alg_values_supported` every algorithm
+  the tenant holds a key for, where it announced the default one alone, and announces
+  `introspection_encryption_alg_values_supported` and `introspection_encryption_enc_values_supported` (RFC 9701
+  section 7).
+- `beffroi/oidc`: an `id_token_encrypted_response_alg`, `userinfo_encrypted_response_alg`,
+  `authorization_encrypted_response_alg` or `introspection_encrypted_response_alg` registered without its `enc` takes
+  A128CBC-HS256, the default OpenID Connect Registration section 2, JARM section 3 and RFC 9701 section 6 name, when
+  the provider is wired with it, and is refused otherwise, as it always was by the application, which does not wire it.
+- `beffroi/oidc`: `IntrospectionHandler` takes an `IntrospectionResponseIssuer` as its last, optional argument, which
+  the application wires. Without it, a response is signed as 0.1.0 signed it, and a client that registered how its
+  responses are signed or encrypted, which no client of 0.1.0 could, is refused with a `LogicException` rather than
+  answered less than it registered. `ClientRegistration` takes the format of the introspection responses as its last,
+  optional argument.
+- `beffroi/oidc`: `RedirectUri::$origin` and `RedirectUri::$host` are `null` for a private-use scheme, which has
+  neither. `ServedResponseModesInterface` has `postsAForm()`, which an implementation answers for every mode it serves,
+  and `RequestedResponseMode::of()` and `assertItIsTheOneDelivered()` take the redirect URI of the request as their last
+  argument.
 
 ### Deprecated
 
-- Nothing.
+- `beffroi/oidc`: the `$signer` and `$algorithms` arguments of `IntrospectionHandler`, read only without an
+  `IntrospectionResponseIssuer`. 0.2.0 removes them.
+- `beffroi/oidc`: `Beffroi\Oidc\Domain\Event\MayConcernAClientInterface`, for
+  `Beffroi\Core\Domain\Event\MayConcernAClientInterface`, which it extends and which the journal reads, so that an
+  event of the core names its client too. The events of the module still implement the former, which 0.2.0 removes.
 
 ### Removed
 
-- Nothing.
+- `beffroi/tui`: the `--port` option of `register`. Each sign-in listens on a port the system hands it.
 
 ### Fixed
 
@@ -230,6 +295,46 @@ All notable changes to this project are documented in this file, in reverse chro
   goes through the retry strategy of its transport, instead of going to the failure transport at once without them.
   A header of the `RedeliveryStamp`, which counts the retries, that does not read back sends the message to the
   failure transport at once, with its other stamps: retried without its count, it would be retried forever.
+- `beffroi/beffroi`: an act the worker writes keeps the reason and the method of its refusal (decision 0062). Read
+  from a lane, `authentication.failed` and `client_authentication.failed` were written without either.
+- `beffroi/core`, `beffroi/beffroi`: the act of a spent load budget, `load.budget_spent`, names the budget as its
+  reason, the route it refused as its method and the client that authenticated, as the audit trail of decision 0014
+  says; it was written with its name and its provenance alone. A route named past the 64 characters of a word of the
+  journal names none.
+- `beffroi/oidc`, `beffroi/beffroi`: a refused pushed authorization request, `pushed_request.refused`, is written with
+  its reason, and names the client that presented the reference only when the tenant holds it (decision 0062). A
+  reference of another tenant is refused as `unknown_request_uri`, so that the journal of one tenant says nothing of
+  another.
+- `beffroi/oidc`, `beffroi/beffroi`: a registration, and the replacement of one, ignore the client metadata the
+  provider does not understand, as RFC 7591 section 2 asks, in the request as in a software statement: it is left out
+  of what is kept and answered, where it was refused with `invalid_client_metadata`, and the channel `registration`
+  names it, never its value. This includes a `client_id` or a `client_secret` sent to create a client. A client learns
+  what was left out from the response, which does not return it. A declared client with an unknown key still stops the
+  start, a member of the provider is still refused from a client (decision 0043), and a mode of registration of
+  another package that puts its own source in front of the request still has what it carries read strictly.
+- `beffroi/beffroi`: a registration or a replacement whose body is a JSON array is refused as a body that is no JSON
+  object (RFC 7591 section 3.1), where it was read as an object whose members are named by numbers.
+- `beffroi/oidc`: a client registered on a software statement is read back with what the statement signed in front
+  of what it sent, as it was read at its registration: a `client_uri`, `logo_uri`, `policy_uri` or `tos_uri` an
+  authority attests counts wherever it is (RFC 7591 sections 2.3 and 5), where it was read back as self-asserted and
+  shown as absent off the hosts of the redirect URIs.
+- `beffroi/oidc`: a request of a public client sent back to the loopback interface is processed as if no consent had
+  been given, as RFC 8252 section 8.6 asks: the consent page is shown at each request, `prompt=none` is answered
+  `consent_required`, and a `login_hint` or a third-party initiated login names nobody to that client. Any program of
+  the machine could take its `client_id`, listen on a loopback port and receive a code without a page for a person
+  who had consented once. The consent given on such a request is recorded as any other. A request on an HTTPS
+  redirect URI, and any request of a confidential client, keep the consent in force.
+- `beffroi/oidc`: the port of a redirect URI registered in plain HTTP on `127.0.0.1` or `[::1]` may differ from the
+  registered one for a confidential client as for a public one, at the authorization endpoint and at the end-session
+  endpoint (RFC 8252 §7.3): a confidential native client was held to the port it registered. The scheme, the host,
+  the path and the query are compared byte for byte, a name is held to the exact URI, and the token endpoint compares
+  the URI the code holds, port included (RFC 6749 §4.1.3).
+- `beffroi/tui`: a sign-in no longer fails when another program listens on the port the profile registered. A profile
+  written by 0.1.0 listens on its registered port while nothing else holds it, which a provider of 0.1.0 still
+  answers, and on a port the system hands the sign-in otherwise, which a provider of 0.1.1 or later accepts. A profile
+  written by 0.1.1 names no port and always listens on one the system hands it, on `127.0.0.1`, or on `[::1]` on a
+  machine without the IPv4 loopback (RFC 8252 §7.3). The pushed request and the token request carry the address and
+  the port listened on.
 
 ## 0.1.0 - 2026-11-26
 

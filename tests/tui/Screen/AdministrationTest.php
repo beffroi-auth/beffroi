@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Beffroi\Tui\Tests\Screen;
 
+use Amp\Socket\ResourceServerSocketFactory;
 use function array_filter;
 use function array_shift;
 use ArrayObject;
@@ -190,7 +191,14 @@ final class AdministrationTest extends TestCase
         $clock = new MockClock(new DateTimeImmutable('@' . FakeProvider::NOW));
         $this->watchers[] = EventLoop::delay(5, $quit);
         new Administration(
-            new SignIn(new ProviderMetadataReader($this->http->client), $this->http->client, $clock, $browser, '<p>back</p>'),
+            new SignIn(
+                new ProviderMetadataReader($this->http->client),
+                $this->http->client,
+                $clock,
+                $browser,
+                new ResourceServerSocketFactory(),
+                '<p>back</p>',
+            ),
             new Shell(Catalogue::translator('en'), $clock, Wiring::sections(), false, $program ?? Programs::fromItsSources()),
             'en',
         )->run(new Tui(Shell::styleSheet(), $this->terminal), FakeProvider::profile(SigningKey::generate()), 'default');

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Symfony\Functional\MessageHandler;
 
+use App\Load\LoadBudget;
 use App\Tests\Symfony\Functional\Doctrine\DatabaseTestCase;
 use App\Tests\Symfony\Functional\Doctrine\PersonalData\ClassifiedModel;
 use App\Tests\Symfony\Functional\Doctrine\PersonalData\SealedRows;
@@ -22,6 +23,7 @@ use Beffroi\Core\Domain\Author\AnAdministrator;
 use Beffroi\Core\Domain\Event\AuthenticationFailed;
 use Beffroi\Core\Domain\Event\AuthenticationFailureReason;
 use Beffroi\Core\Domain\Event\DomainEventInterface;
+use Beffroi\Core\Domain\Event\KmsUnavailable;
 use Beffroi\Core\Domain\Event\LoadBudgetSpent;
 use Beffroi\Core\Domain\Event\PersonDisabled;
 use Beffroi\Core\Domain\Event\UserAuthenticated;
@@ -30,6 +32,8 @@ use Beffroi\Core\Domain\Journal\JournalEntry;
 use Beffroi\Oidc\Domain\Claims\ClaimNames;
 use Beffroi\Oidc\Domain\Event\ConsentGranted;
 use Beffroi\Oidc\Domain\Event\PersonReadByAnAdministrator;
+use Beffroi\Oidc\Domain\Event\PushedRequestRefusalReason;
+use Beffroi\Oidc\Domain\Event\PushedRequestRefused;
 use Beffroi\Oidc\Domain\Event\ClientAuthenticationFailed;
 use Beffroi\Oidc\Domain\Event\ClientAuthenticationFailureReason;
 use Beffroi\Oidc\Domain\Scope\Scope;
@@ -340,15 +344,114 @@ final class EveryActIsWrittenDownTest extends DatabaseTestCase
         static::assertSame([null, 'unknown_client', 'client_secret_post'], [$act->client, $act->reason, $act->method]);
     }
 
+    /**
+     * Decision 0062, RFC 9126 §4
+     */
+    #[Test]
+    public function aRefusedPushedRequestSaysWhyItWasRefused(): void
+    {
+        // When
+        self::announce(new PushedRequestRefused(self::now(), self::tenant(), PushedRequestRefusalReason::Expired, 'oidc-demo', 'oidc-demo', self::context()));
+
+        // Then
+        $act = self::onlyAct();
+        static::assertSame([PushedRequestRefused::NAME, 'expired_request_uri', null], [$act->act, $act->reason, $act->method]);
+    }
+
+    /**
+     * Decision 0062
+     */
+    #[Test]
+    public function aRefusedPushedRequestNamesTheClientThatPresentedIt(): void
+    {
+        // When
+        self::announce(new PushedRequestRefused(self::now(), self::tenant(), PushedRequestRefusalReason::OtherClient, 'spa', 'oidc-demo', self::context()));
+
+        // Then
+        static::assertSame('spa', self::onlyAct()->client);
+    }
+
     #[Test]
     public function anActThatRefusedNothingSaysNoReason(): void
     {
         // When
-        self::announce(new LoadBudgetSpent(self::now(), self::tenant(), self::context(), 'origin', '/jwks', null));
+        self::announce(new KmsUnavailable(self::now(), self::tenant(), self::context(), 'the vault did not answer'));
 
         // Then
         $act = self::onlyAct();
         static::assertSame([null, null], [$act->reason, $act->method]);
+    }
+
+    /**
+     * Decision 0014, decision 0062
+     *
+     * @param non-empty-string $budget
+     */
+    #[Test]
+    #[DataProvider('provideSpentBudgets')]
+    public function aSpentLoadBudgetSaysWhichBudgetItSpent(string $budget, ?string $client): void
+    {
+        // When
+        self::announce(new LoadBudgetSpent(self::now(), self::tenant(), self::context(), $budget, 'beffroi_protocol_token', $client));
+
+        // Then
+        static::assertSame($budget, self::onlyAct()->reason);
+    }
+
+    /**
+     * @return iterable<string, array{non-empty-string, string|null}>
+     */
+    public static function provideSpentBudgets(): iterable
+    {
+        yield 'the budget of an origin' => [LoadBudget::ORIGIN, null];
+        yield 'the budget of a client' => [LoadBudget::CLIENT, 'oidc-demo'];
+    }
+
+    /**
+     * Decision 0014, decision 0062
+     */
+    #[Test]
+    public function aSpentLoadBudgetNamesTheRouteItRefused(): void
+    {
+        // When
+        self::announce(new LoadBudgetSpent(self::now(), self::tenant(), self::context(), LoadBudget::ORIGIN, 'beffroi_protocol_jwks', null));
+
+        // Then
+        static::assertSame('beffroi_protocol_jwks', self::onlyAct()->method);
+    }
+
+    /**
+     * Decision 0062
+     */
+    #[Test]
+    public function aSpentLoadBudgetOnARouteNamedPastAWordIsWrittenWithoutIt(): void
+    {
+        // When
+        self::announce(new LoadBudgetSpent(
+            self::now(),
+            self::tenant(),
+            self::context(),
+            LoadBudget::ORIGIN,
+            'beffroi_protocol_saml_service_provider_metadata_for_identity_provider',
+            null,
+        ));
+
+        // Then
+        $act = self::onlyAct();
+        static::assertSame([LoadBudget::ORIGIN, null], [$act->reason, $act->method]);
+    }
+
+    /**
+     * Decision 0014
+     */
+    #[Test]
+    public function aSpentLoadBudgetNamesTheClientThatSpentIt(): void
+    {
+        // When
+        self::announce(new LoadBudgetSpent(self::now(), self::tenant(), self::context(), LoadBudget::CLIENT, 'beffroi_protocol_token', 'oidc-demo'));
+
+        // Then
+        static::assertSame('oidc-demo', self::onlyAct()->client);
     }
 
     #[Test]

@@ -40,6 +40,8 @@ use Beffroi\Oidc\Port\ServedAuthorizationDetailTypesInterface;
 use Beffroi\Oidc\Port\ServedDeliveryModesInterface;
 use Beffroi\Oidc\Port\ServedGrantsInterface;
 use Beffroi\Oidc\Port\AssignedSubjectTypesInterface;
+use Psr\Log\LoggerInterface;
+use Psr\Log\NullLogger;
 
 /**
  * RFC 7591 §2
@@ -79,6 +81,7 @@ final class Registrations
         ?ClientMetadataReader $reader = null,
         ?OfferedScopesInterface $scopes = null,
         ?SectorIdentifierDocumentFetcherInterface $documents = null,
+        ?LoggerInterface $logger = null,
     ): RegistrationUnderThePolicy {
         return new RegistrationUnderThePolicy(
             $reader ?? self::reader(),
@@ -87,6 +90,7 @@ final class Registrations
             new RegistrationHeldToItsSector($documents ?? new FakeSectorIdentifierDocumentFetcher(), Sectors::ofAProvider()),
             Secrets::drawer(),
             new FakePasswordHasher(),
+            $logger ?? new NullLogger(),
         );
     }
 

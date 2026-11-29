@@ -17,4 +17,9 @@ interface ServedResponseModesInterface
     public function responseModeNamed(string $requested): ?string;
 
     public function signsAnyAnswer(): bool;
+
+    /**
+     * OAuth 2.0 Form Post Response Mode §2
+     */
+    public function postsAForm(string $mode): bool;
 }

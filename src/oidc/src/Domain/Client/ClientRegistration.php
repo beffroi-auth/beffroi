@@ -76,6 +76,11 @@ final readonly class ClientRegistration
     public ResponseFormat $authorizationResponse;
 
     /**
+     * RFC 9701 §5, §6: signed, then encrypted as well when the client registered it.
+     */
+    public ResponseFormat $introspectionResponse;
+
+    /**
      * @param list<RedirectUri> $redirectUris
      * @param list<RedirectUri> $postLogoutRedirectUris
      * @param list<GrantTypeName> $grantTypes at least one
@@ -126,11 +131,13 @@ final readonly class ClientRegistration
         public ?string $softwareId = null,
         public ?string $softwareVersion = null,
         public bool $requiresDpopBoundTokens = false,
+        ?ResponseFormat $introspectionResponse = null,
     ) {
         $this->allowedScopes = $allowedScopes ?? new Scopes([Scope::openid()]);
         $this->idToken = $idToken ?? ResponseFormat::signed();
         $this->authorizationResponse = $authorizationResponse ?? ResponseFormat::signed();
         $this->userInfo = $userInfo ?? ResponseFormat::unsigned();
+        $this->introspectionResponse = $introspectionResponse ?? ResponseFormat::signed();
 
         $this->redirectUris = self::unique($redirectUris);
         $this->postLogoutRedirectUris = self::unique($postLogoutRedirectUris);
@@ -158,13 +165,13 @@ final readonly class ClientRegistration
     /**
      * RFC 6749 §3.1.2.3, RFC 8252 §7.3
      *
-     * The port of a loopback redirection may vary for a public client only.
+     * The port of a loopback redirection may vary for every client, confidential as well as public.
      */
     public function hasRedirectUri(string $redirectUri): bool
     {
         return array_any(
             $this->redirectUris,
-            fn (RedirectUri $registered): bool => $registered->matches($redirectUri) || $this->isPublic() && $registered->matchesOnAnyPort($redirectUri),
+            static fn (RedirectUri $registered): bool => $registered->matches($redirectUri) || $registered->matchesOnAnyPort($redirectUri),
         );
     }
 
@@ -185,7 +192,7 @@ final readonly class ClientRegistration
     {
         return array_any(
             $this->postLogoutRedirectUris,
-            fn (RedirectUri $registered): bool => $registered->matches($redirectUri) || $this->isPublic() && $registered->matchesOnAnyPort($redirectUri),
+            static fn (RedirectUri $registered): bool => $registered->matches($redirectUri) || $registered->matchesOnAnyPort($redirectUri),
         );
     }
 
@@ -228,7 +235,12 @@ final readonly class ClientRegistration
 
     public function registersAnEncryption(): bool
     {
-        return $this->idToken->isEncrypted() || $this->authorizationResponse->isEncrypted() || $this->userInfo->isEncrypted();
+        return (
+            $this->idToken->isEncrypted()
+            || $this->authorizationResponse->isEncrypted()
+            || $this->userInfo->isEncrypted()
+            || $this->introspectionResponse->isEncrypted()
+        );
     }
 
     public function publishesKeys(): bool
@@ -239,6 +251,24 @@ final readonly class ClientRegistration
     public function publishedKeys(): ClientJwks|ClientUri|null
     {
         return $this->jwks ?? $this->jwksUri;
+    }
+
+    /**
+     * RFC 8252 §8.6
+     *
+     * A confidential client proves itself by its authentication, a public one only by where its code goes.
+     */
+    public function identityIsAssuredAt(RedirectUri $redirectUri): bool
+    {
+        return ! $this->isPublic() || $redirectUri->provesItsRecipient();
+    }
+
+    /**
+     * RFC 8252 §8.6
+     */
+    public function identityIsAssuredAtEveryRedirectUri(): bool
+    {
+        return array_all($this->redirectUris, $this->identityIsAssuredAt(...));
     }
 
     /**
@@ -304,6 +334,12 @@ final readonly class ClientRegistration
                 $this->clientId,
             ));
         }
+        if (! $this->introspectionResponse->isSigned) {
+            throw new InvalidArgumentException(sprintf(
+                'The client "%s" registers an introspection response that is not signed, and the provider signs every introspection response it answers in a JWT (RFC 9701 section 5).',
+                $this->clientId,
+            ));
+        }
         if ($this->registersAnEncryption() && ! $this->publishesKeys()) {
             throw new InvalidArgumentException(sprintf(
                 'The client "%s" registers an encrypted response, which is addressed to a key of the client, and therefore publishes its keys in "jwks" or behind a "jwks_uri" (RFC 7591 section 2).',
@@ -356,6 +392,15 @@ final readonly class ClientRegistration
                 'The client "%s" is public and must use PKCE (RFC 9700 section 2.1.1): requires_pkce cannot be false.',
                 $this->clientId,
             ));
+        }
+        foreach ($this->redirectUris as $redirectUri) {
+            if (! $this->requiresConsent && ! $this->identityIsAssuredAt($redirectUri)) {
+                throw new InvalidArgumentException(sprintf(
+                    'The client "%s" is public and sends its code to "%s", where any program of the device may receive it: requires_consent cannot be false (RFC 8252 section 8.6).',
+                    $this->clientId,
+                    $redirectUri->value,
+                ));
+            }
         }
         if ($this->backChannelLogoutSessionRequired && $this->backChannelLogoutUri === null) {
             throw new InvalidArgumentException(sprintf(

@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace Beffroi\Tui\Tests\SignIn;
 
+use Amp\Socket\ResourceServerSocketFactory;
+use Amp\Socket\ServerSocket;
+use Amp\Socket\ServerSocketFactory;
+use Amp\Socket\SocketException;
 use Amp\TimeoutCancellation;
 use function Amp\async;
 use function Amp\ByteStream\buffer;
@@ -11,26 +15,32 @@ use function Amp\Socket\connect;
 use function Amp\Socket\listen;
 use ArrayObject;
 use Beffroi\Tui\Key\SigningKey;
+use Beffroi\Tui\Profile\Profile;
 use Beffroi\Tui\Protocol\AuthorizationRequest;
+use Beffroi\Tui\Protocol\ProviderRefusalException;
 use Beffroi\Tui\Protocol\RejectedAnswerException;
 use Beffroi\Tui\Provider\ProviderMetadataReader;
 use Beffroi\Tui\SignIn\AdministratorSession;
 use Beffroi\Tui\SignIn\BrowserInterface;
 use Beffroi\Tui\SignIn\CannotListenException;
-use Beffroi\Tui\SignIn\LoopbackListener;
 use Beffroi\Tui\SignIn\PendingSignIn;
 use Beffroi\Tui\SignIn\SignIn;
 use Beffroi\Tui\Tests\Fixture\FakeProvider;
 use Beffroi\Tui\Tests\Fixture\Jwt;
+use Beffroi\Tui\Tests\Fixture\LoopbackInterfaces;
 use Beffroi\Tui\Tests\Fixture\RecordedRequests;
 use DateTimeImmutable;
 use function array_fill;
 use function array_map;
 use function explode;
 use function http_build_query;
+use function is_int;
+use function is_string;
 use function json_encode;
 use const JSON_THROW_ON_ERROR;
 use Jose\Component\Core\JWK;
+use function parse_url;
+use const PHP_URL_PORT;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use function sprintf;
@@ -143,19 +153,114 @@ final class SignInTest extends TestCase
     }
 
     /**
-     * The port the client registered is bound before anything is asked of the provider.
+     * RFC 8252 §7.3
      */
     #[Test]
-    public function aPortSomethingElseHoldsStopsTheSignInBeforeTheRequestIsPushed(): void
+    public function theRequestNamesTheAddressAndThePortTheSystemHandedOver(): void
+    {
+        // When
+        $this->signIn();
+
+        // Then
+        static::assertMatchesRegularExpression('#^http://127\.0\.0\.1:[1-9][0-9]*/callback/drawn-path$#D', $this->pushed('redirect_uri'));
+    }
+
+    /**
+     * RFC 6749 §4.1.3
+     */
+    #[Test]
+    public function theCodeIsExchangedWithTheRedirectUriOfThePushedRequest(): void
+    {
+        // When
+        $this->signIn();
+
+        // Then
+        static::assertSame($this->pushed('redirect_uri'), RecordedRequests::field($this->http->to('POST', FakeProvider::ISSUER . '/token'), 'redirect_uri'));
+    }
+
+    /**
+     * RFC 8252 §7.3, RFC 6749 §3.1.2.3
+     */
+    #[Test]
+    public function aProfileThatRegisteredAPortNothingHoldsSendsItsRegisteredUri(): void
+    {
+        // Given
+        $registered = sprintf('http://127.0.0.1:%d/callback', self::aPortNothingHolds());
+
+        // When
+        $this->signIn(FakeProvider::profile(SigningKey::generate(), [$registered]));
+
+        // Then
+        static::assertSame($registered, $this->pushed('redirect_uri'));
+    }
+
+    /**
+     * RFC 8252 §7.3
+     */
+    #[Test]
+    public function aProfileWhosePortSomethingElseHoldsSendsThePortTheSystemHandedOver(): void
     {
         // Given
         $taken = listen('127.0.0.1:0');
         $port = (int) explode(':', $taken->getAddress()->toString())[1];
 
         // When
+        $this->signIn(FakeProvider::profile(SigningKey::generate(), [sprintf('http://127.0.0.1:%d/callback', $port)]));
+
+        // Then
+        $taken->close();
+        $sent = $this->pushed('redirect_uri');
+        static::assertMatchesRegularExpression('#^http://127\.0\.0\.1:[1-9][0-9]*/callback$#D', $sent);
+        static::assertNotSame($port, parse_url($sent, PHP_URL_PORT));
+    }
+
+    /**
+     * RFC 8252 §7.3
+     */
+    #[Test]
+    public function aProfileWhosePortSomethingElseHoldsSignsIn(): void
+    {
+        // Given
+        $taken = listen('127.0.0.1:0');
+        $port = (int) explode(':', $taken->getAddress()->toString())[1];
+
+        // When
+        $session = $this->signIn(FakeProvider::profile(SigningKey::generate(), [sprintf('http://127.0.0.1:%d/callback', $port)]));
+
+        // Then
+        $taken->close();
+        static::assertSame('administrator', $session->identity->subject);
+    }
+
+    /**
+     * RFC 8252 §7.3
+     */
+    #[Test]
+    public function aMachineWhoseLoopbackInterfaceAnswersInIpv6OnlySignsInThere(): void
+    {
+        // Given
         try {
-            $this->started($port);
-            static::fail('The sign-in started on a port something else holds.');
+            new ResourceServerSocketFactory()
+                ->listen('[::1]:0')
+                ->close();
+        } catch (SocketException) {
+            static::markTestSkipped('This machine has no IPv6 loopback.');
+        }
+
+        // When
+        $this->signIn(sockets: new LoopbackInterfaces(['[::1]']));
+
+        // Then
+        static::assertMatchesRegularExpression('#^http://\[::1\]:[1-9][0-9]*/callback/drawn-path$#D', $this->pushed('redirect_uri'));
+    }
+
+    #[Test]
+    public function aLoopbackInterfaceNothingCanListenOnStopsTheSignInBeforeTheRequestIsPushed(): void
+    {
+        // When
+        try {
+            $this->started(new LoopbackInterfaces([]));
+            static::fail('The sign-in started on a loopback interface nothing can listen on.');
         } catch (CannotListenException) {
         }
 
@@ -166,13 +271,37 @@ final class SignInTest extends TestCase
         );
     }
 
-    private function signIn(): AdministratorSession
+    #[Test]
+    public function theLoopbackInterfaceIsLetGoWhenThePushedRequestIsRefused(): void
     {
-        $port = self::freePort();
-        $pending = $this->started($port);
+        // Given
+        $this->http = RecordedRequests::routed(static fn (string $method, string $url): MockResponse => match (true) {
+            str_ends_with($url, '/.well-known/openid-configuration') => new MockResponse(json_encode(FakeProvider::metadataDocument(), JSON_THROW_ON_ERROR)),
+            default => new MockResponse('{"error":"invalid_request"}', ['http_code' => 400]),
+        });
+        $interfaces = new LoopbackInterfaces(['127.0.0.1']);
+
+        // When
+        try {
+            $this->started($interfaces);
+            static::fail('The sign-in started on a refused request.');
+        } catch (ProviderRefusalException) {
+        }
+
+        // Then
+        static::assertSame([true], array_map(static fn (ServerSocket $server): bool => $server->isClosed(), $interfaces->opened));
+    }
+
+    private function signIn(?Profile $profile = null, ?ServerSocketFactory $sockets = null): AdministratorSession
+    {
+        $pending = $this->started($sockets ?? new ResourceServerSocketFactory(), $profile);
         $completion = async(static fn (): AdministratorSession => $pending->complete());
-        $socket = connect(sprintf('127.0.0.1:%d', $port));
-        $socket->write(sprintf("GET /callback?%s HTTP/1.1\r\n\r\n", http_build_query([
+        $redirectUri = parse_url($this->pushed('redirect_uri'));
+        $host = is_string($redirectUri['host'] ?? null) ? $redirectUri['host'] : '';
+        $port = is_int($redirectUri['port'] ?? null) ? $redirectUri['port'] : 0;
+        $path = is_string($redirectUri['path'] ?? null) ? $redirectUri['path'] : '';
+        $socket = connect(sprintf('%s:%d', $host, $port));
+        $socket->write(sprintf("GET %s?%s HTTP/1.1\r\n\r\n", $path, http_build_query([
             'code' => 'the-code',
             'state' => $this->pushed('state'),
             'iss' => FakeProvider::ISSUER,
@@ -186,7 +315,7 @@ final class SignInTest extends TestCase
         return $session;
     }
 
-    private function started(int $port): PendingSignIn
+    private function started(ServerSocketFactory $sockets, ?Profile $profile = null): PendingSignIn
     {
         $browser = new class implements BrowserInterface {
             public function open(string $url): void
@@ -199,8 +328,18 @@ final class SignInTest extends TestCase
             $this->http->client,
             new MockClock(new DateTimeImmutable('@' . FakeProvider::NOW)),
             $browser,
+            $sockets,
             '<p>back</p>',
-        )->start(FakeProvider::profile(SigningKey::generate(), sprintf('http://127.0.0.1:%d/callback', $port)), 'en');
+        )->start($profile ?? FakeProvider::profile(SigningKey::generate()), 'en');
+    }
+
+    private static function aPortNothingHolds(): int
+    {
+        $free = listen('127.0.0.1:0');
+        $port = (int) explode(':', $free->getAddress()->toString())[1];
+        $free->close();
+
+        return $port;
     }
 
     /**
@@ -209,14 +348,5 @@ final class SignInTest extends TestCase
     private function pushed(string $name): string
     {
         return RecordedRequests::field($this->http->to('POST', FakeProvider::ISSUER . '/par'), $name);
-    }
-
-    private static function freePort(): int
-    {
-        $listener = LoopbackListener::on('http://127.0.0.1:0/callback', '');
-        $port = $listener->port();
-        $listener->close();
-
-        return $port;
     }
 }

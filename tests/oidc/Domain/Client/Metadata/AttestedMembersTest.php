@@ -18,6 +18,30 @@ use function sprintf;
 final class AttestedMembersTest extends TestCase
 {
     /**
+     * RFC 7591 §2, §2.3
+     */
+    #[Test]
+    public function withoutAMemberItCarriesTheOthers(): void
+    {
+        // Given
+        $members = new AttestedMembers([
+            'client_name' => 'Invoice reader, attested',
+            'a_member_of_a_later_specification' => 'anything',
+        ]);
+
+        // When
+        $understood = $members->without(['a_member_of_a_later_specification']);
+
+        // Then
+        static::assertSame(
+            [
+                'client_name' => 'Invoice reader, attested',
+            ],
+            $understood->members(),
+        );
+    }
+
+    /**
      * RFC 7591 §2.3
      */
     #[Test]

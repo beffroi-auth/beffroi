@@ -270,12 +270,12 @@ final class Shell
      * The URL is also a link (OSC 8) whose target is the whole of it, which a terminal that reads links opens
      * however the screen wraps the text, and which one that does not shows as the text.
      */
-    public function signingIn(Profile $profile, string $authorizationUrl): void
+    public function signingIn(string $authorizationUrl, string $redirectUri): void
     {
         $url = TerminalText::line($authorizationUrl)->value;
         $this->status->say($this->translate('signin.waiting', [
             'url' => sprintf("\e]8;;%s\e\\%s\e]8;;\e\\", $url, $url),
-            'redirect_uri' => TerminalText::line($profile->redirectUri)->value,
+            'redirect_uri' => TerminalText::line($redirectUri)->value,
         ]));
         $this->homeKeys = [['q', $this->translate('keys.quit')]];
         $this->footer->invalidate();

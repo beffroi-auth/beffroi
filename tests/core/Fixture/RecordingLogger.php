@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Beffroi\Saml\Tests\Fixture;
+namespace Beffroi\Core\Tests\Fixture;
 
 use Psr\Log\AbstractLogger;
 use Stringable;

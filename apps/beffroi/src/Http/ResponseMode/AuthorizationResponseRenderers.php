@@ -69,6 +69,11 @@ final readonly class AuthorizationResponseRenderers implements ServedResponseMod
         return array_any($this->renderers, static fn (AuthorizationResponseRendererInterface $renderer): bool => $renderer instanceof SignsTheAnswerInterface);
     }
 
+    public function postsAForm(string $mode): bool
+    {
+        return ($this->renderers[$mode] ?? null) instanceof PostsAFormInterface;
+    }
+
     /**
      * @throws LogicException when no renderer answers in that mode
      */

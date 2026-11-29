@@ -52,6 +52,19 @@ parameters:
 		-
 			identifier: method.internal
 			path: %currentWorkingDirectory%/tests/symfony/Functional/Doctrine/AuthorMigrationTest.php
+		# beffroi/oidc keeps Beffroi\Oidc\Domain\Event\MayConcernAClientInterface on 0.1.x, deprecated for the core's,
+		# which it extends: a class of a third party that implements it, or checks an event against it, keeps working,
+		# and the events of the module go on implementing it so that such a check stays true. 0.2.0 removes it, and
+		# these lines with it.
+		-
+			identifier: class.implementsDeprecatedInterface
+			path: %currentWorkingDirectory%/src/oidc/src/Domain/Event/ClientAuthenticationFailed.php
+		-
+			identifier: class.implementsDeprecatedInterface
+			path: %currentWorkingDirectory%/src/oidc/src/Domain/Event/PushedRequestRefused.php
+		-
+			identifier: interface.extendsDeprecatedInterface
+			path: %currentWorkingDirectory%/src/oidc/src/Domain/Event/ConcernsAClientInterface.php
 
 includes:
 	- %currentWorkingDirectory%/.ci-tools/phpstan-baseline.neon

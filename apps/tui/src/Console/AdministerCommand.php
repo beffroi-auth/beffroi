@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Beffroi\Tui\Console;
 
+use Amp\Socket\ResourceServerSocketFactory;
 use Beffroi\Tui\HttpClients;
 use Beffroi\Tui\Profile\ProfileException;
 use Beffroi\Tui\Profile\ProfileStore;
@@ -74,7 +75,14 @@ final readonly class AdministerCommand
         }
 
         $http = HttpClients::create($loaded->certificateAuthority);
-        $signIn = new SignIn(new ProviderMetadataReader($http), $http, $this->clock, $this->browser, ClosingPage::html($this->translator, $this->locale));
+        $signIn = new SignIn(
+            new ProviderMetadataReader($http),
+            $http,
+            $this->clock,
+            $this->browser,
+            new ResourceServerSocketFactory(),
+            ClosingPage::html($this->translator, $this->locale),
+        );
         $session = new Administration($signIn, new Shell($this->translator, $this->clock, $this->sections, $this->colours, $this->program), $this->locale)->run(
             new Tui(Shell::styleSheet($this->colours)),
             $loaded,

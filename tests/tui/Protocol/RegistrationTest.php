@@ -24,8 +24,6 @@ use Symfony\Component\HttpClient\Response\MockResponse;
  */
 final class RegistrationTest extends TestCase
 {
-    private const string REDIRECT_URI = 'http://127.0.0.1:47613/callback';
-
     /**
      * RFC 7591 §3: the initial access token is presented as a bearer token; RFC 8252 §8.4: the client holds a key
      * of its own and no secret. It registers no resource: the token the tenant issued for its administration gives
@@ -36,7 +34,7 @@ final class RegistrationTest extends TestCase
     {
         // Given
         $key = SigningKey::generate();
-        $request = new ClientRegistrationRequest('Beffroi TUI on desk', self::REDIRECT_URI, $key, 'ES256');
+        $request = new ClientRegistrationRequest('Beffroi TUI on desk', FakeProvider::REDIRECT_URIS, $key, 'ES256');
         $http = RecordedRequests::answering([new MockResponse(self::registered($request), ['http_code' => 201])]);
 
         // When
@@ -45,7 +43,7 @@ final class RegistrationTest extends TestCase
         // Then
         $sent = Document::decode($http->last()['body'], 'registration');
         static::assertSame(
-            ['Bearer initial-token', 'private_key_jwt', [$key->publicJwk()], true, [self::REDIRECT_URI], null],
+            ['Bearer initial-token', 'private_key_jwt', [$key->publicJwk()], true, FakeProvider::REDIRECT_URIS, null],
             [
                 $http->last()['headers']['authorization'] ?? null,
                 $sent->nullableString('token_endpoint_auth_method'),
@@ -61,7 +59,7 @@ final class RegistrationTest extends TestCase
     public function whatRfc7592HandsOverIsKeptWithTheClient(): void
     {
         // Given
-        $request = new ClientRegistrationRequest('Beffroi TUI on desk', self::REDIRECT_URI, SigningKey::generate(), 'ES256');
+        $request = new ClientRegistrationRequest('Beffroi TUI on desk', FakeProvider::REDIRECT_URIS, SigningKey::generate(), 'ES256');
         $http = RecordedRequests::answering([new MockResponse(self::registered($request), ['http_code' => 201])]);
 
         // When
@@ -84,7 +82,7 @@ final class RegistrationTest extends TestCase
     public function aClientRegisteredAsSomethingElseIsRejected(array $replacing, string $reason): void
     {
         // Given
-        $request = new ClientRegistrationRequest('Beffroi TUI on desk', self::REDIRECT_URI, SigningKey::generate(), 'ES256');
+        $request = new ClientRegistrationRequest('Beffroi TUI on desk', FakeProvider::REDIRECT_URIS, SigningKey::generate(), 'ES256');
         $http = RecordedRequests::answering([new MockResponse(self::registered($request, $replacing), ['http_code' => 201])]);
 
         // Then
@@ -102,6 +100,7 @@ final class RegistrationTest extends TestCase
     {
         yield 'with a secret' => [['token_endpoint_auth_method' => 'client_secret_basic', 'client_secret' => 's'], 'and not with its key'];
         yield 'another redirect URI' => [['redirect_uris' => ['http://127.0.0.1:1/callback']], 'other redirect URIs'];
+        yield 'one of its redirect URIs only' => [['redirect_uris' => [FakeProvider::REDIRECT_URIS[0]]], 'other redirect URIs'];
         yield 'without pushed requests' => [['require_pushed_authorization_requests' => false], 'pushed requests'];
         yield 'another ID token algorithm' => [['id_token_signed_response_alg' => 'RS256'], '"RS256" and not "ES256"'];
     }

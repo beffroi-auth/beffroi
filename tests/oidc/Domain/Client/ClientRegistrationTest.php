@@ -21,7 +21,9 @@ use Beffroi\Oidc\Domain\Client\ClientAuthenticationMethodInterface;
 use Beffroi\Oidc\Domain\Client\ClientJwks;
 use Beffroi\Oidc\Domain\Client\ClientUri;
 use Beffroi\Oidc\Domain\Client\RedirectUri;
+use Beffroi\Oidc\Domain\Client\ResponseFormat;
 use Beffroi\Oidc\Domain\Client\RequestUri;
+use Beffroi\Oidc\Domain\Client\SecretBearingMethodInterface;
 use Beffroi\Oidc\Domain\Client\RequestObject\AnyRegisteredAlgorithm;
 use Beffroi\Oidc\Domain\Client\RequestObject\OneRegisteredAlgorithm;
 use Beffroi\Oidc\Domain\Client\RequestObject\RequestObjectSigningInterface;
@@ -31,6 +33,7 @@ use Beffroi\Oidc\Exception\InvalidArgumentException;
 use Beffroi\Oidc\Tests\Fixture\ClientAssertions;
 use Beffroi\Oidc\Tests\Fixture\AuthorizationDetailTypes;
 use Beffroi\Oidc\Tests\Fixture\Certificates;
+use Beffroi\Oidc\Tests\Fixture\ClientEncryption;
 use Beffroi\Oidc\Tests\Fixture\Clients;
 use Beffroi\Oidc\Tests\Fixture\Grants;
 use Beffroi\Oidc\Tests\Fixture\Methods;
@@ -41,6 +44,7 @@ use Beffroi\Oidc\Tests\Fixture\Shapes;
 use function array_map;
 use function hrtime;
 use function range;
+use function sprintf;
 use function str_repeat;
 
 /**
@@ -48,6 +52,11 @@ use function str_repeat;
  */
 final class ClientRegistrationTest extends TestCase
 {
+    /**
+     * RFC 8252 §7.1
+     */
+    private const string PRIVATE_USE = 'com.example.app:/oauth2redirect/example-provider';
+
     /**
      * RFC 9126 §6
      */
@@ -185,6 +194,169 @@ final class ClientRegistrationTest extends TestCase
     }
 
     /**
+     * RFC 8252 §8.6
+     *
+     * @param list<string> $redirectUris
+     */
+    #[Test]
+    #[DataProvider('provideRedirectUrisAnyProgramMayReceive')]
+    public function aPublicClientSentBackWhereAnyProgramMayListenCannotBeRegisteredWithoutTheConsentRequirement(array $redirectUris, string $unproven): void
+    {
+        // Then
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs(sprintf(
+            'The client "app" is public and sends its code to "%s", where any program of the device may receive it: requires_consent cannot be false (RFC 8252 section 8.6).',
+            $unproven,
+        ));
+
+        // When
+        self::registration(Methods::none(), $redirectUris, requiresConsent: false);
+    }
+
+    /**
+     * @return iterable<string, array{list<string>, string}>
+     */
+    public static function provideRedirectUrisAnyProgramMayReceive(): iterable
+    {
+        yield 'the IPv4 loopback interface' => [[Clients::LOOPBACK_REDIRECT_URI], Clients::LOOPBACK_REDIRECT_URI];
+        yield 'the IPv6 loopback interface' => [['http://[::1]/callback'], 'http://[::1]/callback'];
+        yield 'the loopback interface beside an HTTPS URI' => [
+            ['https://app.example/callback', Clients::LOOPBACK_REDIRECT_URI],
+            Clients::LOOPBACK_REDIRECT_URI,
+        ];
+        yield 'a private-use scheme, which any application of the device may claim' => [[self::PRIVATE_USE], self::PRIVATE_USE];
+    }
+
+    /**
+     * RFC 8252 §8.6
+     */
+    #[Test]
+    #[DataProvider('provideClientsWhoseIdentityIsAssured')]
+    public function aClientWhoseIdentityIsAssuredMayBeRegisteredWithoutTheConsentRequirement(
+        ClientAuthenticationMethodInterface $method,
+        string $redirectUri,
+    ): void {
+        // When
+        $registration = self::registration($method, [$redirectUri], requiresConsent: false);
+
+        // Then
+        static::assertFalse($registration->requiresConsent);
+    }
+
+    /**
+     * @return iterable<string, array{ClientAuthenticationMethodInterface, string}>
+     */
+    public static function provideClientsWhoseIdentityIsAssured(): iterable
+    {
+        yield 'a public client sent back to HTTPS' => [Methods::none(), 'https://app.example/callback'];
+        yield 'a confidential client sent back to the loopback interface' => [Methods::clientSecretBasic(), Clients::LOOPBACK_REDIRECT_URI];
+    }
+
+    /**
+     * RFC 8252 §8.6
+     */
+    #[Test]
+    #[DataProvider('provideRedirectionsOfAClient')]
+    public function theIdentityOfAClientIsAssuredByItsAuthenticationOrByARedirectUriThatProvesItsRecipient(
+        ClientAuthenticationMethodInterface $method,
+        string $redirectUri,
+        bool $assured,
+    ): void {
+        // Given
+        $registration = self::registration($method, [$redirectUri]);
+
+        // When / Then
+        static::assertSame($assured, $registration->identityIsAssuredAt(new RedirectUri($redirectUri)));
+    }
+
+    /**
+     * @return iterable<string, array{ClientAuthenticationMethodInterface, string, bool}>
+     */
+    public static function provideRedirectionsOfAClient(): iterable
+    {
+        yield 'a public client on HTTPS' => [Methods::none(), 'https://app.example/callback', true];
+        yield 'a public client on the loopback interface' => [Methods::none(), Clients::LOOPBACK_REDIRECT_URI, false];
+        yield 'a public client on the port it was given' => [Methods::none(), 'http://127.0.0.1:53127/callback', false];
+        yield 'a confidential client on the loopback interface' => [Methods::clientSecretBasic(), Clients::LOOPBACK_REDIRECT_URI, true];
+        yield 'a public client on a private-use scheme' => [Methods::none(), self::PRIVATE_USE, false];
+        yield 'a confidential client on a private-use scheme' => [Methods::clientSecretBasic(), self::PRIVATE_USE, true];
+    }
+
+    /**
+     * RFC 8252 §8.6
+     *
+     * @param list<string> $redirectUris
+     */
+    #[Test]
+    #[DataProvider('provideRegisteredRedirections')]
+    public function theIdentityOfAClientIsAssuredAtEveryRedirectUriWhenNoneLetsAnyProgramReceiveItsCode(
+        ClientAuthenticationMethodInterface $method,
+        array $redirectUris,
+        bool $assured,
+    ): void {
+        // Given
+        $registration = self::registration($method, $redirectUris);
+
+        // When / Then
+        static::assertSame($assured, $registration->identityIsAssuredAtEveryRedirectUri());
+    }
+
+    /**
+     * @return iterable<string, array{ClientAuthenticationMethodInterface, list<string>, bool}>
+     */
+    public static function provideRegisteredRedirections(): iterable
+    {
+        yield 'a public client on HTTPS alone' => [Methods::none(), ['https://app.example/callback'], true];
+        yield 'a public client on the loopback interface too' => [Methods::none(), ['https://app.example/callback', Clients::LOOPBACK_REDIRECT_URI], false];
+        yield 'a public client that registers no redirect URI' => [Methods::none(), [], true];
+        yield 'a confidential client on the loopback interface' => [Methods::clientSecretBasic(), [Clients::LOOPBACK_REDIRECT_URI], true];
+        yield 'a public client on a private-use scheme too' => [Methods::none(), ['https://app.example/callback', self::PRIVATE_USE], false];
+    }
+
+    /**
+     * RFC 6749 §3.1.2.3, RFC 8252 §7.1
+     */
+    #[Test]
+    #[DataProvider('provideRequestsOnAPrivateUseScheme')]
+    public function aPublicClientIsAnsweredOnItsPrivateUseRedirectUriAsRegisteredAndNowhereElse(string $requested, bool $registered): void
+    {
+        // Given
+        $registration = self::registration(Methods::none(), [self::PRIVATE_USE]);
+
+        // When / Then
+        static::assertSame($registered, $registration->hasRedirectUri($requested));
+    }
+
+    /**
+     * @return iterable<string, array{string, bool}>
+     */
+    public static function provideRequestsOnAPrivateUseScheme(): iterable
+    {
+        yield 'as registered' => [self::PRIVATE_USE, true];
+        yield 'another path' => ['com.example.app:/oauth2redirect/other', false];
+        yield 'the scheme in capitals' => ['com.example.App:/oauth2redirect/example-provider', false];
+        yield 'an authority in place of the single slash' => ['com.example.app://oauth2redirect/example-provider', false];
+    }
+
+    /**
+     * RP-Initiated Logout §2, RFC 8252 §7.1
+     */
+    #[Test]
+    #[DataProvider('provideRequestsOnAPrivateUseScheme')]
+    public function aPublicClientIsSentBackToItsPrivateUsePostLogoutRedirectUriAsRegisteredAndNowhereElse(string $requested, bool $registered): void
+    {
+        // Given
+        $client = Clients::public(
+            Fixtures::tenant(),
+            redirectUris: [new RedirectUri('com.example.app:/oauth2redirect/signed-in')],
+            postLogoutRedirectUris: [new RedirectUri(self::PRIVATE_USE)],
+        );
+
+        // When / Then
+        static::assertSame($registered, $client->registration->hasPostLogoutRedirectUri($requested));
+    }
+
+    /**
      * OIDC Registration §2
      */
     #[Test]
@@ -317,36 +489,60 @@ final class ClientRegistrationTest extends TestCase
      * RFC 8252 §8.3
      */
     #[Test]
-    public function aConfidentialClientMayBeSentBackToALoopbackName(): void
+    #[DataProvider('provideUrisOfALoopbackName')]
+    public function aConfidentialClientSentBackToALoopbackNameIsHeldToTheExactUri(string $uri, bool $registered): void
     {
         // Given
         $client = Clients::confidential(
             Fixtures::tenant(),
             new FakePasswordHasher()->hash(Clients::SECRET),
-            redirectUris: [new RedirectUri('http://demo.localhost:8003/oidc/callback')],
+            redirectUris: [new RedirectUri('http://localhost:8000/callback')],
         );
 
         // When / Then
-        static::assertTrue($client->registration->hasRedirectUri('http://demo.localhost:8003/oidc/callback'));
-        static::assertFalse($client->registration->hasRedirectUri('http://demo.localhost:8004/oidc/callback'));
+        static::assertSame($registered, $client->registration->hasRedirectUri($uri));
+    }
+
+    /**
+     * @return iterable<string, array{string, bool}>
+     */
+    public static function provideUrisOfALoopbackName(): iterable
+    {
+        yield 'as registered' => ['http://localhost:8000/callback', true];
+        yield 'on another port' => ['http://localhost:53127/callback', false];
+        yield 'without its port' => ['http://localhost/callback', false];
     }
 
     /**
      * RFC 8252 §7.3
      */
     #[Test]
-    public function aConfidentialClientIsHeldToThePortOfItsLoopbackRedirectUri(): void
+    #[DataProvider('provideUrisOfAConfidentialLoopbackClient')]
+    public function aConfidentialClientIsAnsweredOnAnyPortOfItsLoopbackRedirectUri(string $uri, bool $registered): void
     {
         // Given
         $client = Clients::confidential(
             Fixtures::tenant(),
             new FakePasswordHasher()->hash(Clients::SECRET),
-            redirectUris: [new RedirectUri(Clients::LOOPBACK_REDIRECT_URI)],
+            redirectUris: [new RedirectUri('http://127.0.0.1:45723/callback')],
         );
 
         // When / Then
-        static::assertTrue($client->registration->hasRedirectUri(Clients::LOOPBACK_REDIRECT_URI));
-        static::assertFalse($client->registration->hasRedirectUri('http://127.0.0.1:53127/callback'));
+        static::assertSame($registered, $client->registration->hasRedirectUri($uri));
+    }
+
+    /**
+     * @return iterable<string, array{string, bool}>
+     */
+    public static function provideUrisOfAConfidentialLoopbackClient(): iterable
+    {
+        yield 'as registered' => ['http://127.0.0.1:45723/callback', true];
+        yield 'on the port it was given' => ['http://127.0.0.1:53127/callback', true];
+        yield 'without a port' => ['http://127.0.0.1/callback', true];
+        yield 'another path on that port' => ['http://127.0.0.1:53127/other', false];
+        yield 'a name in place of the literal' => ['http://localhost:53127/callback', false];
+        yield 'HTTPS on the literal' => ['https://127.0.0.1:53127/callback', false];
+        yield 'the other literal' => ['http://[::1]:53127/callback', false];
     }
 
     /**
@@ -360,6 +556,24 @@ final class ClientRegistrationTest extends TestCase
 
         // When / Then
         static::assertFalse($client->registration->hasRedirectUri('https://spa.example:8443/callback'));
+    }
+
+    /**
+     * RP-Initiated Logout §2, RFC 8252 §7.3
+     */
+    #[Test]
+    public function aConfidentialClientIsSentBackOnAnyPortOfItsLoopbackPostLogoutRedirectUri(): void
+    {
+        // Given
+        $client = Clients::confidential(
+            Fixtures::tenant(),
+            new FakePasswordHasher()->hash(Clients::SECRET),
+            redirectUris: [new RedirectUri('http://127.0.0.1:45723/callback')],
+            postLogoutRedirectUris: [new RedirectUri('http://127.0.0.1:45723/after-logout')],
+        );
+
+        // When / Then
+        static::assertTrue($client->registration->hasPostLogoutRedirectUri('http://127.0.0.1:53127/after-logout'));
     }
 
     /**
@@ -565,6 +779,19 @@ final class ClientRegistrationTest extends TestCase
         yield 'empty name' => [
             static fn (): ClientRegistration => new ClientRegistration('demo', new ClientPresentation(''), Methods::none(), false, $uris, Shapes::jwt()),
             'has a name',
+        ];
+        yield 'an introspection response left unsigned (RFC 9701 §5)' => [
+            static fn (): ClientRegistration => new ClientRegistration(
+                'demo',
+                new ClientPresentation('Name'),
+                Methods::none(),
+                false,
+                $uris,
+                Shapes::jwt(),
+                jwks: ClientEncryption::publishedKeys(),
+                introspectionResponse: ResponseFormat::unsigned(ClientEncryption::registration()),
+            ),
+            'signs every introspection response it answers in a JWT',
         ];
         yield 'client_secret_basic without a secret' => [
             static fn (): ClientRegistration => new ClientRegistration(
@@ -1067,6 +1294,22 @@ final class ClientRegistrationTest extends TestCase
     {
         yield 'no algorithm, any the provider verifies' => [new AnyRegisteredAlgorithm()];
         yield 'one algorithm' => [new OneRegisteredAlgorithm(Algorithms::es256())];
+    }
+
+    /**
+     * @param list<string> $redirectUris
+     */
+    private static function registration(ClientAuthenticationMethodInterface $method, array $redirectUris, bool $requiresConsent = true): ClientRegistration
+    {
+        return new ClientRegistration(
+            'app',
+            new ClientPresentation('Application'),
+            $method,
+            $method instanceof SecretBearingMethodInterface,
+            array_map(static fn (string $uri): RedirectUri => new RedirectUri($uri), $redirectUris),
+            Shapes::jwt(),
+            requiresConsent: $requiresConsent,
+        );
     }
 
     /**

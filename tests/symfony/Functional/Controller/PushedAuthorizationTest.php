@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace App\Tests\Symfony\Functional\Controller;
 
 use function base64_encode;
+use Beffroi\Oidc\Domain\Event\PushedRequestRefused;
 use Beffroi\Oidc\Domain\PushedAuthorization\RequestUri;
+use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\Attributes\Test;
+use function sprintf;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -151,6 +154,54 @@ final class PushedAuthorizationTest extends BrowserTestCase
 
         // Then
         static::assertSame(Response::HTTP_BAD_REQUEST, $this->browser->getResponse()->getStatusCode());
+    }
+
+    /**
+     * RFC 9126 §2.2, decision 0062
+     */
+    #[Test]
+    public function aReferencePresentedByAnotherClientIsWrittenWithItsReason(): void
+    {
+        // Given
+        $requestUri = $this->pushedRequestUri();
+
+        // When
+        $this->authorizeAs('a-client-nobody-registered', $requestUri);
+
+        // Then
+        static::assertSame(['other_client'], self::refusedReferences('reason'));
+    }
+
+    /**
+     * Decision 0062
+     */
+    #[Test]
+    public function aReferencePresentedUnderAnIdentifierNobodyRegisteredNamesNoClient(): void
+    {
+        // Given
+        $requestUri = $this->pushedRequestUri();
+
+        // When
+        $this->authorizeAs('a-client-nobody-registered', $requestUri);
+
+        // Then
+        static::assertSame([null], self::refusedReferences('client'));
+    }
+
+    /**
+     * Decision 0062
+     */
+    #[Test]
+    public function aReferencePresentedByAnotherClientOfTheTenantNamesIt(): void
+    {
+        // Given
+        $requestUri = $this->pushedRequestUri();
+
+        // When
+        $this->authorizeAs('native-app', $requestUri);
+
+        // Then
+        static::assertSame(['native-app'], self::refusedReferences('client'));
     }
 
     /**
@@ -311,6 +362,26 @@ final class PushedAuthorizationTest extends BrowserTestCase
         $this->push($parameters);
 
         return self::string(self::json($this->browser->getResponse())['request_uri'] ?? null);
+    }
+
+    private function authorizeAs(string $clientId, string $requestUri): void
+    {
+        $this->browser->request('GET', '/authorize', [
+            'client_id' => $clientId,
+            'request_uri' => $requestUri,
+        ]);
+    }
+
+    /**
+     * @return list<mixed> the column of every refused reference the journal holds
+     */
+    private static function refusedReferences(string $column): array
+    {
+        return self::service('doctrine.dbal.default_connection', Connection::class)
+            ->fetchFirstColumn(
+                sprintf('SELECT %s FROM beffroi_journal WHERE act = ?', $column),
+                [PushedRequestRefused::NAME],
+            );
     }
 
     private function authorize(string $requestUri): void
