@@ -220,12 +220,38 @@ final class RegistrationUnderThePolicyTest extends TestCase
                     'message' => 'The client "{client_id}" sent members this provider does not understand, left out of its registration (RFC 7591 section 2): {members}',
                     'context' => [
                         'client_id' => 'drawn-identifier',
-                        'members' => 'software_roles, ' . self::NOT_UNDERSTOOD,
+                        'members' => '"software_roles", "' . self::NOT_UNDERSTOOD . '"',
                     ],
                 ],
             ],
             $logger->records,
         );
+    }
+
+    /**
+     * RFC 7591 §2, §3.2.2
+     */
+    #[Test]
+    public function aRefusedRegistrationLogsNothingOfWhatItLeftOut(): void
+    {
+        // Given
+        $logger = new RecordingLogger();
+
+        // When
+        try {
+            $this->read(
+                [
+                    'redirect_uris' => [self::REDIRECT_URI],
+                    'scope' => 'openid a-scope-the-tenant-does-not-offer',
+                    self::NOT_UNDERSTOOD => 'anything',
+                ],
+                logger: $logger,
+            );
+        } catch (InvalidClientMetadataException) {
+        }
+
+        // Then
+        static::assertSame([], $logger->records);
     }
 
     /**

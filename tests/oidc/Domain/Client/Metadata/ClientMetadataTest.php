@@ -114,6 +114,19 @@ final class ClientMetadataTest extends TestCase
     }
 
     #[Test]
+    public function aMemberNamedByDigitsIsNamedAsAString(): void
+    {
+        // Given
+        $metadata = new ClientMetadata([
+            // @phpstan-ignore argument.type (a decoded body keys a member named by digits as an integer)
+            new RegisteredMembers(['0' => 'x']),
+        ]);
+
+        // When / Then
+        static::assertSame(['0'], $metadata->members());
+    }
+
+    #[Test]
     public function fiftyThousandMembersOfTwoSourcesAreNamedInLessThanASecond(): void
     {
         // Given

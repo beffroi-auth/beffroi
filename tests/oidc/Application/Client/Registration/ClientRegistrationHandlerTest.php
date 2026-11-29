@@ -244,6 +244,7 @@ final class ClientRegistrationHandlerTest extends TestCase
         $this->handle(self::request([
             'redirect_uris' => ['https://rp.example/cb'],
             'resources' => ['https://invoices.example'],
+            'a_member_of_a_later_specification' => 'anything',
         ]));
     }
 
