@@ -7,11 +7,16 @@ namespace Beffroi\Oidc\Application\Ciba;
 use Beffroi\Core\Domain\Session\AuthenticationContextClass;
 use Beffroi\Core\Domain\Session\AuthenticationSession;
 use Beffroi\Core\Port\CredentialRepositoryInterface;
+use Beffroi\Oidc\Domain\Authorization\MaxAge;
 use Beffroi\Oidc\Domain\Authorization\RequestedAuthenticationContext;
-use Beffroi\Oidc\Domain\Ciba\BackchannelAuthenticationRecord;
+use Beffroi\Oidc\Domain\Grant\ApprovableRequestInterface;
 use Beffroi\Oidc\Domain\Interaction\StepUp;
 use Beffroi\Oidc\Port\ProvableMethodsInterface;
+use DateTimeImmutable;
 
+/**
+ * What the session that approves a request on a page of the provider owes first: CIBA Core §10.1, RFC 8628 §3.3.
+ */
 final readonly class ApprovalAuthenticationRequirement
 {
     public function __construct(
@@ -20,7 +25,16 @@ final readonly class ApprovalAuthenticationRequirement
     ) {
     }
 
-    public function stepUpFor(BackchannelAuthenticationRecord $record, AuthenticationSession $session): ?StepUp
+    /**
+     * OIDC Registration §2: neither CIBA Core §7.1 nor RFC 8628 §3.1 carries a max_age, so the default of the client is
+     * the one that applies.
+     */
+    public function asksToAuthenticateAgain(ApprovableRequestInterface $record, AuthenticationSession $session, DateTimeImmutable $now): bool
+    {
+        return $record->mayBeAnsweredBy($session->user) && MaxAge::of(null, $record->client->registration)->isExceededBy($session, $now);
+    }
+
+    public function stepUpFor(ApprovableRequestInterface $record, AuthenticationSession $session): ?StepUp
     {
         if (! $record->mayBeAnsweredBy($session->user)) {
             // A session that may not answer owes nothing: the record refuses it for who it is.
@@ -31,12 +45,12 @@ final readonly class ApprovalAuthenticationRequirement
         return $context->stepUpFor($session, $context->isInQuestion() ? $this->credentials->findByUser($session->user) : []);
     }
 
-    public function classFor(BackchannelAuthenticationRecord $record, AuthenticationSession $session): AuthenticationContextClass
+    public function classFor(ApprovableRequestInterface $record, AuthenticationSession $session): AuthenticationContextClass
     {
         return $this->of($record)->classFor($session);
     }
 
-    private function of(BackchannelAuthenticationRecord $record): RequestedAuthenticationContext
+    private function of(ApprovableRequestInterface $record): RequestedAuthenticationContext
     {
         return RequestedAuthenticationContext::against(
             $record->requestedAuthenticationContext(),

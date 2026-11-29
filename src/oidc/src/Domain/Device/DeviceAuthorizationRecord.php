@@ -9,12 +9,15 @@ use Beffroi\Core\Domain\PersonalData\NoPersonalDatum;
 use Beffroi\Core\Domain\PersonalData\Reason;
 use Beffroi\Core\Domain\PersonalData\Sealed;
 use DateTimeImmutable;
+use Beffroi\Core\Domain\Identity\User;
 use Beffroi\Core\Domain\Session\AuthenticationSession;
 use Beffroi\Core\Domain\Session\RequestContext;
 use Beffroi\Core\Domain\Tenant\Tenant;
+use Beffroi\Oidc\Domain\Authorization\AuthenticationContextRequest;
 use Beffroi\Oidc\Domain\Authorization\AuthenticationSnapshot;
 use Beffroi\Oidc\Domain\Client\Client;
 use Beffroi\Oidc\Domain\Client\ResolvesItsClientInterface;
+use Beffroi\Oidc\Domain\Grant\ApprovableRequestInterface;
 use Beffroi\Oidc\Domain\Grant\GrantRecord;
 use Beffroi\Oidc\Domain\Resource\ResourceIndicators;
 use Beffroi\Oidc\Domain\Scope\Scopes;
@@ -28,7 +31,7 @@ use function sprintf;
 /**
  * RFC 8628 §3.1, §3.2
  */
-final class DeviceAuthorizationRecord extends GrantRecord implements ResolvesItsClientInterface
+final class DeviceAuthorizationRecord extends GrantRecord implements ResolvesItsClientInterface, ApprovableRequestInterface
 {
     /**
      * RFC 8628 §3.2
@@ -129,6 +132,22 @@ final class DeviceAuthorizationRecord extends GrantRecord implements ResolvesIts
     public function belongsTo(Client $client): bool
     {
         return $this->clientId === $client->registration->clientId && $this->tenant->equals($client->tenant);
+    }
+
+    /**
+     * RFC 8628 §3.3: whoever holds the code, in the tenant of the request.
+     */
+    public function mayBeAnsweredBy(User $user): bool
+    {
+        return $user->tenant->equals($this->tenant);
+    }
+
+    /**
+     * RFC 8628 §3.1 carries no "acr_values": what the client registered is all there is.
+     */
+    public function requestedAuthenticationContext(): AuthenticationContextRequest
+    {
+        return AuthenticationContextRequest::voluntary([], $this->client->registration);
     }
 
     public function isAnswered(): bool

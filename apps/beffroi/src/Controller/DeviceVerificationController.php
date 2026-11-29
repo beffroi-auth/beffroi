@@ -11,10 +11,12 @@ use App\Http\FormToken;
 use App\Http\LoginTarget;
 use App\Http\RequestContextFactory;
 use App\Http\RequestParameters;
+use App\Http\StepUpOffer;
 use Beffroi\Core\Port\CodeAttemptLimiterInterface;
 use Beffroi\Oidc\Application\Device\DeviceApproval;
 use Beffroi\Oidc\Domain\Device\DeviceAuthorizationResponse;
 use Beffroi\Oidc\Domain\Device\UserCode;
+use Beffroi\Oidc\Domain\Interaction\LoginRequirement;
 use function is_string;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -97,9 +99,20 @@ final readonly class DeviceVerificationController
         }
         if ($answer === self::ANSWER_DENY) {
             $this->approval->deny($record);
-        } else {
-            $this->approval->approve($record, $session, $this->contexts->fromRequest($request));
+
+            return $this->page->renderAnswer($record);
         }
+        $waiting = [
+            DeviceAuthorizationResponse::USER_CODE_PARAMETER => $typed,
+        ];
+        if ($this->approval->asksToAuthenticateAgain($record, $session)) {
+            return $this->loginTargets->sendToLogin($request->getSession(), self::ROUTE, $waiting, requirement: LoginRequirement::MaxAgeExceeded);
+        }
+        $stepUp = $this->approval->stepUpFor($record, $session);
+        if ($stepUp !== null) {
+            return $this->loginTargets->sendToLogin($request->getSession(), self::ROUTE, $waiting, StepUpOffer::of($stepUp));
+        }
+        $this->approval->approve($record, $session, $this->contexts->fromRequest($request));
 
         return $this->page->renderAnswer($record);
     }

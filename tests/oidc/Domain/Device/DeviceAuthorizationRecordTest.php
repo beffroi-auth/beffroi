@@ -304,6 +304,43 @@ final class DeviceAuthorizationRecordTest extends TestCase
         yield 'the bound' => [DeviceAuthorizationRecord::MAX_INTERVAL];
     }
 
+    /**
+     * RFC 8628 §3.1, OIDC Registration §2
+     */
+    #[Test]
+    public function itAsksForTheClassesItsClientRegisteredAsItsDefault(): void
+    {
+        // Given
+        $this->client = Clients::appliance($this->client->tenant, new FakePasswordHasher()->hash(Clients::SECRET), defaultAcrValues: ['phr', '1']);
+
+        // When
+        $requested = $this->record()->requestedAuthenticationContext();
+
+        // Then
+        static::assertSame(['phr', '1'], $requested->values);
+        static::assertFalse($requested->essential);
+    }
+
+    /**
+     * RFC 8628 §3.3
+     */
+    #[Test]
+    public function itMayBeAnsweredByAPersonOfItsTenant(): void
+    {
+        // When / Then
+        static::assertTrue($this->record()->mayBeAnsweredBy($this->session->user));
+    }
+
+    /**
+     * RFC 8628 §3.3
+     */
+    #[Test]
+    public function itMayNotBeAnsweredByAPersonOfAnotherTenant(): void
+    {
+        // When / Then
+        static::assertFalse($this->record()->mayBeAnsweredBy(Fixtures::user(Fixtures::tenant('other', 'https://other.test'))));
+    }
+
     private static function digest(string $value): string
     {
         return DrawnSecret::digestOf($value);

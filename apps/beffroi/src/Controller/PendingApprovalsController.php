@@ -14,6 +14,7 @@ use App\Http\RequestContextFactory;
 use App\Http\RequestParameters;
 use App\Http\StepUpOffer;
 use Beffroi\Oidc\Application\Ciba\BackchannelApproval;
+use Beffroi\Oidc\Domain\Interaction\LoginRequirement;
 use function is_string;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -88,6 +89,9 @@ final readonly class PendingApprovalsController implements ReachedOnTheSessionAl
             $this->approval->deny($record, $this->contexts->fromRequest($request));
 
             return $this->page->renderAnswer($record);
+        }
+        if ($this->approval->asksToAuthenticateAgain($record, $session)) {
+            return $this->loginTargets->sendToLogin($request->getSession(), self::ROUTE, requirement: LoginRequirement::MaxAgeExceeded);
         }
         $stepUp = $this->approval->stepUpFor($record, $session);
         if ($stepUp !== null) {

@@ -118,6 +118,8 @@ final class AuthorizationRequestTest extends TestCase
         yield 'a second shorter than the age of the session' => [59, true];
         yield 'the age of the session' => [60, false];
         yield 'a second longer' => [61, false];
+        yield 'fourteen digits' => [10_000_000_000_000, false];
+        yield 'the longest read' => [999_999_999_999_999_999, false];
         yield 'none' => [null, false];
     }
 
@@ -148,7 +150,7 @@ final class AuthorizationRequestTest extends TestCase
     }
 
     /**
-     * OIDC Registration §2: "The max_age request parameter overrides this default value."
+     * OIDC Registration §2
      */
     #[Test]
     public function theMaxAgeOfARequestOverridesTheDefaultOfItsClient(): void

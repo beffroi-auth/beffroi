@@ -80,6 +80,7 @@ final class RecentLoginTest extends TestCase
                     'a' => 'b',
                 ],
                 'step_up' => null,
+                'requirement' => null,
             ],
             $request->getSession()->get(LoginTarget::SESSION_KEY),
         );

@@ -18,7 +18,6 @@ use Beffroi\Oidc\Domain\Scope\Scopes;
 use Beffroi\Oidc\Domain\Token\KeyConfirmation;
 use DateTimeImmutable;
 use function in_array;
-use function sprintf;
 
 /**
  * RFC 6749 §4.1.1, OIDC Core §3.1.2.1
@@ -65,13 +64,11 @@ final readonly class AuthorizationRequest implements ClassifiedFieldsInterface
     }
 
     /**
-     * OIDC Core §3.1.2.1, OIDC Registration §2: the max_age of the request, or else the default_max_age of its client.
+     * OIDC Core §3.1.2.1, OIDC Registration §2
      */
     public function maxAgeExceededBy(AuthenticationSession $session, DateTimeImmutable $now): bool
     {
-        $maxAge = $this->maxAge ?? $this->client->registration->defaultMaxAge;
-
-        return $maxAge !== null && $session->authenticatedAt()->modify(sprintf('+%d seconds', $maxAge)) < $now;
+        return MaxAge::of($this->maxAge, $this->client->registration)->isExceededBy($session, $now);
     }
 
     /**

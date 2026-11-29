@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http;
 
 use App\Controller\LoginController;
+use Beffroi\Oidc\Domain\Interaction\LoginRequirement;
 use function array_is_list;
 use function is_array;
 use function is_string;
@@ -28,12 +29,14 @@ final readonly class LoginTarget
 
     /**
      * @param array<string, string> $parameters written by the provider, never what a request carried
+     * @param LoginRequirement|null $requirement why a person already signed in signs in again, said on the page
      */
     public function sendToLogin(
         SessionInterface $httpSession,
         string $route,
         array $parameters = [],
         ?StepUpOffer $stepUp = null,
+        ?LoginRequirement $requirement = null,
     ): RedirectResponse {
         $httpSession->set(self::SESSION_KEY, [
             'route' => $route,
@@ -44,6 +47,7 @@ final readonly class LoginTarget
                     'classes' => $stepUp->classes,
                     'kinds' => $stepUp->kinds,
                 ],
+            'requirement' => $requirement?->value,
         ]);
         // A login a page asks for begins at the step of the address, whatever was typed for another page's login.
         $this->addresses->forget($httpSession, null);
@@ -76,6 +80,11 @@ final readonly class LoginTarget
         return new StepUpOffer($remembered['step_up']['classes'], $remembered['step_up']['kinds']);
     }
 
+    public function pendingRequirement(SessionInterface $httpSession): ?LoginRequirement
+    {
+        return self::remembered($httpSession)['requirement'] ?? null;
+    }
+
     public function forget(SessionInterface $httpSession): void
     {
         $httpSession->remove(self::SESSION_KEY);
@@ -98,7 +107,7 @@ final readonly class LoginTarget
     }
 
     /**
-     * @return array{route: string, parameters: array<string, string>, step_up: array{classes: non-empty-list<string>, kinds: non-empty-list<string>}|null}|null
+     * @return array{route: string, parameters: array<string, string>, step_up: array{classes: non-empty-list<string>, kinds: non-empty-list<string>}|null, requirement: LoginRequirement|null}|null
      */
     private static function remembered(SessionInterface $httpSession): ?array
     {
@@ -120,6 +129,7 @@ final readonly class LoginTarget
         $stepUp = $remembered['step_up'] ?? null;
         $classes = is_array($stepUp) ? self::words($stepUp['classes'] ?? null) : [];
         $kinds = is_array($stepUp) ? self::words($stepUp['kinds'] ?? null) : [];
+        $requirement = $remembered['requirement'] ?? null;
 
         return [
             'route' => $route,
@@ -131,6 +141,7 @@ final readonly class LoginTarget
                         'classes' => $classes,
                         'kinds' => $kinds,
                     ],
+            'requirement' => is_string($requirement) ? LoginRequirement::tryFrom($requirement) : null,
         ];
     }
 

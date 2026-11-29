@@ -2016,7 +2016,7 @@ return static function (ContainerConfigurator $container): void {
     $services->alias(RequestObjectFetcherInterface::class, RequestObjectFetcher::class);
     $services->set(PushedAuthorizationHandler::class);
     $services->set(DeviceAuthorizationHandler::class);
-    $services->set(DeviceApproval::class);
+    $services->set(DeviceApproval::class)->arg('$authentication', service(ApprovalAuthenticationRequirement::class));
     $services->set(PollDelivery::class)->tag('beffroi.oidc.ciba_delivery_mode');
     $services->set(PingDelivery::class)->tag('beffroi.oidc.ciba_delivery_mode');
     $services->set(ServedDeliveryModes::class)->args([tagged_iterator('beffroi.oidc.ciba_delivery_mode')]);

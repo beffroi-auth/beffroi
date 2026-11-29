@@ -4,6 +4,11 @@ declare(strict_types=1);
 
 namespace Beffroi\Oidc\Tests\Application\Device;
 
+use function array_map;
+use Beffroi\Core\Bridge\InMemory\InMemoryCredentialRepository;
+use Beffroi\Core\Domain\Session\AuthenticationContextClass;
+use Beffroi\Core\Domain\Session\AuthenticationMethod;
+use Beffroi\Core\Domain\Session\AuthenticationProofs;
 use Beffroi\Core\Domain\Session\AuthenticationSession;
 use Beffroi\Core\Domain\Session\RequestContext;
 use Beffroi\Core\Domain\Tenant\Tenant;
@@ -11,6 +16,7 @@ use Beffroi\Core\Bridge\Uid\SymfonyUuidGenerator;
 use Beffroi\Core\Tests\Fixture\FakePasswordHasher;
 use Beffroi\Core\Tests\Fixture\Fixtures;
 use Beffroi\Core\Tests\Fixture\RecordingEventDispatcher;
+use Beffroi\Oidc\Application\Ciba\ApprovalAuthenticationRequirement;
 use Beffroi\Oidc\Application\Consent\ConsentGranting;
 use Beffroi\Oidc\Application\Device\DeviceApproval;
 use Beffroi\Oidc\Bridge\InMemory\InMemoryConsentRepository;
@@ -22,7 +28,9 @@ use Beffroi\Oidc\Domain\Event\ConsentGranted;
 use Beffroi\Oidc\Domain\Scope\Scope;
 use Beffroi\Oidc\Domain\Scope\Scopes;
 use Beffroi\Oidc\Domain\Secret\DrawnSecret;
+use Beffroi\Oidc\Exception\LogicException;
 use Beffroi\Oidc\Tests\Fixture\Clients;
+use Beffroi\Oidc\Tests\Fixture\Logins;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -52,6 +60,8 @@ final class DeviceApprovalTest extends TestCase
 
     private MockClock $clock;
 
+    private InMemoryCredentialRepository $credentials;
+
     private DeviceApproval $approval;
 
     protected function setUp(): void
@@ -64,6 +74,7 @@ final class DeviceApprovalTest extends TestCase
         $this->records = new InMemoryDeviceAuthorizationRecordRepository();
         $this->consents = new InMemoryConsentRepository();
         $this->events = new RecordingEventDispatcher();
+        $this->credentials = new InMemoryCredentialRepository();
         $this->approval = new DeviceApproval(
             $this->records,
             new ConsentGranting($this->consents, new SymfonyUuidGenerator(), $this->events),
@@ -227,6 +238,141 @@ final class DeviceApprovalTest extends TestCase
         static::assertEquals($this->clock->now(), $record->deniedAt);
         static::assertNull($this->consents->findActive($this->session->user, $this->client));
         static::assertSame([], $this->events->of(ConsentGranted::class));
+    }
+
+    /**
+     * OIDC Registration §2, RFC 8628 §3.3
+     */
+    #[Test]
+    #[DataProvider('provideAgesOfTheSession')]
+    public function aSessionOlderThanTheDefaultMaxAgeOfTheClientIsAskedToAuthenticateAgain(string $authenticatedAt, bool $asked): void
+    {
+        // Given
+        $this->client = Clients::appliance($this->tenant, new FakePasswordHasher()->hash(Clients::SECRET), defaultMaxAge: 60);
+        $record = $this->record();
+        $session = Fixtures::session(Fixtures::user($this->tenant), $this->clock->now()->modify($authenticatedAt));
+
+        // When / Then
+        static::assertSame($asked, $this->heldToTheClient()->asksToAuthenticateAgain($record, $session));
+    }
+
+    /**
+     * @return iterable<string, array{string, bool}>
+     */
+    public static function provideAgesOfTheSession(): iterable
+    {
+        yield 'a second older than the default' => ['-61 seconds', true];
+        yield 'as old as the default' => ['-60 seconds', false];
+    }
+
+    /**
+     * OIDC Registration §2
+     */
+    #[Test]
+    public function anApprovalByASessionOlderThanTheDefaultIsRefused(): void
+    {
+        // Given
+        $this->client = Clients::appliance($this->tenant, new FakePasswordHasher()->hash(Clients::SECRET), defaultMaxAge: 60);
+        $record = $this->record();
+
+        // Then
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessageIs('A device authorization request is approved by a session no older than its client allows; the page that answers it reads asksToAuthenticateAgain() first.');
+
+        // When
+        $this->heldToTheClient()->approve(
+            $record,
+            Fixtures::session(Fixtures::user($this->tenant), $this->clock->now()->modify('-61 seconds')),
+            $this->context,
+        );
+    }
+
+    /**
+     * OIDC Registration §2, Decision 0010
+     */
+    #[Test]
+    public function aSessionThatProvesNoClassTheClientRegisteredOwesOneMoreProof(): void
+    {
+        // Given
+        $this->client = Clients::appliance($this->tenant, new FakePasswordHasher()->hash(Clients::SECRET), defaultAcrValues: ['phr']);
+        $record = $this->record();
+        $this->credentials->save(Fixtures::passkey($this->session->user));
+
+        // When
+        $stepUp = $this->heldToTheClient()->stepUpFor($record, $this->session) ?? static::fail('The session owes no proof.');
+
+        // Then
+        static::assertSame(['phr'], array_map(static fn (AuthenticationContextClass $class): string => $class->value, $stepUp->classes));
+        static::assertSame(['passkey'], $stepUp->kinds());
+    }
+
+    /**
+     * Decision 0010
+     */
+    #[Test]
+    public function anApprovalBySuchASessionIsRefused(): void
+    {
+        // Given
+        $this->client = Clients::appliance($this->tenant, new FakePasswordHasher()->hash(Clients::SECRET), defaultAcrValues: ['phr']);
+        $record = $this->record();
+        $this->credentials->save(Fixtures::passkey($this->session->user));
+
+        // Then
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessageIs('A device authorization request is approved by a session that proves what its client asks for; the page that answers it reads stepUpFor() first.');
+
+        // When
+        $this->heldToTheClient()->approve($record, $this->session, $this->context);
+    }
+
+    /**
+     * OIDC Core §2, OIDC Registration §2
+     */
+    #[Test]
+    public function theTokensNameTheDefaultClassTheSessionSatisfies(): void
+    {
+        // Given
+        $this->client = Clients::appliance($this->tenant, new FakePasswordHasher()->hash(Clients::SECRET), defaultAcrValues: ['1']);
+        $record = $this->record();
+        $now = $this->clock->now();
+        $session = Fixtures::session(
+            Fixtures::user($this->tenant),
+            $now,
+            AuthenticationProofs::of(AuthenticationMethod::password(), $now)->with(new AuthenticationMethod(AuthenticationMethod::ONE_TIME_PASSWORD), $now),
+        );
+
+        // When
+        $this->heldToTheClient()->approve($record, $session, $this->context);
+
+        // Then
+        static::assertSame('1', $record->authentication?->contextClass);
+    }
+
+    /**
+     * OIDC Registration §2
+     */
+    #[Test]
+    public function anApprovalBuiltWithoutTheRequirementTakesASessionOfAnyAge(): void
+    {
+        // Given
+        $this->client = Clients::appliance($this->tenant, new FakePasswordHasher()->hash(Clients::SECRET), defaultMaxAge: 60);
+        $record = $this->record();
+
+        // When
+        $this->approval->approve($record, Fixtures::session(Fixtures::user($this->tenant), $this->clock->now()->modify('-1 day')), $this->context);
+
+        // Then
+        static::assertTrue($record->isApproved());
+    }
+
+    private function heldToTheClient(): DeviceApproval
+    {
+        return new DeviceApproval(
+            $this->records,
+            new ConsentGranting($this->consents, new SymfonyUuidGenerator(), $this->events),
+            $this->clock,
+            new ApprovalAuthenticationRequirement(Logins::passwordAndPasskey(), $this->credentials),
+        );
     }
 
     private function record(): DeviceAuthorizationRecord
