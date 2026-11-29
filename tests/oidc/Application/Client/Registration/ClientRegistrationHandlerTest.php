@@ -282,6 +282,34 @@ final class ClientRegistrationHandlerTest extends TestCase
     }
 
     /**
+     * RFC 7591 §2.2, §3.2.1
+     */
+    #[Test]
+    public function aClientIsAnsweredItsNameInEveryLanguageItRegistered(): void
+    {
+        // Given
+        $this->issue();
+
+        // When
+        $response = $this->handle(self::request([
+            'redirect_uris' => ['https://rp.example/cb'],
+            'client_name' => 'Invoices',
+            'client_name#fr' => 'Factures',
+            'client_name#ja-Jpan-JP' => '請求書',
+        ]));
+
+        // Then
+        static::assertSame(
+            ['Invoices', 'Factures', '請求書'],
+            [
+                $response->parameters()['client_name'] ?? null,
+                $response->parameters()['client_name#fr'] ?? null,
+                $response->parameters()['client_name#ja-Jpan-JP'] ?? null,
+            ],
+        );
+    }
+
+    /**
      * Decision 0043
      */
     #[Test]

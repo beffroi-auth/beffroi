@@ -1043,6 +1043,34 @@ final class ClientMetadataReaderTest extends TestCase
             'backchannel_user_code_parameter',
             'must be a boolean',
         ];
+        yield 'a name in a language that is no plain text' => [
+            [
+                'redirect_uris' => ['https://rp.example/cb'],
+                'client_name#fr' => "Fact\u{202E}ures",
+            ],
+            InvalidClientMetadataException::class,
+            'client_name#fr',
+            'must be plain text of at most 100 characters',
+        ];
+        yield 'a page in a language that is no URI' => [
+            [
+                'redirect_uris' => ['https://rp.example/cb'],
+                'logo_uri#fr' => 'logo.png',
+            ],
+            InvalidClientMetadataException::class,
+            'logo_uri#fr',
+            'is not an absolute URI',
+        ];
+        yield 'a language named twice' => [
+            [
+                'redirect_uris' => ['https://rp.example/cb'],
+                'client_name#fr' => 'Factures',
+                'client_name#FR' => 'Des factures',
+            ],
+            InvalidClientMetadataException::class,
+            'client_name#FR',
+            'registers its client_name in the language "fr" twice',
+        ];
         yield 'a redirect URI with a fragment (oidcc-registration-regfrag)' => [
             [
                 'redirect_uris' => ['https://rp.example/cb#part'],
@@ -1655,9 +1683,141 @@ final class ClientMetadataReaderTest extends TestCase
         yield 'its terms' => ['tos_uri'];
     }
 
-    private static function pageOf(ClientRegistration $registration, string $member): ?ClientUri
+    /**
+     * RFC 7591 §2.2
+     */
+    #[Test]
+    public function aNameTheClientRegistersInALanguageIsItsNameInThatLanguage(): void
     {
-        $presentation = $registration->presentation;
+        // When
+        $registration = self::read([
+            'redirect_uris' => ['https://rp.example/cb'],
+            'client_name' => 'Invoices',
+            'client_name#fr' => 'Factures',
+        ]);
+
+        // Then
+        static::assertSame('Factures', $registration->presentation->in('fr')->name);
+    }
+
+    /**
+     * RFC 7591 §2.2
+     */
+    #[Test]
+    #[DataProvider('providePages')]
+    public function aPageTheClientRegistersInALanguageIsItsPageInThatLanguage(string $member): void
+    {
+        // When
+        $registration = self::read([
+            'redirect_uris' => ['https://rp.example/cb'],
+            $member . '#fr' => 'https://rp.example/fr/' . $member,
+        ]);
+
+        // Then
+        static::assertSame('https://rp.example/fr/' . $member, (string) self::pageOf($registration, $member, 'fr'));
+    }
+
+    /**
+     * RFC 7591 §2.2, §5
+     */
+    #[Test]
+    #[DataProvider('providePages')]
+    public function aPageTheClientRegistersInALanguageOnAnotherHostLeavesTheOneWithoutATag(string $member): void
+    {
+        // When
+        $registration = self::read([
+            'redirect_uris' => ['https://rp.example/cb'],
+            $member => 'https://rp.example/' . $member,
+            $member . '#fr' => 'https://cdn.rp.example/fr/' . $member,
+        ]);
+
+        // Then
+        static::assertSame('https://rp.example/' . $member, (string) self::pageOf($registration, $member, 'fr'));
+    }
+
+    /**
+     * RFC 7591 §2.2
+     */
+    #[Test]
+    #[DataProvider('provideMembersInALanguageUnderstood')]
+    public function aMemberInALanguageIsUnderstoodForAHumanReadableMember(string $member): void
+    {
+        // Given
+        $metadata = self::registered([
+            'redirect_uris' => ['https://rp.example/cb'],
+            $member => 'https://rp.example/page',
+        ]);
+
+        // When / Then
+        static::assertSame([], Registrations::reader()->unknownIn($metadata));
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideMembersInALanguageUnderstood(): iterable
+    {
+        yield 'its name' => ['client_name#fr'];
+        yield 'its home page' => ['client_uri#fr-CA'];
+        yield 'its logo' => ['logo_uri#ja-Jpan-JP'];
+        yield 'its policy' => ['policy_uri#es-419'];
+        yield 'its terms' => ['tos_uri#DE'];
+    }
+
+    /**
+     * RFC 7591 §2.2
+     */
+    #[Test]
+    #[DataProvider('provideMembersInALanguageNotUnderstood')]
+    public function aMemberInALanguageIsNotUnderstoodForAnyOtherMemberOrAnyOtherTag(string $member): void
+    {
+        // Given
+        $metadata = self::registered([
+            'redirect_uris' => ['https://rp.example/cb'],
+            $member => 'anything',
+        ]);
+
+        // When / Then
+        static::assertSame([$member], Registrations::reader()->unknownIn($metadata));
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideMembersInALanguageNotUnderstood(): iterable
+    {
+        yield 'a member that is not read by a person' => ['scope#fr'];
+        yield 'a member nobody reads' => ['a_member_of_a_later_specification#fr'];
+        yield 'a tag written as Symfony writes a locale' => ['client_name#fr_CA'];
+        yield 'no tag' => ['client_name#'];
+        yield 'two tags' => ['client_name#fr#CA'];
+    }
+
+    /**
+     * RFC 7591 §2.2, decision 0061
+     */
+    #[Test]
+    public function aNameInMoreLanguagesThanAListHoldsIsRefused(): void
+    {
+        // Given
+        $members = [
+            'redirect_uris' => ['https://rp.example/cb'],
+        ];
+        foreach (range(1, ClientMetadataReader::MOST_VALUES + 1) as $language) {
+            $members['client_name#x-' . $language] = 'A name';
+        }
+
+        // Then
+        $this->expectException(InvalidClientMetadataException::class);
+        $this->expectExceptionMessageIs('The client "drawn" registers its client_name in 100 languages at most.');
+
+        // When
+        self::read($members);
+    }
+
+    private static function pageOf(ClientRegistration $registration, string $member, ?string $locale = null): ?ClientUri
+    {
+        $presentation = $locale === null ? $registration->presentation : $registration->presentation->in($locale);
 
         return match ($member) {
             'logo_uri' => $presentation->logoUri,

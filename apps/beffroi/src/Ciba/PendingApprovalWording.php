@@ -52,7 +52,7 @@ final readonly class PendingApprovalWording
                 ? $this->translator->trans(
                     'approval.notice.body',
                     [
-                        'client' => $approval->clientName,
+                        'client' => $approval->clientNameIn($locale),
                     ],
                     self::TRANSLATION_DOMAIN,
                     $locale,
@@ -60,7 +60,7 @@ final readonly class PendingApprovalWording
                 : $this->translator->trans(
                     'approval.notice.body_with_message',
                     [
-                        'client' => $approval->clientName,
+                        'client' => $approval->clientNameIn($locale),
                         'message' => $binding->value,
                     ],
                     self::TRANSLATION_DOMAIN,

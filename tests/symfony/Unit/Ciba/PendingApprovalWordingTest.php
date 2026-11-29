@@ -8,6 +8,7 @@ use App\Ciba\PendingApprovalWording;
 use Beffroi\Core\Tests\Fixture\Fixtures;
 use Beffroi\Oidc\Domain\Ciba\BindingMessage;
 use Beffroi\Oidc\Domain\Ciba\PendingApproval;
+use Beffroi\Oidc\Domain\Client\LanguageTagged;
 use DateTimeImmutable;
 use function json_encode;
 use const JSON_THROW_ON_ERROR;
@@ -53,6 +54,29 @@ final class PendingApprovalWordingTest extends TestCase
             'approval.notice.body_with_message{"client":"Payment terminal at the counter","message":"Payment of 42 euros"}@fr',
             self::wording()->body(self::approval(new BindingMessage('Payment of 42 euros')), 'fr'),
         );
+    }
+
+    /**
+     * RFC 7591 §2.2
+     */
+    #[Test]
+    public function theBodyNamesTheClientInTheLanguageOfThePerson(): void
+    {
+        // Given
+        $approval = new PendingApproval(
+            Fixtures::tenant(),
+            Uuid::v7(),
+            'Payment terminal at the counter',
+            null,
+            new DateTimeImmutable('2026-09-28T09:05:00+00:00'),
+            'https://id.acme.example/approvals',
+            new LanguageTagged('Payment terminal at the counter', [
+                'fr' => 'Terminal de paiement au comptoir',
+            ]),
+        );
+
+        // When / Then
+        static::assertSame('approval.notice.body{"client":"Terminal de paiement au comptoir"}@fr', self::wording()->body($approval, 'fr'));
     }
 
     private static function wording(): PendingApprovalWording

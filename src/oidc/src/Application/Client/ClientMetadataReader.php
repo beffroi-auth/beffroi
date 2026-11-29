@@ -7,12 +7,14 @@ namespace Beffroi\Oidc\Application\Client;
 use Beffroi\Core\Domain\Encoding\PlainText;
 use function array_any;
 use function array_diff;
+use function array_filter;
 use function array_find;
 use function array_keys;
 use function array_map;
 use function array_search;
 use function array_values;
 use function count;
+use function explode;
 use Beffroi\Core\Domain\Identity\Subject;
 use Beffroi\Core\Domain\Key\SignatureAlgorithmInterface;
 use Beffroi\Core\Exception\InvalidArgumentException as CoreInvalidArgumentException;
@@ -40,6 +42,8 @@ use Beffroi\Oidc\Domain\Client\ClientRegistration;
 use Beffroi\Oidc\Domain\Client\ClientUri;
 use Beffroi\Oidc\Domain\Client\GrantTypeName;
 use Beffroi\Oidc\Domain\Client\InitiateLoginUri;
+use Beffroi\Oidc\Domain\Client\LanguageTag;
+use Beffroi\Oidc\Domain\Client\LanguageTagged;
 use Beffroi\Oidc\Domain\Client\Metadata\ClientMetadata;
 use Beffroi\Oidc\Domain\Client\Metadata\GrantedMembers;
 use Beffroi\Oidc\Domain\Client\Metadata\NestedMembers;
@@ -80,6 +84,7 @@ use function is_bool;
 use function is_int;
 use function is_string;
 use function sprintf;
+use function strtolower;
 
 /**
  * RFC 7591 §2, OIDC Registration §2
@@ -100,6 +105,11 @@ final readonly class ClientMetadataReader
      * OIDC Registration §2, JARM §3, RFC 9701 §6
      */
     private const string DEFAULT_CONTENT_ENCRYPTION = 'A128CBC-HS256';
+
+    /**
+     * RFC 7591 §2.2: the members a client may register again under a language tag, as "client_name#fr".
+     */
+    private const array HUMAN_READABLE = ['client_name', 'client_uri', 'logo_uri', 'policy_uri', 'tos_uri'];
 
     private const array MEMBERS = [
         'client_name',
@@ -191,7 +201,25 @@ final readonly class ClientMetadataReader
      */
     public function unknownIn(ClientMetadata $metadata): array
     {
-        return array_values(array_diff($metadata->members(), self::MEMBERS));
+        return array_values(array_filter(
+            $metadata->members(),
+            static fn (string $member): bool => ! in_array($member, self::MEMBERS, true) && self::taggedOf($member) === null,
+        ));
+    }
+
+    /**
+     * RFC 7591 §2.2
+     *
+     * @return array{string, string}|null the member and its language tag
+     */
+    private static function taggedOf(string $member): ?array
+    {
+        $parts = explode('#', $member, 2);
+        if (count($parts) !== 2 || ! in_array($parts[0], self::HUMAN_READABLE, true) || ! LanguageTag::isWellFormed($parts[1])) {
+            return null;
+        }
+
+        return [$parts[0], $parts[1]];
     }
 
     /**
@@ -318,13 +346,93 @@ final readonly class ClientMetadataReader
     private function presentation(string $clientId, ClientMetadata $metadata, array $redirectUris): ClientPresentation
     {
         return new ClientPresentation(
-            $this->plainText($clientId, 'client_name', $metadata, self::MAX_NAME_LENGTH) ?? $clientId,
-            $this->page($clientId, 'client_uri', $metadata, $redirectUris),
-            $this->page($clientId, 'logo_uri', $metadata, $redirectUris),
-            $this->page($clientId, 'policy_uri', $metadata, $redirectUris),
-            $this->page($clientId, 'tos_uri', $metadata, $redirectUris),
+            new LanguageTagged(
+                $this->plainText($clientId, 'client_name', $metadata, self::MAX_NAME_LENGTH) ?? $clientId,
+                $this->tagged(
+                    $clientId,
+                    'client_name',
+                    $metadata,
+                    fn (string $tagged): ?string => $this->plainText($clientId, $tagged, $metadata, self::MAX_NAME_LENGTH),
+                ),
+            ),
+            $this->pages($clientId, 'client_uri', $metadata, $redirectUris),
+            $this->pages($clientId, 'logo_uri', $metadata, $redirectUris),
+            $this->pages($clientId, 'policy_uri', $metadata, $redirectUris),
+            $this->pages($clientId, 'tos_uri', $metadata, $redirectUris),
             $this->contacts($clientId, $metadata),
         );
+    }
+
+    /**
+     * @param list<RedirectUri> $redirectUris
+     *
+     * @throws UnreadableClientMetadataException
+     *
+     * @return LanguageTagged<ClientUri|null>
+     */
+    private function pages(string $clientId, string $member, ClientMetadata $metadata, array $redirectUris): LanguageTagged
+    {
+        return new LanguageTagged(
+            $this->page($clientId, $member, $metadata, $redirectUris),
+            $this->tagged(
+                $clientId,
+                $member,
+                $metadata,
+                fn (string $tagged): ?ClientUri => $this->page($clientId, $tagged, $metadata, $redirectUris),
+            ),
+        );
+    }
+
+    /**
+     * RFC 7591 §2.2
+     *
+     * Each "<member>#<tag>" read as its member is read; a value read as absent is no value in that language.
+     *
+     * @template T of string|ClientUri
+     *
+     * @param callable(string): (T|null) $read
+     *
+     * @throws UnreadableClientMetadataException
+     *
+     * @return array<string, T> keyed by tag
+     */
+    private function tagged(string $clientId, string $member, ClientMetadata $metadata, callable $read): array
+    {
+        $values = [];
+        $tags = [];
+        foreach ($metadata->members() as $name) {
+            $tagged = self::taggedOf($name);
+            if ($tagged === null || $tagged[0] !== $member || ! $metadata->has($name)) {
+                continue;
+            }
+            $tag = strtolower($tagged[1]);
+            if (in_array($tag, $tags, true)) {
+                throw new InvalidClientMetadataException(
+                    $name,
+                    $metadata->sourceOf($name),
+                    sprintf(
+                        'The client "%s" registers its %s in the language "%s" twice, a tag being compared without case (RFC 7591 section 2.2).',
+                        $clientId,
+                        $member,
+                        $tag,
+                    ),
+                );
+            }
+            $tags[] = $tag;
+            if (count($tags) > self::MOST_VALUES) {
+                throw new InvalidClientMetadataException(
+                    $name,
+                    $metadata->sourceOf($name),
+                    sprintf('The client "%s" registers its %s in %d languages at most.', $clientId, $member, self::MOST_VALUES),
+                );
+            }
+            $value = $read($name);
+            if ($value !== null) {
+                $values[$tag] = $value;
+            }
+        }
+
+        return $values;
     }
 
     /**

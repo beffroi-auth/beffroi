@@ -8,5 +8,5 @@
 
 {% block content %}
     {{ include('@Beffroi/account/back.html.twig') }}
-    <p data-answer="{{ approved ? 'approved' : 'denied' }}">{{ (approved ? 'approvals.answered.approved' : 'approvals.answered.denied')|trans_with_client(client.registration.presentation.name) }}</p>
+    <p data-answer="{{ approved ? 'approved' : 'denied' }}">{{ (approved ? 'approvals.answered.approved' : 'approvals.answered.denied')|trans_with_client(client.registration.presentation) }}</p>
 {% endblock %}

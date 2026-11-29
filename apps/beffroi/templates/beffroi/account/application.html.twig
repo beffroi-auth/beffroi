@@ -7,7 +7,7 @@
 
 {% set consent = holding.consent %}
 
-{% block title %}{{ consent.client.registration.presentation.name }}{% endblock %}
+{% block title %}{{ consent.client.registration.presentation|client_name }}{% endblock %}
 
 {% block action %}
     <form method="post" action="{{ path('beffroi_interaction_account_consents_revoke', {id: consent.id}) }}">

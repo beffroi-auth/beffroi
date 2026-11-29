@@ -224,6 +224,44 @@ final class ConsentPresentationTest extends BrowserTestCase
     }
 
     /**
+     * RFC 7591 §2.2
+     */
+    #[Test]
+    public function theConsentPageNamesTheClientInTheLanguageOfTheInteraction(): void
+    {
+        // Given
+        $clientId = $this->registerClient([
+            'client_name' => 'Invoices',
+            'client_name#fr' => 'Factures',
+        ]);
+
+        // When
+        $names = $this->consentPageOf($clientId, 'fr')->filter('main b[data-client-name]');
+
+        // Then
+        static::assertSame(['Factures'], $names->extract(['_text']));
+    }
+
+    /**
+     * RFC 7591 §2.2
+     */
+    #[Test]
+    public function theConsentPageShowsThePageTheClientRegisteredInTheLanguageOfTheInteraction(): void
+    {
+        // Given
+        $clientId = $this->registerClient([
+            'policy_uri' => self::POLICY_URI,
+            'policy_uri#fr' => 'https://rp.test/fr/confidentialite',
+        ]);
+
+        // When
+        $links = $this->consentPageOf($clientId, 'fr')->filter('a[data-client]');
+
+        // Then
+        static::assertSame(['https://rp.test/fr/confidentialite'], $links->extract(['href']));
+    }
+
+    /**
      * @param array<string, string> $members
      */
     private function registerClient(array $members): string
