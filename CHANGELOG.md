@@ -14,6 +14,15 @@ All notable changes to this project are documented in this file, in reverse chro
   `ClientRegistration::identityIsAssuredAt()` and `identityIsAssuredAtEveryRedirectUri()`, which say whether the
   redirect URI of a request assures the identity of the client (RFC 8252 section 8.6).
   `SharedIdentity::isSharedThrough()` reads it for an authorization request.
+- `beffroi/oidc`: a registration reads `introspection_signed_response_alg`, `introspection_encrypted_response_alg` and
+  `introspection_encrypted_response_enc` (RFC 9701 section 6), and the JWT introspection responses of that client are
+  signed with its algorithm, then encrypted to one of its keys when it registered an encryption, a nested JWT. An
+  `enc` without its `alg` is refused, and so is an `alg` without its `enc`, the A128CBC-HS256 the section defaults to
+  not being wired, as for the other documents. Left unnamed, the algorithm is the first the provider is wired with,
+  RS256 in the application, which is the default of section 6. The discovery document announces every algorithm the
+  tenant holds a key for under `introspection_signing_alg_values_supported`, where it announced the default one alone,
+  and `introspection_encryption_alg_values_supported` and `introspection_encryption_enc_values_supported` (section 7).
+  A client declared in the configuration takes the defaults.
 
 ### Changed
 
@@ -36,6 +45,9 @@ All notable changes to this project are documented in this file, in reverse chro
   keeps them under `redirect_uris`; one written by 0.1.0, which names a single `redirect_uri` with a port, is read as
   it is and needs no new registration. A profile registered by this client against a provider of 0.1.0 does not sign
   in there: that provider holds a confidential client to the port it registered, and the profile names none.
+- `beffroi/oidc`: `IntrospectionHandler` signs a JWT response through `ClientDocumentIssuer`, which takes the place of
+  its `JwsSignerInterface` and `SignatureAlgorithmsInterface` arguments; `ClientRegistration` takes the format of the
+  introspection responses as its last, optional argument, signed with the default algorithm when it is omitted.
 
 ### Deprecated
 
