@@ -36,6 +36,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use function array_map;
+use function ksort;
 use function implode;
 use function range;
 use function sprintf;
@@ -630,6 +631,175 @@ final class ClientMetadataReaderTest extends TestCase
         static::assertSame('ECDH-ES+A256KW', $registration->introspectionResponse->encryption?->algorithm->name());
         static::assertSame('A256GCM', $registration->introspectionResponse->encryption->method->name());
         static::assertTrue($registration->introspectionResponse->isSigned);
+    }
+
+    /**
+     * RFC 7591 §3.2.1, OIDC Registration §2
+     */
+    #[Test]
+    public function itSaysWhatItProvisionedForWhatTheClientDidNotRegister(): void
+    {
+        // Given
+        $metadata = self::registered([
+            'redirect_uris' => ['https://rp.example/cb'],
+        ]);
+
+        // When
+        $provisioned = Registrations::reader()->readWithWhatItProvisions('drawn', $metadata, true)->provisioned;
+
+        // Then
+        ksort($provisioned);
+        static::assertSame(
+            [
+                'application_type' => 'web',
+                'client_name' => 'drawn',
+                'grant_types' => ['authorization_code'],
+                'scope' => 'openid',
+                'subject_type' => 'public',
+                'token_endpoint_auth_method' => 'client_secret_basic',
+            ],
+            $provisioned,
+        );
+    }
+
+    /**
+     * RFC 7591 §3.2.1
+     */
+    #[Test]
+    public function itProvisionsNothingTheClientRegistered(): void
+    {
+        // Given
+        $metadata = self::registered([
+            'redirect_uris' => ['https://rp.example/cb'],
+            'application_type' => 'web',
+            'client_name' => 'Invoice reader',
+            'grant_types' => ['authorization_code'],
+            'scope' => 'openid profile',
+            'subject_type' => 'public',
+            'token_endpoint_auth_method' => 'client_secret_post',
+        ]);
+
+        // When
+        $provisioned = Registrations::reader()->readWithWhatItProvisions('drawn', $metadata, true)->provisioned;
+
+        // Then
+        static::assertSame([], $provisioned);
+    }
+
+    /**
+     * RFC 7591 §3.2.1, OIDC Registration §2
+     */
+    #[Test]
+    public function itProvisionsTheContentEncryptionItTakesForAnAlgorithmAlone(): void
+    {
+        // Given
+        $reader = Registrations::reader(contentEncryption: new JoseContentEncryptionAlgorithms([Algorithms::a256Gcm(), new A128CbcHs256()]));
+        $metadata = self::registered([
+            'redirect_uris' => ['https://rp.example/cb'],
+            'id_token_encrypted_response_alg' => 'ECDH-ES+A256KW',
+            'jwks_uri' => 'https://rp.example/jwks.json',
+        ]);
+
+        // When
+        $provisioned = $reader->readWithWhatItProvisions('drawn', $metadata, true)->provisioned;
+
+        // Then
+        static::assertSame('A128CBC-HS256', $provisioned['id_token_encrypted_response_enc'] ?? null);
+    }
+
+    /**
+     * RFC 7591 §3.2.1, RFC 7592 §2.2
+     */
+    #[Test]
+    public function itProvisionsNoAlgorithmTheClientLeftUnnamed(): void
+    {
+        // Given
+        $metadata = self::registered([
+            'redirect_uris' => ['https://rp.example/cb'],
+        ]);
+
+        // When
+        $provisioned = Registrations::reader()->readWithWhatItProvisions('drawn', $metadata, true)->provisioned;
+
+        // Then
+        static::assertArrayNotHasKey('id_token_signed_response_alg', $provisioned);
+    }
+
+    /**
+     * RFC 7591 §3.2.1, decision 0043
+     */
+    #[Test]
+    public function itProvisionsNoMemberOfTheProvider(): void
+    {
+        // Given
+        $metadata = self::registered([
+            'redirect_uris' => ['https://rp.example/cb'],
+        ]);
+
+        // When
+        $provisioned = Registrations::reader()->readWithWhatItProvisions('drawn', $metadata, true)->provisioned;
+
+        // Then
+        static::assertArrayNotHasKey('access_token_format', $provisioned);
+    }
+
+    /**
+     * RFC 7591 §5
+     *
+     * @param array<string, mixed> $members
+     * @param list<string> $unshown
+     */
+    #[Test]
+    #[DataProvider('providePagesShownOrNot')]
+    public function itNamesThePagesAClientRegistersItselfThatItDoesNotShow(array $members, array $unshown): void
+    {
+        // When
+        $named = Registrations::reader()->unshownPagesIn('drawn', self::registered([
+            'redirect_uris' => ['https://rp.example/cb'],
+            ...$members,
+        ]));
+
+        // Then
+        static::assertSame($unshown, $named);
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>, list<string>}>
+     */
+    public static function providePagesShownOrNot(): iterable
+    {
+        yield 'a logo on another host' => [['logo_uri' => 'https://cdn.example/logo.png'], ['logo_uri']];
+        yield 'a policy on the host of a redirect URI' => [['policy_uri' => 'https://rp.example/policy'], []];
+        yield 'two pages off, one on' => [
+            [
+                'client_uri' => 'https://elsewhere.example/',
+                'tos_uri' => 'https://rp.example/tos',
+                'policy_uri' => 'https://elsewhere.example/policy',
+            ],
+            ['client_uri', 'policy_uri'],
+        ];
+        yield 'no page' => [[], []];
+    }
+
+    /**
+     * RFC 7591 §2.3, §5
+     */
+    #[Test]
+    public function aPageAnAuthorityAttestsOffTheHostsIsNotNamed(): void
+    {
+        // Given
+        $metadata = new ClientMetadata([
+            new AttestedMembers([
+                'logo_uri' => 'https://cdn.example/logo.png',
+            ]),
+            new RegisteredMembers([
+                'redirect_uris' => ['https://rp.example/cb'],
+            ]),
+            new SpecifiedDefaults(),
+        ]);
+
+        // When / Then
+        static::assertSame([], Registrations::reader()->unshownPagesIn('drawn', $metadata));
     }
 
     /**

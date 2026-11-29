@@ -20,7 +20,9 @@ use Beffroi\Oidc\Exception\UnauthorizedClientConfigurationException;
 use Beffroi\Oidc\Port\ClientConfigurationEndpointInterface;
 use Beffroi\Oidc\Port\RenewedRegistrationStoreInterface;
 use LogicException;
+use Beffroi\Oidc\Application\Client\ClientMetadataReader;
 use Beffroi\Oidc\Tests\Fixture\Endpoints;
+use Beffroi\Oidc\Tests\Fixture\Registrations;
 use Beffroi\Oidc\Tests\Fixture\Secrets;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -44,19 +46,9 @@ final class ClientConfigurationReaderTest extends TestCase
     protected function setUp(): void
     {
         $this->tenant = Fixtures::tenant();
-        $this->clients = new InMemoryClientStore();
-        $this->clients->save(new ClientRecord(
-            Uuid::v7(),
-            $this->tenant,
-            self::CLIENT_ID,
-            [
-                'redirect_uris' => ['https://rp.example/cb'],
-            ],
-            [],
-            new HashedClientSecret(new PasswordHash(new Argon2id(), 'the-hash-of-what-was-answered-once')),
-            DrawnSecret::digestOf(self::TOKEN),
-            Fixtures::now(),
-        ));
+        $this->keep([
+            'redirect_uris' => ['https://rp.example/cb'],
+        ]);
     }
 
     #[Test]
@@ -78,6 +70,41 @@ final class ClientConfigurationReaderTest extends TestCase
             ],
             $parameters,
         );
+    }
+
+    /**
+     * RFC 7592 §3, RFC 7591 §3.2.1
+     */
+    #[Test]
+    public function aReadAnswersWhatTheProviderProvisionedForWhatTheClientLeftOut(): void
+    {
+        // When
+        $response = $this->read('Bearer ' . self::TOKEN, reader: Registrations::reader());
+
+        // Then
+        $parameters = $response->parameters();
+        static::assertSame(['authorization_code'], $parameters['grant_types'] ?? null);
+        static::assertSame('client_secret_basic', $parameters['token_endpoint_auth_method'] ?? null);
+        static::assertSame(self::CLIENT_ID, $parameters['client_name'] ?? null);
+    }
+
+    /**
+     * RFC 7592 §3
+     */
+    #[Test]
+    public function aRowTheReaderRefusesIsAnsweredAsItIsKept(): void
+    {
+        // Given
+        $this->keep([
+            'redirect_uris' => ['https://rp.example/cb'],
+            'a_member_of_a_later_specification' => 'anything',
+        ]);
+
+        // When
+        $response = $this->read('Bearer ' . self::TOKEN, reader: Registrations::reader());
+
+        // Then
+        static::assertSame([], $response->provisioned);
     }
 
     #[Test]
@@ -255,12 +282,31 @@ final class ClientConfigurationReaderTest extends TestCase
         )->read($this->tenant, self::CLIENT_ID, 'Bearer ' . self::TOKEN);
     }
 
-    private function read(?string $header, ?RenewedRegistrationStoreInterface $store = null): ClientInformationResponse
+    private function read(?string $header, ?RenewedRegistrationStoreInterface $store = null, ?ClientMetadataReader $reader = null): ClientInformationResponse
     {
         return new ClientConfigurationReader(
             new ClientConfigurationAccess($this->clients),
             new Endpoints(),
             new RegistrationAccessTokenRenewal(Secrets::drawer(), $store ?? $this->clients),
+            $reader,
         )->read($this->tenant, self::CLIENT_ID, $header);
+    }
+
+    /**
+     * @param array<string, mixed> $metadata
+     */
+    private function keep(array $metadata): void
+    {
+        $this->clients = new InMemoryClientStore();
+        $this->clients->save(new ClientRecord(
+            Uuid::v7(),
+            $this->tenant,
+            self::CLIENT_ID,
+            $metadata,
+            [],
+            new HashedClientSecret(new PasswordHash(new Argon2id(), 'the-hash-of-what-was-answered-once')),
+            DrawnSecret::digestOf(self::TOKEN),
+            Fixtures::now(),
+        ));
     }
 }

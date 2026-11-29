@@ -90,7 +90,7 @@ final readonly class ClientConfigurationReplacement
             $this->clients->save($record);
         }
 
-        return new ClientInformationResponse(ClientInformationResponse::INFORMED, $record, $endpoint, $kept->drawnSecret, $token);
+        return new ClientInformationResponse(ClientInformationResponse::INFORMED, $record, $endpoint, $kept->drawnSecret, $token, $kept->provisioned);
     }
 
     /**

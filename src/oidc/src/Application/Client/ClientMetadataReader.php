@@ -47,6 +47,7 @@ use Beffroi\Oidc\Domain\Client\LanguageTag;
 use Beffroi\Oidc\Domain\Client\LanguageTagged;
 use Beffroi\Oidc\Domain\Client\Metadata\ClientMetadata;
 use Beffroi\Oidc\Domain\Client\Metadata\GrantedMembers;
+use Beffroi\Oidc\Domain\Client\Metadata\MembersOfTheDeployment;
 use Beffroi\Oidc\Domain\Client\Metadata\NestedMembers;
 use Beffroi\Oidc\Domain\Client\RedirectUri;
 use Beffroi\Oidc\Domain\Client\RequestUri;
@@ -101,6 +102,8 @@ final readonly class ClientMetadataReader
     public const int MAX_NAME_LENGTH = 100;
 
     public const int MOST_VALUES = 100;
+
+    private const array PAGES = ['client_uri', 'logo_uri', 'policy_uri', 'tos_uri'];
 
     /**
      * OIDC Registration §2, JARM §3, RFC 9701 §6
@@ -228,6 +231,17 @@ final readonly class ClientMetadataReader
      */
     public function read(string $clientId, ClientMetadata $metadata, bool $secretIsHeld = false): ClientRegistration
     {
+        return $this->readWithWhatItProvisions($clientId, $metadata, $secretIsHeld)->registration;
+    }
+
+    /**
+     * RFC 7591 §3.2.1, RFC 7592 §3
+     *
+     * @throws UnreadableClientMetadataException
+     */
+    public function readWithWhatItProvisions(string $clientId, ClientMetadata $metadata, bool $secretIsHeld = false): ProvisionedRegistration
+    {
+        $provisioned = new ProvisionedMembers();
         $unknown = $this->unknownIn($metadata);
         if ($unknown !== []) {
             throw new InvalidClientMetadataException(
@@ -237,7 +251,7 @@ final readonly class ClientMetadataReader
             );
         }
 
-        $method = $this->authenticationMethodOf($clientId, $metadata);
+        $method = $this->method($clientId, $metadata, $provisioned);
         $redirectUris = $this->redirectUris($clientId, 'redirect_uris', $metadata);
         $grantTypes = $this->grantTypes($clientId, $metadata);
         $tokenExchange = $this->tokenExchange($clientId, $metadata);
@@ -252,13 +266,13 @@ final readonly class ClientMetadataReader
 
         $idToken = ResponseFormat::signed(
             $this->algorithm($clientId, 'id_token_signed_response_alg', $metadata),
-            $this->encryption($clientId, 'id_token', $metadata),
+            $this->encryption($clientId, 'id_token', $metadata, $provisioned),
         );
         $authorizationResponse = ResponseFormat::signed(
             $this->algorithm($clientId, 'authorization_signed_response_alg', $metadata),
-            $this->encryption($clientId, 'authorization', $metadata),
+            $this->encryption($clientId, 'authorization', $metadata, $provisioned),
         );
-        $userInfoEncryption = $this->encryption($clientId, 'userinfo', $metadata);
+        $userInfoEncryption = $this->encryption($clientId, 'userinfo', $metadata, $provisioned);
         $userInfo = $metadata->has('userinfo_signed_response_alg')
             ? ResponseFormat::signed($this->algorithm($clientId, 'userinfo_signed_response_alg', $metadata), $userInfoEncryption)
             : ResponseFormat::unsigned($userInfoEncryption);
@@ -267,26 +281,26 @@ final readonly class ClientMetadataReader
             $metadata->has('introspection_signed_response_alg')
                 ? $this->algorithm($clientId, 'introspection_signed_response_alg', $metadata)
                 : null,
-            $this->encryption($clientId, 'introspection', $metadata),
+            $this->encryption($clientId, 'introspection', $metadata, $provisioned),
         );
 
         $jwks = $this->jwks($clientId, $metadata);
         $this->flag($clientId, 'require_auth_time', $metadata);
         // A request object is read whatever it is encrypted with (OIDC Registration §2): this is checked, not kept.
-        $this->encryptionUnder($clientId, 'request_object_encryption_alg', 'request_object_encryption_enc', $metadata);
+        $this->encryptionUnder($clientId, 'request_object_encryption_alg', 'request_object_encryption_enc', $metadata, $provisioned);
         $this->flag($clientId, 'backchannel_user_code_parameter', $metadata);
 
         try {
             $registration = new ClientRegistration(
                 $clientId,
-                $this->presentation($clientId, $metadata, $redirectUris),
+                $this->presentation($clientId, $metadata, $redirectUris, $provisioned),
                 $method,
                 $secretIsHeld,
                 $redirectUris,
-                $this->accessTokenShape($clientId, $metadata),
+                $this->accessTokenShape($clientId, $metadata, $provisioned),
                 $this->redirectUris($clientId, 'post_logout_redirect_uris', $metadata),
                 $grantTypes,
-                $this->scopes($clientId, $metadata),
+                $this->scopes($clientId, $metadata, $provisioned),
                 $this->flag($clientId, 'requires_consent', $metadata, true),
                 $idToken,
                 $this->flag($clientId, 'requires_pkce', $metadata, true),
@@ -311,14 +325,14 @@ final readonly class ClientMetadataReader
                 $this->mayAct($clientId, $metadata),
                 $this->authorizationDetailsTypes($clientId, $metadata),
                 $this->certificateBoundTokens($clientId, $metadata),
-                $this->subjectType($clientId, $metadata),
+                $this->subjectType($clientId, $metadata, $provisioned),
                 $this->clientUri($clientId, 'sector_identifier_uri', $metadata),
                 $this->initiateLoginUri($clientId, $metadata),
                 $this->plainText($clientId, 'software_id', $metadata, PlainText::MAX_LENGTH),
                 $this->plainText($clientId, 'software_version', $metadata, PlainText::MAX_LENGTH),
                 $this->flag($clientId, 'dpop_bound_access_tokens', $metadata),
                 $introspectionResponse,
-                $this->applicationType($clientId, $metadata),
+                $this->applicationType($clientId, $metadata, $provisioned),
                 $this->assertionSigningAlgorithm($clientId, $metadata),
                 $this->defaultMaxAge($clientId, $metadata),
                 $this->defaultAcrValues($clientId, $metadata),
@@ -337,14 +351,17 @@ final readonly class ClientMetadataReader
         }
         $this->assertSignable($registration);
         $this->subjects->assertAssignable($registration);
+        foreach ($metadata->provisioned() as $member => $value) {
+            $provisioned->record($member, $value);
+        }
 
-        return $registration;
+        return new ProvisionedRegistration($registration, MembersOfTheDeployment::without($provisioned->members()));
     }
 
     /**
      * @param list<RedirectUri> $redirectUris
      */
-    private function presentation(string $clientId, ClientMetadata $metadata, array $redirectUris): ClientPresentation
+    private function presentation(string $clientId, ClientMetadata $metadata, array $redirectUris, ProvisionedMembers $provisioned): ClientPresentation
     {
         [$name, $names] = $this->variants($clientId, 'client_name', $metadata, function (string $variant) use ($clientId, $metadata): ?string {
             $name = $this->plainText($clientId, $variant, $metadata, self::MAX_NAME_LENGTH);
@@ -358,9 +375,12 @@ final readonly class ClientMetadataReader
 
             return $name;
         });
+        if ($name === null) {
+            $provisioned->record('client_name', $name = $clientId);
+        }
 
         return new ClientPresentation(
-            new LanguageTagged($name ?? $clientId, $names),
+            new LanguageTagged($name, $names),
             $this->pages($clientId, 'client_uri', $metadata, $redirectUris),
             $this->pages($clientId, 'logo_uri', $metadata, $redirectUris),
             $this->pages($clientId, 'policy_uri', $metadata, $redirectUris),
@@ -510,18 +530,54 @@ final readonly class ClientMetadataReader
     private function page(string $clientId, string $member, ClientMetadata $metadata, array $redirectUris): ?ClientUri
     {
         $uri = $this->clientUri($clientId, $member, $metadata);
-        if ($uri === null || ! $metadata->isSelfAsserted($member)) {
-            return $uri;
-        }
 
-        return array_any($redirectUris, static fn (RedirectUri $redirectUri): bool => $redirectUri->sharesTheHostOf($uri)) ? $uri : null;
+        return $uri === null || self::isShown($member, $uri, $metadata, $redirectUris) ? $uri : null;
     }
 
-    private function scopes(string $clientId, ClientMetadata $metadata): Scopes
+    /**
+     * RFC 7591 §5
+     *
+     * @throws UnreadableClientMetadataException when a redirect URI does not read
+     *
+     * @return list<string> the pages the client registers itself that are read as absent
+     */
+    public function unshownPagesIn(string $clientId, ClientMetadata $metadata): array
+    {
+        $redirectUris = $this->redirectUris($clientId, 'redirect_uris', $metadata);
+        $unshown = [];
+        foreach (self::PAGES as $member) {
+            try {
+                $uri = $this->clientUri($clientId, $member, $metadata);
+            } catch (UnreadableClientMetadataException) {
+                // The reading of the registration refuses it with its reason.
+                continue;
+            }
+            if ($uri !== null && ! self::isShown($member, $uri, $metadata, $redirectUris)) {
+                $unshown[] = $member;
+            }
+        }
+
+        return $unshown;
+    }
+
+    /**
+     * @param list<RedirectUri> $redirectUris
+     */
+    private static function isShown(string $member, ClientUri $uri, ClientMetadata $metadata, array $redirectUris): bool
+    {
+        return (
+            ! $metadata->isSelfAsserted($member) || array_any($redirectUris, static fn (RedirectUri $redirectUri): bool => $redirectUri->sharesTheHostOf($uri))
+        );
+    }
+
+    private function scopes(string $clientId, ClientMetadata $metadata, ProvisionedMembers $provisioned): Scopes
     {
         $scope = $this->text($clientId, 'scope', $metadata);
         if ($scope === null) {
-            return new Scopes([Scope::openid()]);
+            $scopes = new Scopes([Scope::openid()]);
+            $provisioned->record('scope', (string) $scopes);
+
+            return $scopes;
         }
 
         try {
@@ -601,13 +657,15 @@ final readonly class ClientMetadataReader
     /**
      * @return non-empty-string|null
      */
-    private function subjectType(string $clientId, ClientMetadata $metadata): ?string
+    private function subjectType(string $clientId, ClientMetadata $metadata, ProvisionedMembers $provisioned): ?string
     {
         $name = $this->text($clientId, 'subject_type', $metadata);
+        $assigned = $this->subjects->assignedSubjectTypes();
         if ($name === null) {
+            $provisioned->record('subject_type', $assigned[0]);
+
             return null;
         }
-        $assigned = $this->subjects->assignedSubjectTypes();
         if (! in_array($name, $assigned, true)) {
             throw $this->oneOf($clientId, 'subject_type', $metadata, $assigned);
         }
@@ -615,6 +673,10 @@ final readonly class ClientMetadataReader
         return $name;
     }
 
+    /**
+     * An algorithm left unnamed is the deployment's to hold a key for, never the client's: it is not provisioned, which a
+     * replacement would send back as the client's own (RegistrationSignedWithHeldKeys).
+     */
     private function algorithm(string $clientId, string $option, ClientMetadata $metadata): SignatureAlgorithmInterface
     {
         $name = $this->text($clientId, $option, $metadata);
@@ -628,9 +690,9 @@ final readonly class ClientMetadataReader
         }
     }
 
-    private function encryption(string $clientId, string $prefix, ClientMetadata $metadata): ?ResponseEncryption
+    private function encryption(string $clientId, string $prefix, ClientMetadata $metadata, ProvisionedMembers $provisioned): ?ResponseEncryption
     {
-        return $this->encryptionUnder($clientId, $prefix . '_encrypted_response_alg', $prefix . '_encrypted_response_enc', $metadata);
+        return $this->encryptionUnder($clientId, $prefix . '_encrypted_response_alg', $prefix . '_encrypted_response_enc', $metadata, $provisioned);
     }
 
     /**
@@ -639,8 +701,13 @@ final readonly class ClientMetadataReader
      * The response documents and the request objects alike: an "enc" needs its "alg", and an "alg" alone takes the
      * default "enc" its section names, when the provider is wired with it.
      */
-    private function encryptionUnder(string $clientId, string $algorithmOption, string $methodOption, ClientMetadata $metadata): ?ResponseEncryption
-    {
+    private function encryptionUnder(
+        string $clientId,
+        string $algorithmOption,
+        string $methodOption,
+        ClientMetadata $metadata,
+        ProvisionedMembers $provisioned,
+    ): ?ResponseEncryption {
         $algorithmName = $this->text($clientId, $algorithmOption, $metadata);
         $registeredMethod = $this->text($clientId, $methodOption, $metadata);
         if ($algorithmName === null && $registeredMethod === null) {
@@ -684,6 +751,10 @@ final readonly class ClientMetadataReader
                 ),
                 $exception,
             );
+        }
+
+        if ($registeredMethod === null) {
+            $provisioned->record($methodOption, $method->name());
         }
 
         return new ResponseEncryption($algorithm, $method);
@@ -782,9 +853,17 @@ final readonly class ClientMetadataReader
      */
     public function authenticationMethodOf(string $clientId, ClientMetadata $metadata): ClientAuthenticationMethodInterface
     {
+        return $this->method($clientId, $metadata, new ProvisionedMembers());
+    }
+
+    /**
+     * @throws UnreadableClientMetadataException
+     */
+    private function method(string $clientId, ClientMetadata $metadata, ProvisionedMembers $provisioned): ClientAuthenticationMethodInterface
+    {
         $wired = $this->methods->clientAuthenticationMethods();
 
-        return $this->named($clientId, 'token_endpoint_auth_method', $metadata, $wired, MethodNames::of($wired));
+        return $this->named($clientId, 'token_endpoint_auth_method', $metadata, $wired, MethodNames::of($wired), $provisioned);
     }
 
     /**
@@ -792,7 +871,7 @@ final readonly class ClientMetadataReader
      *
      * @throws UnreadableClientMetadataException
      */
-    private function applicationType(string $clientId, ClientMetadata $metadata): ApplicationTypeInterface
+    private function applicationType(string $clientId, ClientMetadata $metadata, ProvisionedMembers $provisioned): ApplicationTypeInterface
     {
         $types = ApplicationTypes::all();
 
@@ -802,6 +881,7 @@ final readonly class ClientMetadataReader
             $metadata,
             $types,
             array_map(static fn (ApplicationTypeInterface $type): string => $type->name(), $types),
+            $provisioned,
         );
     }
 
@@ -833,11 +913,11 @@ final readonly class ClientMetadataReader
         );
     }
 
-    private function accessTokenShape(string $clientId, ClientMetadata $metadata): AccessTokenShapeInterface
+    private function accessTokenShape(string $clientId, ClientMetadata $metadata, ?ProvisionedMembers $provisioned = null): AccessTokenShapeInterface
     {
         $wired = $this->shapes->servedAccessTokenShapes();
 
-        return $this->named($clientId, 'access_token_format', $metadata, $wired, ShapeNames::of($wired));
+        return $this->named($clientId, 'access_token_format', $metadata, $wired, ShapeNames::of($wired), $provisioned);
     }
 
     /**
@@ -852,10 +932,18 @@ final readonly class ClientMetadataReader
      *
      * @return T
      */
-    private function named(string $clientId, string $option, ClientMetadata $metadata, array $wired, array $names): object
-    {
+    private function named(
+        string $clientId,
+        string $option,
+        ClientMetadata $metadata,
+        array $wired,
+        array $names,
+        ?ProvisionedMembers $provisioned = null,
+    ): object {
         $name = $this->text($clientId, $option, $metadata);
         if ($name === null) {
+            $provisioned?->record($option, $names[0]);
+
             return $wired[0];
         }
         $at = array_search($name, $names, true);

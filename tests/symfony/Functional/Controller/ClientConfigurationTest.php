@@ -9,6 +9,7 @@ use Beffroi\Oidc\Domain\Secret\DrawnSecret;
 use Beffroi\Oidc\Port\ClientRepositoryInterface;
 use Beffroi\Oidc\Port\InitialAccessTokenRepositoryInterface;
 use function json_encode;
+use function ksort;
 use const JSON_THROW_ON_ERROR;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -68,6 +69,21 @@ final class ClientConfigurationTest extends BrowserTestCase
     }
 
     /**
+     * RFC 7592 §3, RFC 7591 §3.2.1
+     */
+    #[Test]
+    public function aReadAnswersWhatTheRegistrationAnswered(): void
+    {
+        // When
+        $this->send('GET');
+
+        // Then
+        $response = $this->browser->getResponse();
+        static::assertSame(Response::HTTP_OK, $response->getStatusCode(), self::string($response->getContent()));
+        static::assertSame(self::answeredMembers($this->registered), self::answeredMembers(self::json($response)));
+    }
+
+    /**
      * RFC 7592 §2.1, §3
      */
     #[Test]
@@ -123,6 +139,30 @@ final class ClientConfigurationTest extends BrowserTestCase
 
         // Then
         static::assertSame(Response::HTTP_OK, $this->browser->getResponse()->getStatusCode());
+    }
+
+    /**
+     * RFC 7592 §2.2, RFC 7591 §3.2.1
+     */
+    #[Test]
+    public function aClientThatSendsBackWhatItWasAnsweredIsRegisteredTheSame(): void
+    {
+        // Given
+        $sentBack = $this->registered;
+        unset(
+            $sentBack['registration_access_token'],
+            $sentBack['registration_client_uri'],
+            $sentBack['client_secret_expires_at'],
+            $sentBack['client_id_issued_at'],
+        );
+
+        // When
+        $this->send('PUT', $sentBack);
+
+        // Then
+        $response = $this->browser->getResponse();
+        static::assertSame(Response::HTTP_OK, $response->getStatusCode(), self::string($response->getContent()));
+        static::assertSame(self::answeredMembers($this->registered), self::answeredMembers(self::json($response)));
     }
 
     #[Test]
@@ -195,7 +235,7 @@ final class ClientConfigurationTest extends BrowserTestCase
         // Then
         $response = $this->browser->getResponse();
         static::assertSame(Response::HTTP_OK, $response->getStatusCode(), self::string($response->getContent()));
-        static::assertArrayNotHasKey('client_name', self::json($response));
+        static::assertSame($clientId, self::json($response)['client_name'] ?? null);
         self::reload();
         $client = self::service('test.beffroi.clients', ClientRepositoryInterface::class)->findByClientId(self::tenant(), $clientId);
         static::assertSame($clientId, $client?->registration->presentation->name);
@@ -452,6 +492,21 @@ final class ClientConfigurationTest extends BrowserTestCase
 
         // Then
         static::assertSame(Response::HTTP_OK, $this->browser->getResponse()->getStatusCode());
+    }
+
+    /**
+     * What a registration answers of the client, without what is drawn or dated for one answer only.
+     *
+     * @param array<string, mixed> $answered
+     *
+     * @return array<string, mixed>
+     */
+    private static function answeredMembers(array $answered): array
+    {
+        unset($answered['client_secret'], $answered['client_secret_expires_at'], $answered['registration_access_token']);
+        ksort($answered);
+
+        return $answered;
     }
 
     private function anotherClient(): string

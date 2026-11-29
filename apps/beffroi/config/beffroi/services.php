@@ -1850,7 +1850,10 @@ return static function (ContainerConfigurator $container): void {
     $services->set(ClientRegistrationHandler::class);
     $services->set(ClientConfigurationAccess::class);
     $services->set(RegistrationAccessTokenRenewal::class);
-    $services->set(ClientConfigurationReader::class)->arg('$renewal', service(RegistrationAccessTokenRenewal::class));
+    $services->set(ClientConfigurationReader::class)->args([
+        '$renewal' => service(RegistrationAccessTokenRenewal::class),
+        '$reader' => service(ClientMetadataReader::class),
+    ]);
     $services->set(ClientConfigurationReplacement::class)->arg('$renewal', service(RegistrationAccessTokenRenewal::class));
     $services->set(ClientConfigurationRemoval::class);
     $services->set(RegisteredClientRemoval::class);

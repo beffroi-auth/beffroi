@@ -27,6 +27,9 @@ final readonly class ClientInformationResponse
 
     private const int NEVER = 0;
 
+    /**
+     * @param array<string, mixed> $provisioned what the provider took for the members the client left out
+     */
     public function __construct(
         public int $statusCode,
         public ClientRecord $record,
@@ -35,12 +38,14 @@ final readonly class ClientInformationResponse
         public ?string $secret = null,
         #[SensitiveParameter]
         public ?string $registrationAccessToken = null,
+        public array $provisioned = [],
     ) {
     }
 
     /**
-     * What the policy wrote is answered with what the client registered (RFC 7591 §3.2.1), the members of the provider
-     * excepted, which a client would send back to replace itself and be refused (RFC 7592 §2.2).
+     * What the policy wrote, and what the provider took for the members the client left out, are answered with what the
+     * client registered (RFC 7591 §3.2.1), the members of the provider excepted, which a client would send back to
+     * replace itself and be refused (RFC 7592 §2.2).
      *
      * @return array<string, mixed>
      */
@@ -61,6 +66,11 @@ final readonly class ClientInformationResponse
         }
         $parameters['registration_client_uri'] = $this->registrationClientUri;
 
-        return $parameters + $this->record->metadata + MembersOfTheDeployment::without($this->record->assigned);
+        return (
+            $parameters
+            + $this->record->metadata
+            + MembersOfTheDeployment::without($this->record->assigned)
+            + MembersOfTheDeployment::without($this->provisioned)
+        );
     }
 }

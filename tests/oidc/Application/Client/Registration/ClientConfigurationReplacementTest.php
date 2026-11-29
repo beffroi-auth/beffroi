@@ -177,6 +177,25 @@ final class ClientConfigurationReplacementTest extends TestCase
     }
 
     /**
+     * RFC 7592 §2.2, §3
+     */
+    #[Test]
+    public function aReplacementAnswersWhatTheProviderProvisionedForWhatItLeftOut(): void
+    {
+        // Given
+        $this->register();
+
+        // When
+        $response = $this->replace([
+            'client_id' => self::CLIENT_ID,
+            'redirect_uris' => ['https://rp.example/cb'],
+        ]);
+
+        // Then
+        static::assertSame(self::CLIENT_ID, $response->parameters()['client_name'] ?? null);
+    }
+
+    /**
      * RFC 7592 §2.2
      */
     #[Test]
