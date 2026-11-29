@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Beffroi\Core\Tests\Application\Identity;
 
+use Beffroi\Core\Tests\Fixture\RecordingCredentialChangeNotifier;
+use Beffroi\Core\Tests\Fixture\ChannelChangeNotices;
 use function array_map;
 use function str_repeat;
 use Beffroi\Core\Application\Identity\FederatedDomains;
@@ -107,6 +109,8 @@ final class JustInTimeProvisioningTest extends TestCase
 
     private InMemoryGroupMembershipRepository $memberships;
 
+    private RecordingCredentialChangeNotifier $notifier;
+
     protected function setUp(): void
     {
         $this->tenant = Fixtures::tenant();
@@ -127,9 +131,11 @@ final class JustInTimeProvisioningTest extends TestCase
             new SymfonyUuidGenerator(),
             $this->clock,
             new FixedClaims(),
+            ChannelChangeNotices::recordedBy(),
         );
         $this->linker = new IdentityLinker($this->identities, new SymfonyUuidGenerator(), $this->clock);
         $this->memberships = new InMemoryGroupMembershipRepository();
+        $this->notifier = new RecordingCredentialChangeNotifier();
         $this->provisioning = $this->provisioningDrawing(new SymfonyUuidGenerator());
     }
 
@@ -250,6 +256,54 @@ final class JustInTimeProvisioningTest extends TestCase
             ],
             $this->identities->of($alice)[0]->claims,
         );
+    }
+
+    /**
+     * Decision 0049, decision 0066, CNIL délibération n° 2022-100 point 55
+     */
+    #[Test]
+    public function anAddressTheProviderRewritesAtASignInIsToldToTheOneItReplaced(): void
+    {
+        // Given
+        $this->signIn();
+
+        // When
+        $this->signIn('alice.liddell@acme.example');
+
+        // Then
+        static::assertSame([self::ADDRESS], $this->notifier->replacedValues());
+    }
+
+    /**
+     * Decision 0049, RFC 5321 §2.4
+     */
+    #[Test]
+    public function aSignInThatWritesTheAddressWithOtherCapitalsTellsNothing(): void
+    {
+        // Given
+        $this->signIn();
+
+        // When
+        $this->signIn('Alice@Acme.example');
+
+        // Then
+        static::assertSame([[], []], [$this->notifier->told, $this->notifier->toldTheReplaced]);
+    }
+
+    /**
+     * Decision 0049
+     */
+    #[Test]
+    public function aSignInThatWritesTheAddressAsItWasTellsNothing(): void
+    {
+        // Given
+        $this->signIn();
+
+        // When
+        $this->signIn();
+
+        // Then
+        static::assertSame([[], []], [$this->notifier->told, $this->notifier->toldTheReplaced]);
     }
 
     /**
@@ -1270,6 +1324,7 @@ final class JustInTimeProvisioningTest extends TestCase
             $uuids,
             new UpstreamMemberships($this->memberships, $memberships ?? $this->memberships, new SymfonyUuidGenerator(), $this->clock),
             $reserved ?? new ReservedUsernamesOfARecord(),
+            ChannelChangeNotices::recordedBy($this->notifier),
         );
     }
 

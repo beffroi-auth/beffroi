@@ -8,6 +8,7 @@ use Beffroi\Core\Application\Group\MembershipAlreadyHeldException;
 use Beffroi\Core\Domain\Author\AnUpstreamProvider;
 use Beffroi\Core\Application\Group\UpstreamMembershipChange;
 use Beffroi\Core\Application\Group\UpstreamMemberships;
+use Beffroi\Core\Application\Notification\ChannelChangeNotice;
 use Beffroi\Core\Domain\Event\PersonProvisioned;
 use Beffroi\Core\Domain\Event\GroupMembershipAdded;
 use Beffroi\Core\Domain\Event\GroupMembershipRemoved;
@@ -20,6 +21,7 @@ use Beffroi\Core\Domain\Identity\Subject;
 use Beffroi\Core\Domain\Identity\UpstreamProvider;
 use Beffroi\Core\Domain\Identity\User;
 use Beffroi\Core\Domain\Precis\UsernameCaseMapped;
+use Beffroi\Core\Domain\Notification\ChannelSnapshot;
 use Beffroi\Core\Domain\Session\RequestContext;
 use Beffroi\Core\Domain\Tenant\Tenant;
 use Beffroi\Core\Exception\InvalidArgumentException;
@@ -51,6 +53,7 @@ final readonly class JustInTimeProvisioning
         private UuidGeneratorInterface $uuids,
         private UpstreamMemberships $memberships,
         private ReservedUsernamesInterface $reservedUsernames,
+        private ChannelChangeNotice $channelChanges,
     ) {
     }
 
@@ -108,6 +111,7 @@ final readonly class JustInTimeProvisioning
             $this->assertNobodyIsNamed($tenant, $email, $user);
         }
         $author = $groups === null ? null : $provider->author;
+        $channels = ChannelSnapshot::of($user);
         $now = $this->clock->now();
         try {
             $change = $this->writes->atomically(function () use (
@@ -145,6 +149,7 @@ final readonly class JustInTimeProvisioning
             throw new UpstreamProvisioningRefusedException(UpstreamProvisioningRefusalReason::MembershipWrittenMeanwhile);
         }
         $this->announceMemberships($user, $author, $change, $context);
+        $this->channelChanges->tell($channels, $user, $now);
 
         return $user;
     }
