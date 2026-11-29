@@ -141,6 +141,8 @@ final readonly class ClientMetadataReader
         'jwks',
         'jwks_uri',
         'request_object_signing_alg',
+        'request_object_encryption_alg',
+        'request_object_encryption_enc',
         'request_uris',
         'resources',
         'authorization_details_types',
@@ -238,6 +240,8 @@ final readonly class ClientMetadataReader
 
         $jwks = $this->jwks($clientId, $metadata);
         $this->flag($clientId, 'require_auth_time', $metadata);
+        // A request object is read whatever it is encrypted with (OIDC Registration §2): this is checked, not kept.
+        $this->encryptionUnder($clientId, 'request_object_encryption_alg', 'request_object_encryption_enc', $metadata);
 
         try {
             $registration = new ClientRegistration(
@@ -448,15 +452,18 @@ final readonly class ClientMetadataReader
         }
     }
 
+    private function encryption(string $clientId, string $prefix, ClientMetadata $metadata): ?ResponseEncryption
+    {
+        return $this->encryptionUnder($clientId, $prefix . '_encrypted_response_alg', $prefix . '_encrypted_response_enc', $metadata);
+    }
+
     /**
      * OIDC Registration §2, JARM §3, RFC 9701 §6
      *
      * An "enc" needs its "alg", and an "alg" alone takes the default "enc" of each, when the provider is wired with it.
      */
-    private function encryption(string $clientId, string $prefix, ClientMetadata $metadata): ?ResponseEncryption
+    private function encryptionUnder(string $clientId, string $algorithmOption, string $methodOption, ClientMetadata $metadata): ?ResponseEncryption
     {
-        $algorithmOption = $prefix . '_encrypted_response_alg';
-        $methodOption = $prefix . '_encrypted_response_enc';
         $algorithmName = $this->text($clientId, $algorithmOption, $metadata);
         $registeredMethod = $this->text($clientId, $methodOption, $metadata);
         if ($algorithmName === null && $registeredMethod === null) {

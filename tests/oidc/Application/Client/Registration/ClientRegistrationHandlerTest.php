@@ -499,6 +499,29 @@ final class ClientRegistrationHandlerTest extends TestCase
     }
 
     /**
+     * OIDC Registration §2, RFC 7591 §3.2.1
+     */
+    #[Test]
+    public function aClientIsAnsweredHowItEncryptsItsRequestObjects(): void
+    {
+        // Given
+        $this->issue();
+
+        // When
+        $response = $this->handle(self::request([
+            'redirect_uris' => ['https://rp.example/cb'],
+            'request_object_encryption_alg' => 'ECDH-ES+A256KW',
+            'request_object_encryption_enc' => 'A256GCM',
+        ]));
+
+        // Then
+        static::assertSame(
+            ['ECDH-ES+A256KW', 'A256GCM'],
+            [$response->parameters()['request_object_encryption_alg'] ?? null, $response->parameters()['request_object_encryption_enc'] ?? null],
+        );
+    }
+
+    /**
      * RFC 7592 §2.2
      */
     #[Test]
