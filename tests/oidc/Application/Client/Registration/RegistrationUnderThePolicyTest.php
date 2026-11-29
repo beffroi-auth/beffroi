@@ -196,6 +196,29 @@ final class RegistrationUnderThePolicyTest extends TestCase
     }
 
     /**
+     * RFC 7591 §2.2, §5
+     */
+    #[Test]
+    public function aPageInALanguageTheClientRegistersOffTheHostsOfItsRedirectUrisIsLeftOut(): void
+    {
+        // When
+        $kept = $this->read([
+            'redirect_uris' => [self::REDIRECT_URI],
+            'logo_uri#fr' => 'https://cdn.example/logo-fr.png',
+            'policy_uri#fr' => 'https://rp.example/politique',
+        ]);
+
+        // Then
+        static::assertSame(
+            [
+                'redirect_uris' => [self::REDIRECT_URI],
+                'policy_uri#fr' => 'https://rp.example/politique',
+            ],
+            $kept->metadata,
+        );
+    }
+
+    /**
      * RFC 7591 §5
      */
     #[Test]
@@ -228,6 +251,28 @@ final class RegistrationUnderThePolicyTest extends TestCase
             ],
             $logger->records,
         );
+    }
+
+    /**
+     * RFC 7591 §2.2, §5
+     */
+    #[Test]
+    public function thePagesInALanguageLeftOutAreNamedInTheLog(): void
+    {
+        // Given
+        $logger = new RecordingLogger();
+
+        // When
+        $this->read(
+            [
+                'redirect_uris' => [self::REDIRECT_URI],
+                'tos_uri#de' => 'https://elsewhere.example/agb',
+            ],
+            logger: $logger,
+        );
+
+        // Then
+        static::assertSame('"tos_uri#de"', $logger->records[0]['context']['members'] ?? null);
     }
 
     /**

@@ -906,6 +906,18 @@ final class ClientMetadataReaderTest extends TestCase
             ['client_uri', 'policy_uri'],
         ];
         yield 'no page' => [[], []];
+
+        yield 'a logo in French on another host' => [['logo_uri#fr' => 'https://cdn.example/logo-fr.png'], ['logo_uri#fr']];
+
+        yield 'terms in German on the host of a redirect URI' => [['tos_uri#de' => 'https://rp.example/agb'], []];
+
+        yield 'a page and its translation, both off' => [
+            [
+                'policy_uri' => 'https://elsewhere.example/policy',
+                'policy_uri#fr' => 'https://elsewhere.example/politique',
+            ],
+            ['policy_uri', 'policy_uri#fr'],
+        ];
     }
 
     /**

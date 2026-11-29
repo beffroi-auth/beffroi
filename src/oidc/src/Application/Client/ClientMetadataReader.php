@@ -115,7 +115,7 @@ final readonly class ClientMetadataReader
     /**
      * RFC 7591 §2.2: the members a client may register again under a language tag, as "client_name#fr".
      */
-    private const array HUMAN_READABLE = ['client_name', 'client_uri', 'logo_uri', 'policy_uri', 'tos_uri'];
+    private const array HUMAN_READABLE = ['client_name', ...self::PAGES];
 
     private const array MEMBERS = [
         'client_name',
@@ -545,21 +545,23 @@ final readonly class ClientMetadataReader
      *
      * @throws UnreadableClientMetadataException when a redirect URI does not read
      *
-     * @return list<string> the pages the client registers itself that are read as absent
+     * @return list<string> the pages the client registers itself that are read as absent, in any language
      */
     public function unshownPagesIn(string $clientId, ClientMetadata $metadata): array
     {
         $redirectUris = $this->redirectUris($clientId, 'redirect_uris', $metadata);
         $unshown = [];
         foreach (self::PAGES as $member) {
-            try {
-                $uri = $this->clientUri($clientId, $member, $metadata);
-            } catch (UnreadableClientMetadataException) {
-                // The reading of the registration refuses it with its reason.
-                continue;
-            }
-            if ($uri !== null && ! self::isShown($member, $uri, $metadata, $redirectUris)) {
-                $unshown[] = $member;
+            foreach ([$member, ...array_keys(self::tagsOf($member, $metadata))] as $variant) {
+                try {
+                    $uri = $this->clientUri($clientId, $variant, $metadata);
+                } catch (UnreadableClientMetadataException) {
+                    // The reading of the registration refuses it with its reason.
+                    continue;
+                }
+                if ($uri !== null && ! self::isShown($variant, $uri, $metadata, $redirectUris)) {
+                    $unshown[] = $variant;
+                }
             }
         }
 
