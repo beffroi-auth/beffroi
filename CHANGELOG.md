@@ -46,15 +46,22 @@ All notable changes to this project are documented in this file, in reverse chro
   `CreatedByADirectory`, in place of `$provider`; the document of an upstream source is unchanged, and is read back by
   `StoredUserSource` from the kinds of creator the wiring holds (`CreatorKindInterface`) in place of
   `UserSource::fromDocument()`. A local part quoted whole is read unquoted when two addresses are compared
-  (`EmailAddress::unquoted()`, RFC 5322 §3.2.4), in the core and in the blind index of an address, and one quoted in
-  part, such as `"alice".x`, is no address (RFC 5322 §3.4.1). `BlindIndexedColumns::DERIVATION` is 2, so that a
-  deployment of an earlier build of 0.2 derives the tags of its persons again at start. A confirmation is offered
+  (`EmailAddress::foldedLocalPart()`, RFC 5322 §3.2.4), in the core and in the blind index of an address, and one
+  quoted in part, such as `"alice".x`, is no address said (RFC 5322 §3.4.1). `EmailAddress::asWritten()` reads a stored
+  address as it was written, one quoted in part included, which is folded as written (`isQuotedInPart()`), and its
+  refusal quotes no value: the type of the column and the stored keys of a person and of the mail read through it.
+  `BlindIndexedColumns::DERIVATION` is 2, so that a deployment of an earlier build of 0.2 derives the tags of its
+  persons again at start. A confirmation is offered
   for an address whose verification the source does not hold (`UserSource::holdsTheVerificationOf()`), which a
   directory never does.
 - `beffroi/core`, **a change of behaviour**: an address a person of a directory or of an upstream provider holds is
   held by nobody else (decision 0063), and only two local persons share one. `PersonCreation::create()` and
   `EmailMember` refuse it (`AddressAlreadyHeldException`): an administrator or the console no longer creates a local
   person with the address of a person an upstream provider created, nor gives it to one.
+- `beffroi/beffroi`: `beffroi:user:reindex` names, by their identifier, the persons whose address quotes a part of its
+  local part, written before such an address was refused, ends with the status 3 and records how many they are
+  (`quoted_in_part` of `beffroi_blind_index_derivation`, a migration); the doctor check « Addresses: quoted whole or
+  not at all » is red while any is left, until an administrator writes another address for each.
 - `beffroi/beffroi`: the administration API answers `409 conflict` to an address a person of a directory or of an
   upstream provider holds, and writes the source of a person as an object, `{"kind": "directory", "name": "Entra ID"}`,
   `"provider"` for an upstream provider and `"local"` with no name, where it wrote a string: the TUI 0.2.0 or later

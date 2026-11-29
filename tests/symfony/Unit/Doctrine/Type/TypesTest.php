@@ -131,6 +131,11 @@ final class TypesTest extends TestCase
         yield 'subject' => [SubjectType::class, new Subject('alice-subject'), 'alice-subject'];
         yield 'password algorithm' => [PasswordAlgorithmType::class, new Argon2id(), 'argon2id'];
         yield 'email address' => [EmailAddressType::class, new EmailAddress('alice@example.com'), 'alice@example.com'];
+        yield 'an email address written before its local part quoted in part was refused' => [
+            EmailAddressType::class,
+            EmailAddress::asWritten('"alice".x@example.com'),
+            '"alice".x@example.com',
+        ];
         yield 'redirect URI' => [
             RedirectUriType::class,
             new RedirectUri('https://demo.example/login/check?dummy=1'),
@@ -458,6 +463,23 @@ final class TypesTest extends TestCase
 
         // When
         $type->convertToPHPValue($stored, new SQLitePlatform());
+    }
+
+    /**
+     * Decision 0011: what the database holds of an address is personal data, which the refusal to read it does not quote.
+     */
+    #[Test]
+    public function aStoredAddressThatIsNoAddressIsNotQuotedInTheRefusal(): void
+    {
+        // Given
+        $type = self::type(EmailAddressType::class);
+
+        // Then
+        $this->expectException(ConversionException::class);
+        $this->expectExceptionMessageIs('Could not convert database value to "beffroi_email_address" as an error was triggered by the unserialization: A stored email address is not a valid email address.');
+
+        // When
+        $type->convertToPHPValue('alice smith@example.com', new SQLitePlatform());
     }
 
     #[Test]

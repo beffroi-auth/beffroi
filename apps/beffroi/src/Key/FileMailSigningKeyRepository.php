@@ -138,7 +138,7 @@ final readonly class FileMailSigningKeyRepository implements MailSigningKeyRepos
         $addresses = [];
         try {
             foreach (is_array($document['addresses'] ?? null) ? $document['addresses'] : [] as $address) {
-                $addresses[] = new EmailAddress(is_string($address) ? $address : '');
+                $addresses[] = EmailAddress::asWritten(is_string($address) ? $address : '');
             }
 
             return new MailSigningKey(

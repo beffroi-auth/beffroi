@@ -190,6 +190,80 @@ final class ReindexTest extends ConsoleTestCase
     }
 
     /**
+     * RFC 5322 §3.4.1
+     */
+    #[Test]
+    public function itNamesAPersonWhoseAddressQuotesAPartOfItsLocalPart(): void
+    {
+        // Given
+        $john = self::personWhoseAddressIsQuotedInPart();
+
+        // When
+        $tester = self::console(UserReindexCommand::NAME);
+
+        // Then
+        static::assertStringContainsString(
+            'The address of 1 person(s) quotes a part of its local part, which this build writes no more: it is read and folded as written until an administrator writes another, through "PATCH /users/<identifier>" of the administration API.',
+            self::flattened($tester),
+        );
+        static::assertMatchesRegularExpression(sprintf('/^\s*%s\s*$/m', $john->id->toRfc4122()), $tester->getDisplay(true));
+    }
+
+    /**
+     * RFC 5322 §3.4.1
+     */
+    #[Test]
+    public function aRunThatNamesAnAddressQuotedInPartEndsWithItsOwnStatus(): void
+    {
+        // Given
+        self::personWhoseAddressIsQuotedInPart();
+
+        // When
+        $tester = self::console(UserReindexCommand::NAME);
+
+        // Then
+        static::assertSame(UserReindexCommand::PERSONS_NAMED, $tester->getStatusCode());
+    }
+
+    /**
+     * RFC 5322 §3.4.1
+     */
+    #[Test]
+    public function itRecordsHowManyAddressesQuoteAPartOfTheirLocalPart(): void
+    {
+        // Given
+        self::personWhoseAddressIsQuotedInPart();
+
+        // When
+        self::console(UserReindexCommand::NAME);
+
+        // Then
+        static::assertSame(1, self::derivations()->recorded(self::tenant())?->quotedInPart);
+    }
+
+    /**
+     * RFC 6532 §3.1: as a build before its refusal folded it.
+     */
+    #[Test]
+    public function aPersonWhoseAddressQuotesAPartOfItsLocalPartIsFoundByItAsWritten(): void
+    {
+        // Given
+        $john = self::personWhoseAddressIsQuotedInPart();
+
+        // When
+        self::console(UserReindexCommand::NAME);
+
+        // Then
+        static::assertSame(
+            [$john->id->toRfc4122()],
+            array_map(
+                static fn (User $found): string => $found->id->toRfc4122(),
+                self::users()->findAllByEmail(self::tenant(), EmailAddress::asWritten('"John".Doe@acme.example')),
+            ),
+        );
+    }
+
+    /**
      * RFC 8265 §3.3.4
      */
     #[Test]
@@ -438,6 +512,16 @@ final class ReindexTest extends ConsoleTestCase
         yield 'none, as 0.1 left it' => ['DELETE FROM ' . BlindIndexDerivations::TABLE];
         yield 'under another version of Unicode' => ['UPDATE ' . BlindIndexDerivations::TABLE . " SET unicode_version = '15.1'"];
         yield 'under an earlier derivation' => ['UPDATE ' . BlindIndexDerivations::TABLE . ' SET derivation = 0'];
+    }
+
+    private static function personWhoseAddressIsQuotedInPart(): User
+    {
+        $john = self::user('john', 'john-subject');
+        $john->changeEmail(EmailAddress::asWritten('"john".doe@acme.example'), true, self::now());
+        self::users()->save($john);
+        self::reload();
+
+        return $john;
     }
 
     private static function users(): UserRepositoryInterface

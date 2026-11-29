@@ -171,6 +171,28 @@ final class AdministrationApiDescriptionTest extends AdministrationTestCase
         );
     }
 
+    /**
+     * RFC 5322 §3.4.1: an address written before a local part quoted in part was refused is read, never written again.
+     */
+    #[Test]
+    public function anAddressQuotedInPartThePersonHoldsIsRefusedWhenWrittenAgain(): void
+    {
+        // Given
+        $bob = self::user('bob', 'bob-subject');
+        $bob->changeEmail(EmailAddress::asWritten('"bob".x@acme.example'), true, self::now());
+        self::service('test.beffroi.users', UserRepositoryInterface::class)->save($bob);
+        $token = $this->administratorToken(self::user('alice'));
+
+        // When
+        $response = $this->patch($bob, $token, '{"claims": {"nickname": "Bobby", "email": "\\"Bob\\".x@acme.example"}}');
+
+        // Then
+        static::assertSame(
+            [Response::HTTP_BAD_REQUEST, null, []],
+            [$response->getStatusCode(), self::personAgain($bob)->profile->nickname, self::authored(PersonDescribed::NAME)],
+        );
+    }
+
     #[Test]
     public function aUsernameAnotherPersonOfTheTenantHasIsAConflict(): void
     {
