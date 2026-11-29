@@ -6,7 +6,10 @@ All notable changes to this project are documented in this file, in reverse chro
 
 ### Added
 
-- Nothing.
+- `beffroi/oidc`: `RedirectUri::provesItsRecipient()`, true of an HTTPS redirect URI only, and
+  `ClientRegistration::identityIsAssuredAt()` and `identityIsAssuredAtEveryRedirectUri()`, which say whether the
+  redirect URI of a request assures the identity of the client (RFC 8252 section 8.6).
+  `SharedIdentity::isSharedThrough()` reads it for an authorization request.
 
 ### Changed
 
@@ -19,6 +22,9 @@ All notable changes to this project are documented in this file, in reverse chro
   queued by 0.1.0 reads back naming neither. One queued by 0.1.1 does not read back under 0.1.0: a rollback drains the
   lane of events, `async_priority_low`, first. `PushedAuthorizationRequestResolver` takes the clients of the tenant as
   its last, optional argument, and names no client without them.
+- `beffroi/oidc`, `beffroi/beffroi`: a declared public client that registers a redirect URI other than HTTPS, the
+  loopback interface, can no longer carry `requires_consent: false`: the start fails, with a message naming RFC 8252
+  section 8.6.
 
 ### Deprecated
 
@@ -52,6 +58,12 @@ All notable changes to this project are documented in this file, in reverse chro
   its reason, and names the client that presented the reference only when the tenant holds it (decision 0062). A
   reference of another tenant is refused as `unknown_request_uri`, so that the journal of one tenant says nothing of
   another.
+- `beffroi/oidc`: a request of a public client sent back to the loopback interface is processed as if no consent had
+  been given, as RFC 8252 section 8.6 asks: the consent page is shown at each request, `prompt=none` is answered
+  `consent_required`, and a `login_hint` or a third-party initiated login names nobody to that client. Any program of
+  the machine could take its `client_id`, listen on a loopback port and receive a code without a page for a person
+  who had consented once. The consent given on such a request is recorded as any other. A request on an HTTPS
+  redirect URI, and any request of a confidential client, keep the consent in force.
 
 ## 0.1.0 - 2026-11-26
 
