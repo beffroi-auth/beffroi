@@ -25,6 +25,15 @@ All notable changes to this project are documented in this file, in reverse chro
   mail encrypted to what the person gave for that address; the notice waits on the lane until the moment the window
   gives (`DelayStamp`), in the 31 catalogues (`credential_change.channel.changed`).
 - `beffroi/core`: `SealedMessageBody::tenantOf()` reads the tenant a sealed message names, without opening it.
+- `beffroi/core`: a person and a group count a version (`User::$version`, `Group::$version`), at 1 when created and
+  raised once by each change, a call that changes nothing raising nothing, for the `meta.version` and the `ETag` of
+  SCIM (RFC 7644 §3.14); a group dates its last change (`Group::$updatedAt`, RFC 7643 §3.1). A change of membership
+  raises the group and the person: `MembershipWrites`, which `LocalMemberships` and `UpstreamMemberships` write
+  through, raises the side it writes in its unit and hands the other to `VersionRaisesInterface`.
+- `beffroi/beffroi`: a version rises in its row from what the row holds (`VersionRaisedInTheRow`), never lost nor
+  rewound by two writers. The raises of the other side of a membership go to `version_raises`, a transport that is
+  always a queue of the database, in thirty-one attempts over twenty-five hours, and `beffroi:doctor` names those
+  that wait in the failure transport.
 
 ### Changed
 
@@ -89,6 +98,13 @@ All notable changes to this project are documented in this file, in reverse chro
   they are renamed; it then exits with the status 3.
   `beffroi:user:rename` renames a person, an act of the host with its line of history, and every console command that
   names a person takes their identifier as well as their username. `beffroi:doctor` says what the last reindex left.
+- `beffroi/core`: `Group::rename()` takes the instant of the change; `UserProvisioner::create()` and `User::create()`
+  take the instant, the profile and an unverified phone number, so that a person is created whole at one instant;
+  `LocalMemberships` and `UpstreamMemberships` take a `MembershipWrites` in place of a `GroupMembershipRepositoryInterface`.
+- `beffroi/beffroi`, **upgrading**: the worker consumes `version_raises` beside the lanes (`compose.yaml`,
+  `compose.prod.yaml`); a deployment that names the transports of its worker adds it. The migration adds the versions
+  at 1 and the last change of a group at its creation, waits five seconds at most for each lock, and gives a group a
+  process of the version before writes its creation for its last change.
 - `beffroi/core`: a password is prepared and enforced by the OpaqueString profile of PRECIS (RFC 8265 §4.2), which RFC
   7644 §5 requires of a `password`, before it is hashed and before it is verified, at the console, on the page of the
   account, through a password ticket and at the sign-in: a no-break space or an ideographic space is a space, and a

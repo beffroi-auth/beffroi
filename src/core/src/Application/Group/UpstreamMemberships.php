@@ -11,7 +11,6 @@ use Beffroi\Core\Domain\Group\GroupMembership;
 use Beffroi\Core\Domain\Group\GroupSource;
 use Beffroi\Core\Domain\Identity\User;
 use Beffroi\Core\Exception\InvalidArgumentException;
-use Beffroi\Core\Port\GroupMembershipRepositoryInterface;
 use Beffroi\Core\Port\GroupsOfAPersonInterface;
 use Beffroi\Core\Port\UuidGeneratorInterface;
 use Psr\Clock\ClockInterface;
@@ -25,7 +24,7 @@ final readonly class UpstreamMemberships
 {
     public function __construct(
         private GroupsOfAPersonInterface $groups,
-        private GroupMembershipRepositoryInterface $memberships,
+        private MembershipWrites $writes,
         private UuidGeneratorInterface $uuids,
         private ClockInterface $clock,
     ) {
@@ -63,15 +62,7 @@ final readonly class UpstreamMemberships
             }
         }
 
-        $removed = [];
-        foreach ($left as $membership) {
-            if ($this->memberships->remove($membership)) {
-                $removed[] = $membership;
-            }
-        }
-        foreach ($joined as $membership) {
-            $this->memberships->save($membership);
-        }
+        $removed = $this->writes->onThePerson($user, $joined, $left, $now);
 
         return new UpstreamMembershipChange(self::groupsOf($joined), self::groupsOf($removed), $now);
     }

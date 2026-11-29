@@ -56,6 +56,7 @@ messenger:
         async_priority_high: 'sync://'
         async_priority_medium: 'sync://'
         async_priority_low: 'sync://'
+        version_raises: 'sync://'
         failed: 'in-memory://'
 
 # The pages of the provider, and nothing else: a missing variable is a defect of a template.
@@ -1373,6 +1374,9 @@ services:
         public: true
     test.beffroi.upstream_memberships:
         alias: Beffroi\Core\Application\Group\UpstreamMemberships
+        public: true
+    test.beffroi.membership_writes:
+        alias: Beffroi\Core\Application\Group\MembershipWrites
         public: true
     test.beffroi.archive_request:
         alias: Beffroi\Core\Application\Archive\ArchiveRequest

@@ -87,6 +87,7 @@ use DoctrineMigrations\Version20261124090000;
 use DoctrineMigrations\Version20261124100000;
 use DoctrineMigrations\Version20261124100500;
 use DoctrineMigrations\Version20261124110000;
+use DoctrineMigrations\Version20261128140000;
 use DoctrineMigrations\Version20261128141800;
 use DoctrineMigrations\Version20261128200000;
 use DoctrineMigrations\Version20261128210000;
@@ -99,7 +100,9 @@ use function preg_quote;
 use function preg_replace;
 use Psr\Log\NullLogger;
 use function sort;
+use function strlen;
 use function str_contains;
+use function str_ends_with;
 use function str_split;
 use function str_starts_with;
 use function substr;
@@ -183,6 +186,7 @@ final class MigrationTest extends DatabaseTestCase
         Version20261124100000::class,
         Version20261124100500::class,
         Version20261124110000::class,
+        Version20261128140000::class,
         Version20261128141800::class,
         Version20261128200000::class,
         Version20261128210000::class,
@@ -430,6 +434,29 @@ final class MigrationTest extends DatabaseTestCase
     }
 
     /**
+     * A function or a trigger, which no mapping describes.
+     */
+    private static function isARoutine(string $statement): bool
+    {
+        return preg_match('/^\s*CREATE (OR REPLACE )?(FUNCTION|TRIGGER) /', $statement) === 1;
+    }
+
+    private static function withColumnRequired(string $statement, string $column): string
+    {
+        if (preg_match('/^(CREATE TABLE \S+ \()(.*)(\))$/', $statement, $matches) !== 1) {
+            return $statement;
+        }
+        $definitions = array_map(
+            static fn (string $definition): string => str_starts_with($definition, $column . ' ') && str_ends_with($definition, ' DEFAULT NULL')
+                ? substr($definition, 0, -strlen(' DEFAULT NULL')) . ' NOT NULL'
+                : $definition,
+            self::definitions($matches[2]),
+        );
+
+        return $matches[1] . implode(', ', $definitions) . $matches[3];
+    }
+
+    /**
      * @return list<string>
      */
     private static function definitions(string $body): array
@@ -549,7 +576,22 @@ final class MigrationTest extends DatabaseTestCase
 
                     continue;
                 }
-                if (str_starts_with($statement, 'DELETE FROM ')) {
+                if (preg_match('/^ALTER TABLE (\S+) ALTER (\S+) SET NOT NULL$/', $statement, $matches) === 1) {
+                    $statements = array_map(
+                        static fn (string $earlier): string => str_starts_with($earlier, 'CREATE TABLE ' . $matches[1] . ' (')
+                            ? self::withColumnRequired($earlier, $matches[2])
+                            : $earlier,
+                        $statements,
+                    );
+
+                    continue;
+                }
+                if (
+                    str_starts_with($statement, 'DELETE FROM ')
+                    || str_starts_with($statement, 'UPDATE ')
+                    || str_starts_with($statement, 'SET ')
+                    || self::isARoutine($statement)
+                ) {
                     continue;
                 }
                 $statements[] = $statement;
