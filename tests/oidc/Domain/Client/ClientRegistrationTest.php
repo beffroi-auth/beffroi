@@ -1471,6 +1471,29 @@ final class ClientRegistrationTest extends TestCase
     }
 
     /**
+     * CIBA Core §4
+     */
+    #[Test]
+    public function aClientThatSignsBackchannelRequestsRegistersAModeTheyAreAnsweredIn(): void
+    {
+        // Then
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs('The client "jar-client" registers a backchannel_authentication_request_signing_alg and no backchannel token delivery mode, and so makes no backchannel authentication request to sign (CIBA Core section 4).');
+
+        // When
+        new ClientRegistration(
+            'jar-client',
+            new ClientPresentation('Client that signs its requests'),
+            Methods::clientSecretBasic(),
+            true,
+            [new RedirectUri('https://jar.example/callback')],
+            Shapes::jwt(),
+            jwks: ClientAssertions::publishedKeys(),
+            backchannelAuthenticationRequestSigning: Algorithms::es256(),
+        );
+    }
+
+    /**
      * CIBA Core §4, §7.1.1
      */
     #[Test]

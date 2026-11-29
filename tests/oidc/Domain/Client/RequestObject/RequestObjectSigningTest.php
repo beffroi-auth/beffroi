@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Beffroi\Oidc\Tests\Domain\Client\RequestObject;
 
+use Beffroi\Core\Domain\Key\SignatureAlgorithmInterface;
 use Beffroi\Core\Tests\Fixture\Algorithms;
 use Beffroi\Oidc\Domain\Client\RequestObject\AnyRegisteredAlgorithm;
 use Beffroi\Oidc\Domain\Client\RequestObject\OneRegisteredAlgorithm;
@@ -78,5 +79,30 @@ final class RequestObjectSigningTest extends TestCase
         yield 'nothing registered' => [new AnyRegisteredAlgorithm(), false, false];
         yield 'an algorithm registered' => [new OneRegisteredAlgorithm(Algorithms::es256()), false, true];
         yield 'none registered' => [new UnsignedRequestObjects(), true, false];
+    }
+
+    /**
+     * OIDC Registration §2, CIBA Core §7.1.1
+     */
+    #[Test]
+    #[DataProvider('provideAlgorithmsObjectsAreSignedWith')]
+    public function aRegistrationSaysWhetherAnObjectSignedWithAWiredAlgorithmIsRead(
+        RequestObjectSigningInterface $registration,
+        SignatureAlgorithmInterface $algorithm,
+        bool $read,
+    ): void {
+        // When / Then
+        static::assertSame($read, $registration->readsObjectsSignedWith($algorithm));
+    }
+
+    /**
+     * @return iterable<string, array{RequestObjectSigningInterface, SignatureAlgorithmInterface, bool}>
+     */
+    public static function provideAlgorithmsObjectsAreSignedWith(): iterable
+    {
+        yield 'nothing registered' => [new AnyRegisteredAlgorithm(), Algorithms::rs256(), true];
+        yield 'ES256 registered, ES256' => [new OneRegisteredAlgorithm(Algorithms::es256()), Algorithms::es256(), true];
+        yield 'ES256 registered, another algorithm' => [new OneRegisteredAlgorithm(Algorithms::es256()), Algorithms::rs256(), false];
+        yield 'none registered' => [new UnsignedRequestObjects(), Algorithms::es256(), false];
     }
 }

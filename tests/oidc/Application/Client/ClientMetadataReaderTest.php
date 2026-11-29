@@ -654,11 +654,16 @@ final class ClientMetadataReaderTest extends TestCase
     public function itReadsTheAlgorithmAClientSignsItsBackchannelRequestsWith(): void
     {
         // When
-        $registration = self::read([
-            'redirect_uris' => ['https://rp.example/cb'],
-            'jwks' => self::JWKS,
-            'backchannel_authentication_request_signing_alg' => 'ES256',
-        ]);
+        $registration = Registrations::reader(grants: Grants::servedWithCiba())->read(
+            'drawn',
+            self::registered([
+                'grant_types' => ['urn:openid:params:grant-type:ciba'],
+                'backchannel_token_delivery_mode' => 'poll',
+                'jwks' => self::JWKS,
+                'backchannel_authentication_request_signing_alg' => 'ES256',
+            ]),
+            true,
+        );
 
         // Then
         static::assertSame('ES256', $registration->backchannelAuthenticationRequestSigning?->name());

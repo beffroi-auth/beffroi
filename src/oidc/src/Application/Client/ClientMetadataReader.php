@@ -149,7 +149,7 @@ final readonly class ClientMetadataReader
         'backchannel_token_delivery_mode',
         'backchannel_client_notification_endpoint',
         'backchannel_authentication_request_signing_alg',
-        // Kept as registered and read by nothing while the provider announces no user_code (CIBA Core section 4).
+        // Kept as registered and acted on by nothing while the provider announces no user_code (CIBA Core section 4).
         'backchannel_user_code_parameter',
         'token_exchange',
         'may_act',
