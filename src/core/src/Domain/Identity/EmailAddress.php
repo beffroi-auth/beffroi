@@ -119,15 +119,18 @@ final readonly class EmailAddress implements Stringable
     /**
      * RFC 5322 §3.2.4: a local part quoted whole is its content, each quoted pair its character, so that "alice" is
      * alice and no quoting makes a mailbox another one; one that quotes what an atom cannot hold matches no unquoted
-     * local part, and one quoted in part is read as written.
+     * local part, and one quoted in part is read as written. In one pass: a quoted pair gives a byte away and a quote
+     * outside a pair none, so that what was replaced beyond the bytes given away tells such a quote.
      */
     private static function unquoted(string $localPart): string
     {
-        if (! self::isQuotedWhole($localPart)) {
+        $length = strlen($localPart);
+        if ($length < 2 || ! str_starts_with($localPart, '"') || ! str_ends_with($localPart, '"')) {
             return $localPart;
         }
+        $unquoted = preg_replace('/\\\\(.)|(")/su', '$1$2', substr($localPart, 1, -1), -1, $replaced);
 
-        return preg_replace('/\\\\(.)/su', '$1', substr($localPart, 1, -1)) ?? $localPart;
+        return $unquoted !== null && $replaced === ($length - 2 - strlen($unquoted)) ? $unquoted : $localPart;
     }
 
     /**
@@ -150,11 +153,7 @@ final readonly class EmailAddress implements Stringable
      */
     private static function isQuotedWhole(string $localPart): bool
     {
-        if (strlen($localPart) < 2 || ! str_starts_with($localPart, '"') || ! str_ends_with($localPart, '"')) {
-            return false;
-        }
-
-        return ! str_contains(preg_replace('/\\\\./su', '', substr($localPart, 1, -1)) ?? '"', '"');
+        return self::unquoted($localPart) !== $localPart;
     }
 
     private static function localPartOf(string $value): string
