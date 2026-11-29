@@ -86,7 +86,7 @@ final readonly class ClientsSection extends ConfigurationSection
             ->defaultNull()
             ->end()
             ->booleanNode('requires_consent')
-            ->info('Consent is the rule; a first-party application is the named exception.')
+            ->info('Consent is the rule; a first-party application is the named exception, refused for a public client that registers a redirect URI other than HTTPS, where any program of the device may receive its code (RFC 8252 §8.6).')
             ->defaultTrue()
             ->end()
             ->booleanNode('requires_pkce')

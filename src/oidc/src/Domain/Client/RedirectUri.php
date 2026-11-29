@@ -56,6 +56,16 @@ final readonly class RedirectUri implements Stringable
     }
 
     /**
+     * RFC 8252 §8.6
+     *
+     * A claimed HTTPS scheme reaches whoever holds the host; any program of the device can listen on the loopback interface.
+     */
+    public function provesItsRecipient(): bool
+    {
+        return $this->uri->scheme === 'https';
+    }
+
+    /**
      * RFC 8252 §8.3
      */
     public function isPlainHttpOnAName(): bool

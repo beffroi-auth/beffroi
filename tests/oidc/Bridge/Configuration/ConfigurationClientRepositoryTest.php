@@ -1145,6 +1145,14 @@ final class ConfigurationClientRepositoryTest extends TestCase
             ],
             'is public and must use PKCE',
         ];
+        yield 'public client on the loopback interface without the consent requirement (RFC 8252 §8.6)' => [
+            [
+                'redirect_uris' => ['http://127.0.0.1/callback'],
+                'token_endpoint_auth_method' => 'none',
+                'requires_consent' => false,
+            ],
+            'requires_consent cannot be false (RFC 8252 section 8.6)',
+        ];
         yield 'client_name not a string' => [
             $base
                 + [

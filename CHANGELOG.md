@@ -10,6 +10,10 @@ All notable changes to this project are documented in this file, in reverse chro
   understand, and `SentMembersInterface`, which `RegisteredMembers` and `AttestedMembers` implement, leaves them out.
 - `beffroi/beffroi`: the log channel `registration`, which production writes to the standard error as it comes, in
   JSON, from the level `notice`.
+- `beffroi/oidc`: `RedirectUri::provesItsRecipient()`, true of an HTTPS redirect URI only, and
+  `ClientRegistration::identityIsAssuredAt()` and `identityIsAssuredAtEveryRedirectUri()`, which say whether the
+  redirect URI of a request assures the identity of the client (RFC 8252 section 8.6).
+  `SharedIdentity::isSharedThrough()` reads it for an authorization request.
 
 ### Changed
 
@@ -24,6 +28,9 @@ All notable changes to this project are documented in this file, in reverse chro
   its last, optional argument, and names no client without them.
 - `beffroi/oidc`: `RegistrationUnderThePolicy` takes a PSR-3 logger as its last, optional argument, which the
   application gives the channel `registration`.
+- `beffroi/oidc`, `beffroi/beffroi`: a declared public client that registers a redirect URI other than HTTPS, the
+  loopback interface, can no longer carry `requires_consent: false`: the start fails, with a message naming RFC 8252
+  section 8.6.
 
 ### Deprecated
 
@@ -70,6 +77,12 @@ All notable changes to this project are documented in this file, in reverse chro
   of what it sent, as it was read at its registration: a `client_uri`, `logo_uri`, `policy_uri` or `tos_uri` an
   authority attests counts wherever it is (RFC 7591 sections 2.3 and 5), where it was read back as self-asserted and
   shown as absent off the hosts of the redirect URIs.
+- `beffroi/oidc`: a request of a public client sent back to the loopback interface is processed as if no consent had
+  been given, as RFC 8252 section 8.6 asks: the consent page is shown at each request, `prompt=none` is answered
+  `consent_required`, and a `login_hint` or a third-party initiated login names nobody to that client. Any program of
+  the machine could take its `client_id`, listen on a loopback port and receive a code without a page for a person
+  who had consented once. The consent given on such a request is recorded as any other. A request on an HTTPS
+  redirect URI, and any request of a confidential client, keep the consent in force.
 
 ## 0.1.0 - 2026-11-26
 

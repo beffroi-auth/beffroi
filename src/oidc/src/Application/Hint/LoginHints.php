@@ -51,7 +51,7 @@ final readonly class LoginHints
             return null;
         }
 
-        return $user !== null && $this->sharedIdentity->isSharedWith($user, $request->client) ? $user : null;
+        return $user !== null && $this->sharedIdentity->isSharedThrough($user, $request) ? $user : null;
     }
 
     /**

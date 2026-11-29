@@ -22,6 +22,7 @@ use Beffroi\Oidc\Domain\Client\ClientJwks;
 use Beffroi\Oidc\Domain\Client\ClientUri;
 use Beffroi\Oidc\Domain\Client\RedirectUri;
 use Beffroi\Oidc\Domain\Client\RequestUri;
+use Beffroi\Oidc\Domain\Client\SecretBearingMethodInterface;
 use Beffroi\Oidc\Domain\Client\RequestObject\AnyRegisteredAlgorithm;
 use Beffroi\Oidc\Domain\Client\RequestObject\OneRegisteredAlgorithm;
 use Beffroi\Oidc\Domain\Client\RequestObject\RequestObjectSigningInterface;
@@ -41,6 +42,7 @@ use Beffroi\Oidc\Tests\Fixture\Shapes;
 use function array_map;
 use function hrtime;
 use function range;
+use function sprintf;
 
 /**
  * RFC 7591 §2
@@ -181,6 +183,122 @@ final class ClientRegistrationTest extends TestCase
             Shapes::jwt(),
             requiresPkce: false,
         );
+    }
+
+    /**
+     * RFC 8252 §8.6
+     *
+     * @param list<string> $redirectUris
+     */
+    #[Test]
+    #[DataProvider('provideRedirectUrisAnyProgramMayReceive')]
+    public function aPublicClientSentBackWhereAnyProgramMayListenCannotBeRegisteredWithoutTheConsentRequirement(array $redirectUris, string $unproven): void
+    {
+        // Then
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs(sprintf(
+            'The client "app" is public and sends its code to "%s", where any program of the device may receive it: requires_consent cannot be false (RFC 8252 section 8.6).',
+            $unproven,
+        ));
+
+        // When
+        self::registration(Methods::none(), $redirectUris, requiresConsent: false);
+    }
+
+    /**
+     * @return iterable<string, array{list<string>, string}>
+     */
+    public static function provideRedirectUrisAnyProgramMayReceive(): iterable
+    {
+        yield 'the IPv4 loopback interface' => [[Clients::LOOPBACK_REDIRECT_URI], Clients::LOOPBACK_REDIRECT_URI];
+        yield 'the IPv6 loopback interface' => [['http://[::1]/callback'], 'http://[::1]/callback'];
+        yield 'the loopback interface beside an HTTPS URI' => [
+            ['https://app.example/callback', Clients::LOOPBACK_REDIRECT_URI],
+            Clients::LOOPBACK_REDIRECT_URI,
+        ];
+    }
+
+    /**
+     * RFC 8252 §8.6
+     */
+    #[Test]
+    #[DataProvider('provideClientsWhoseIdentityIsAssured')]
+    public function aClientWhoseIdentityIsAssuredMayBeRegisteredWithoutTheConsentRequirement(
+        ClientAuthenticationMethodInterface $method,
+        string $redirectUri,
+    ): void {
+        // When
+        $registration = self::registration($method, [$redirectUri], requiresConsent: false);
+
+        // Then
+        static::assertFalse($registration->requiresConsent);
+    }
+
+    /**
+     * @return iterable<string, array{ClientAuthenticationMethodInterface, string}>
+     */
+    public static function provideClientsWhoseIdentityIsAssured(): iterable
+    {
+        yield 'a public client sent back to HTTPS' => [Methods::none(), 'https://app.example/callback'];
+        yield 'a confidential client sent back to the loopback interface' => [Methods::clientSecretBasic(), Clients::LOOPBACK_REDIRECT_URI];
+    }
+
+    /**
+     * RFC 8252 §8.6
+     */
+    #[Test]
+    #[DataProvider('provideRedirectionsOfAClient')]
+    public function theIdentityOfAClientIsAssuredByItsAuthenticationOrByARedirectUriThatProvesItsRecipient(
+        ClientAuthenticationMethodInterface $method,
+        string $redirectUri,
+        bool $assured,
+    ): void {
+        // Given
+        $registration = self::registration($method, [$redirectUri]);
+
+        // When / Then
+        static::assertSame($assured, $registration->identityIsAssuredAt(new RedirectUri($redirectUri)));
+    }
+
+    /**
+     * @return iterable<string, array{ClientAuthenticationMethodInterface, string, bool}>
+     */
+    public static function provideRedirectionsOfAClient(): iterable
+    {
+        yield 'a public client on HTTPS' => [Methods::none(), 'https://app.example/callback', true];
+        yield 'a public client on the loopback interface' => [Methods::none(), Clients::LOOPBACK_REDIRECT_URI, false];
+        yield 'a public client on the port it was given' => [Methods::none(), 'http://127.0.0.1:53127/callback', false];
+        yield 'a confidential client on the loopback interface' => [Methods::clientSecretBasic(), Clients::LOOPBACK_REDIRECT_URI, true];
+    }
+
+    /**
+     * RFC 8252 §8.6
+     *
+     * @param list<string> $redirectUris
+     */
+    #[Test]
+    #[DataProvider('provideRegisteredRedirections')]
+    public function theIdentityOfAClientIsAssuredAtEveryRedirectUriWhenNoneLetsAnyProgramReceiveItsCode(
+        ClientAuthenticationMethodInterface $method,
+        array $redirectUris,
+        bool $assured,
+    ): void {
+        // Given
+        $registration = self::registration($method, $redirectUris);
+
+        // When / Then
+        static::assertSame($assured, $registration->identityIsAssuredAtEveryRedirectUri());
+    }
+
+    /**
+     * @return iterable<string, array{ClientAuthenticationMethodInterface, list<string>, bool}>
+     */
+    public static function provideRegisteredRedirections(): iterable
+    {
+        yield 'a public client on HTTPS alone' => [Methods::none(), ['https://app.example/callback'], true];
+        yield 'a public client on the loopback interface too' => [Methods::none(), ['https://app.example/callback', Clients::LOOPBACK_REDIRECT_URI], false];
+        yield 'a public client that registers no redirect URI' => [Methods::none(), [], true];
+        yield 'a confidential client on the loopback interface' => [Methods::clientSecretBasic(), [Clients::LOOPBACK_REDIRECT_URI], true];
     }
 
     /**
@@ -1055,6 +1173,22 @@ final class ClientRegistrationTest extends TestCase
     {
         yield 'no algorithm, any the provider verifies' => [new AnyRegisteredAlgorithm()];
         yield 'one algorithm' => [new OneRegisteredAlgorithm(Algorithms::es256())];
+    }
+
+    /**
+     * @param list<string> $redirectUris
+     */
+    private static function registration(ClientAuthenticationMethodInterface $method, array $redirectUris, bool $requiresConsent = true): ClientRegistration
+    {
+        return new ClientRegistration(
+            'app',
+            new ClientPresentation('Application'),
+            $method,
+            $method instanceof SecretBearingMethodInterface,
+            array_map(static fn (string $uri): RedirectUri => new RedirectUri($uri), $redirectUris),
+            Shapes::jwt(),
+            requiresConsent: $requiresConsent,
+        );
     }
 
     /**
