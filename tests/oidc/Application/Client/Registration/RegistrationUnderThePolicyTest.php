@@ -332,7 +332,7 @@ final class RegistrationUnderThePolicyTest extends TestCase
      * RFC 7591 §3.2.1
      */
     #[Test]
-    public function theStatementAModeReadIsKeptAsItWasSent(): void
+    public function theStatementAModeReadWinsOverAnotherTheRequestCarries(): void
     {
         // When
         $kept = $this->read(
@@ -406,6 +406,92 @@ final class RegistrationUnderThePolicyTest extends TestCase
             ],
             $logger->records,
         );
+    }
+
+    /**
+     * RFC 7591 §3.1.1
+     */
+    #[Test]
+    #[DataProvider('provideStatementsNobodyRead')]
+    public function aStatementNobodyReadIsNamedInTheLogWhateverItCarries(mixed $carried, ?string $read): void
+    {
+        // Given
+        $logger = new RecordingLogger();
+
+        // When
+        $this->read(
+            [
+                'redirect_uris' => [self::REDIRECT_URI],
+                'software_statement' => $carried,
+            ],
+            logger: $logger,
+            statement: $read,
+        );
+
+        // Then
+        static::assertSame(
+            ['The client "{client_id}" sent a software_statement nobody read, left out of its registration (RFC 7591 section 3.1.1).'],
+            array_map(static fn (array $record): string => $record['message'], $logger->records),
+        );
+    }
+
+    /**
+     * @return iterable<string, array{mixed, string|null}>
+     */
+    public static function provideStatementsNobodyRead(): iterable
+    {
+        yield 'an empty string' => ['', null];
+        yield 'false' => [false, null];
+        yield 'true beside the statement read' => [true, 'the-statement-the-mode-read'];
+        yield 'another statement beside the one read' => ['another-statement', 'the-statement-the-mode-read'];
+    }
+
+    /**
+     * RFC 7591 §3.2.1, RFC 7592 §2.2
+     */
+    #[Test]
+    public function aRequestThatCarriesNoStatementBesideTheOneReadLogsNothing(): void
+    {
+        // Given
+        $logger = new RecordingLogger();
+
+        // When
+        $this->read(
+            [
+                'redirect_uris' => [self::REDIRECT_URI],
+            ],
+            logger: $logger,
+            statement: 'the-statement-the-mode-read',
+        );
+
+        // Then
+        static::assertSame([], $logger->records);
+    }
+
+    /**
+     * RFC 7591 §3.1.1, §3.2.2
+     */
+    #[Test]
+    public function aRefusedRegistrationLogsNothingOfTheStatementNobodyRead(): void
+    {
+        // Given
+        $logger = new RecordingLogger();
+
+        // When
+        try {
+            $this->read(
+                [
+                    'redirect_uris' => [self::REDIRECT_URI],
+                    'scope' => 'openid a-scope-the-tenant-does-not-offer',
+                    'software_statement' => 'a-statement-nobody-verified',
+                ],
+                logger: $logger,
+            );
+        } catch (InvalidClientMetadataException) {
+        }
+
+        // Then
+        static::assertSame([], $logger->records);
     }
 
     /**

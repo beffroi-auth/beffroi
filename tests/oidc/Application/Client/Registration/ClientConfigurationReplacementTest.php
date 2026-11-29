@@ -585,7 +585,7 @@ final class ClientConfigurationReplacementTest extends TestCase
      * RFC 7591 §3.1.1, RFC 7592 §2.2
      */
     #[Test]
-    public function aReplacementDropsAStatementTheRegistrationWasNotReadWith(): void
+    public function aReplacementDropsAnUnverifiedStatementOnlyTheFirstReleaseKept(): void
     {
         // Given
         $this->register([
