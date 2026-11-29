@@ -1782,14 +1782,14 @@
                                     "items": {
                                         "$ref": "#/$defs/types/scalar"
                                     },
-                                    "description": "Compared byte for byte with the redirect_uri of a request (RFC 6749 §3.1.2.3); HTTPS, or plain HTTP on a loopback host."
+                                    "description": "Compared byte for byte with the redirect_uri of a request (RFC 6749 §3.1.2.3), but for the port of a URI in plain HTTP on 127.0.0.1 or [::1], which may vary (RFC 8252 §7.3); HTTPS, or plain HTTP on a loopback host."
                                 },
                                 "post_logout_redirect_uris": {
                                     "$ref": "#/$defs/types/array_null",
                                     "items": {
                                         "$ref": "#/$defs/types/scalar"
                                     },
-                                    "description": "Compared byte for byte with the post_logout_redirect_uri of a logout request (RP-Initiated Logout §3)."
+                                    "description": "Compared byte for byte with the post_logout_redirect_uri of a logout request (RP-Initiated Logout §3), but for the port of a URI in plain HTTP on 127.0.0.1 or [::1], which may vary (RFC 8252 §7.3)."
                                 },
                                 "grant_types": {
                                     "$ref": "#/$defs/types/array_null",

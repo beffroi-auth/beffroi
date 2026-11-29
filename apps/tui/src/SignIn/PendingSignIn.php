@@ -86,6 +86,14 @@ final readonly class PendingSignIn
     }
 
     /**
+     * RFC 8252 §7.3: the registered redirect URI at the address and the port the browser comes back to.
+     */
+    public function redirectUri(): string
+    {
+        return $this->request->redirectUri;
+    }
+
+    /**
      * The sign-in given up before the browser came back: the port is let go.
      */
     public function abandon(): void

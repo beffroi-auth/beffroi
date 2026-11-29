@@ -65,7 +65,7 @@ final readonly class Administration
                 $this->shell->reading($profile);
                 $tui->requestRender();
                 $pending = $this->signIn->start($profile, $this->locale);
-                $this->shell->signingIn($profile, $pending->authorizationUrl);
+                $this->shell->signingIn($pending->authorizationUrl, $pending->redirectUri());
                 $tui->requestRender();
                 $session = $pending->complete($cancellation->getCancellation());
                 if ($tui->isRunning()) {

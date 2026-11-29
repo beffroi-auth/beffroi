@@ -446,6 +446,12 @@ beffroi:
         native-app:
             redirect_uris: ['http://127.0.0.1/callback']
             token_endpoint_auth_method: none
+        # A native client of one installation, confidential (RFC 8252 §8.4), registered on a port of the loopback
+        # interface that it does not come back to (§7.3).
+        confidential-native-app:
+            secret: 'native-secret-of-at-least-32-characters-long'
+            redirect_uris: ['http://127.0.0.1:45723/callback']
+            token_endpoint_auth_method: client_secret_post
         # The one declared client with a logo, and it is served from a host of its own: the consent page
         # names the origin of that image in the "img-src" of the policy its answer carries, and the origin
         # of the redirect URI in the "form-action", so the two are read apart from each other

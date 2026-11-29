@@ -11,9 +11,9 @@ use SensitiveParameter;
 
 /**
  * The authorization request of one sign-in, pushed and never put in a URL (RFC 9126): a code for this client,
- * its one redirect URI, and three values drawn for this request alone, the "state" that ties the response to it
- * (RFC 6749 §10.12), the "nonce" that ties the ID token to it (OIDC Core §3.1.2.1), and the PKCE verifier whose
- * S256 challenge it carries (RFC 7636 §4.2, FAPI 2.0 Security Profile §5.3.3.2, item 4).
+ * the redirect URI of the sign-in, and three values drawn for this request alone, the "state" that ties the
+ * response to it (RFC 6749 §10.12), the "nonce" that ties the ID token to it (OIDC Core §3.1.2.1), and the PKCE
+ * verifier whose S256 challenge it carries (RFC 7636 §4.2, FAPI 2.0 Security Profile §5.3.3.2, item 4).
  *
  * The ID token is asked to carry the "acr" `phr` as an essential claim (OIDC Core §5.5.1.1): an administrator
  * signs in with a phishing-resistant proof whatever the floor of the tenant (decision 0038), and a login that

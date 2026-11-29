@@ -218,7 +218,7 @@ final class ShellTest extends TestCase
         $this->shell->reading(FakeProvider::profile(SigningKey::generate()));
 
         // When
-        $this->shell->signingIn(FakeProvider::profile(SigningKey::generate()), $url);
+        $this->shell->signingIn($url, FakeProvider::REDIRECT_URI);
 
         // Then
         $this->screen();

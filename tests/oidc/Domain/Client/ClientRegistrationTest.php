@@ -434,36 +434,60 @@ final class ClientRegistrationTest extends TestCase
      * RFC 8252 §8.3
      */
     #[Test]
-    public function aConfidentialClientMayBeSentBackToALoopbackName(): void
+    #[DataProvider('provideUrisOfALoopbackName')]
+    public function aConfidentialClientSentBackToALoopbackNameIsHeldToTheExactUri(string $uri, bool $registered): void
     {
         // Given
         $client = Clients::confidential(
             Fixtures::tenant(),
             new FakePasswordHasher()->hash(Clients::SECRET),
-            redirectUris: [new RedirectUri('http://demo.localhost:8003/oidc/callback')],
+            redirectUris: [new RedirectUri('http://localhost:8000/callback')],
         );
 
         // When / Then
-        static::assertTrue($client->registration->hasRedirectUri('http://demo.localhost:8003/oidc/callback'));
-        static::assertFalse($client->registration->hasRedirectUri('http://demo.localhost:8004/oidc/callback'));
+        static::assertSame($registered, $client->registration->hasRedirectUri($uri));
+    }
+
+    /**
+     * @return iterable<string, array{string, bool}>
+     */
+    public static function provideUrisOfALoopbackName(): iterable
+    {
+        yield 'as registered' => ['http://localhost:8000/callback', true];
+        yield 'on another port' => ['http://localhost:53127/callback', false];
+        yield 'without its port' => ['http://localhost/callback', false];
     }
 
     /**
      * RFC 8252 §7.3
      */
     #[Test]
-    public function aConfidentialClientIsHeldToThePortOfItsLoopbackRedirectUri(): void
+    #[DataProvider('provideUrisOfAConfidentialLoopbackClient')]
+    public function aConfidentialClientIsAnsweredOnAnyPortOfItsLoopbackRedirectUri(string $uri, bool $registered): void
     {
         // Given
         $client = Clients::confidential(
             Fixtures::tenant(),
             new FakePasswordHasher()->hash(Clients::SECRET),
-            redirectUris: [new RedirectUri(Clients::LOOPBACK_REDIRECT_URI)],
+            redirectUris: [new RedirectUri('http://127.0.0.1:45723/callback')],
         );
 
         // When / Then
-        static::assertTrue($client->registration->hasRedirectUri(Clients::LOOPBACK_REDIRECT_URI));
-        static::assertFalse($client->registration->hasRedirectUri('http://127.0.0.1:53127/callback'));
+        static::assertSame($registered, $client->registration->hasRedirectUri($uri));
+    }
+
+    /**
+     * @return iterable<string, array{string, bool}>
+     */
+    public static function provideUrisOfAConfidentialLoopbackClient(): iterable
+    {
+        yield 'as registered' => ['http://127.0.0.1:45723/callback', true];
+        yield 'on the port it was given' => ['http://127.0.0.1:53127/callback', true];
+        yield 'without a port' => ['http://127.0.0.1/callback', true];
+        yield 'another path on that port' => ['http://127.0.0.1:53127/other', false];
+        yield 'a name in place of the literal' => ['http://localhost:53127/callback', false];
+        yield 'HTTPS on the literal' => ['https://127.0.0.1:53127/callback', false];
+        yield 'the other literal' => ['http://[::1]:53127/callback', false];
     }
 
     /**
@@ -477,6 +501,24 @@ final class ClientRegistrationTest extends TestCase
 
         // When / Then
         static::assertFalse($client->registration->hasRedirectUri('https://spa.example:8443/callback'));
+    }
+
+    /**
+     * RP-Initiated Logout §2, RFC 8252 §7.3
+     */
+    #[Test]
+    public function aConfidentialClientIsSentBackOnAnyPortOfItsLoopbackPostLogoutRedirectUri(): void
+    {
+        // Given
+        $client = Clients::confidential(
+            Fixtures::tenant(),
+            new FakePasswordHasher()->hash(Clients::SECRET),
+            redirectUris: [new RedirectUri('http://127.0.0.1:45723/callback')],
+            postLogoutRedirectUris: [new RedirectUri('http://127.0.0.1:45723/after-logout')],
+        );
+
+        // When / Then
+        static::assertTrue($client->registration->hasPostLogoutRedirectUri('http://127.0.0.1:53127/after-logout'));
     }
 
     /**

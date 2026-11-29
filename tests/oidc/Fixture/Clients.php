@@ -62,6 +62,7 @@ final class Clients
      * @param list<ResourceIndicator> $resources
      * @param list<string> $authorizationDetailsTypes
      * @param list<RedirectUri>|null $redirectUris
+     * @param list<RedirectUri>|null $postLogoutRedirectUris
      */
     public static function confidential(
         Tenant $tenant,
@@ -74,6 +75,7 @@ final class Clients
         array $resources = [],
         array $authorizationDetailsTypes = [],
         ?array $redirectUris = null,
+        ?array $postLogoutRedirectUris = null,
     ): Client {
         return new Client(
             $tenant,
@@ -84,7 +86,7 @@ final class Clients
                 true,
                 $redirectUris ?? [new RedirectUri('https://demo.localhost/login/check')],
                 $accessTokenShape ?? Shapes::jwt(),
-                [new RedirectUri('https://demo.localhost/')],
+                $postLogoutRedirectUris ?? [new RedirectUri('https://demo.localhost/')],
                 $grantTypes ?? [Grants::authorizationCode(), Grants::refreshToken()],
                 new Scopes([new Scope('openid'), new Scope('profile'), new Scope('email')]),
                 requiresPkce: $requiresPkce,
