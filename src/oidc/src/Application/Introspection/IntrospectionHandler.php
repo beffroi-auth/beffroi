@@ -22,9 +22,11 @@ use Beffroi\Oidc\Domain\Token\JwtPayload;
 use Beffroi\Oidc\Exception\ClientKeysUnavailableException;
 use Beffroi\Oidc\Exception\InvalidClientException;
 use Beffroi\Oidc\Exception\InvalidTokenException;
+use Beffroi\Oidc\Exception\LogicException;
 use Beffroi\Oidc\Exception\OAuth2Exception;
 use Beffroi\Oidc\Port\EndpointLocatorInterface;
 use Psr\EventDispatcher\EventDispatcherInterface;
+use function sprintf;
 
 /**
  * RFC 7662 §2, RFC 9701 §4, §5
@@ -50,11 +52,12 @@ final readonly class IntrospectionHandler
 
     /**
      * @param array<string, mixed> $parameters
-     *
-     * @param bool $signed whether the caller asked for a JWT (RFC 9701 §4); a caller that registered an encryption is
-     *                     answered one whatever it asked
+     * @param bool $signed whether the caller asked for a JWT (RFC 9701 §4); with an IntrospectionResponseIssuer, a
+     *                     caller that registered an encryption is answered one whatever it asked
      *
      * @throws OAuth2Exception invalid_client or invalid_request, never for a token that is not active
+     * @throws LogicException when the caller registered how its responses are secured and no IntrospectionResponseIssuer
+     *                        was given to secure them so
      * @throws KeyNotFoundException when the response is signed with an algorithm the tenant holds no key for
      * @throws KmsUnavailableException
      * @throws ClientKeysUnavailableException when the response is encrypted to a key the caller does not publish
@@ -78,6 +81,7 @@ final readonly class IntrospectionHandler
         if ($caller->registration->isPublic()) {
             throw new InvalidClientException('The introspection endpoint requires client authentication (RFC 7662 section 2.1); a public client has none.');
         }
+        $this->assertSecurable($caller);
         $request = RequestParameters::of($parameters);
         $token = $request->required('token');
         $request->optional('token_type_hint');
@@ -99,6 +103,24 @@ final readonly class IntrospectionHandler
         }
 
         return $response;
+    }
+
+    /**
+     * RFC 9701 §6: a response weaker than what the client registered is never answered.
+     *
+     * @throws LogicException
+     */
+    private function assertSecurable(Client $caller): void
+    {
+        $format = $caller->registration->introspectionResponse;
+        if ($this->responses !== null || $format->signature === null && ! $format->isEncrypted()) {
+            return;
+        }
+
+        throw new LogicException(sprintf(
+            'The client "%s" registered how its introspection responses are signed or encrypted, and this handler was given no IntrospectionResponseIssuer to secure them so.',
+            $caller->registration->clientId,
+        ));
     }
 
     /**

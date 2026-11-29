@@ -25,6 +25,8 @@ final class KeysOfEveryTenant implements TenantKeyRepositoryInterface
      */
     private static array $pairs = [];
 
+    public private(set) int $lookups = 0;
+
     /**
      * @param list<SignatureAlgorithmInterface> $held
      */
@@ -40,6 +42,7 @@ final class KeysOfEveryTenant implements TenantKeyRepositoryInterface
 
     public function findActive(Tenant $tenant, KeyAlgorithmInterface $algorithm): ?TenantKey
     {
+        ++$this->lookups;
         if (! array_any($this->held, static fn (SignatureAlgorithmInterface $held): bool => $held->name() === $algorithm->name())) {
             return null;
         }

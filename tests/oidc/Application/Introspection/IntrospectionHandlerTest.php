@@ -23,6 +23,9 @@ use Beffroi\Core\Tests\Fixture\Fixtures;
 use Beffroi\Core\Tests\Fixture\RecordingEventDispatcher;
 use Beffroi\Oidc\Application\Client\ClientAuthenticator;
 use Beffroi\Oidc\Application\Introspection\IntrospectionHandler;
+use Beffroi\Oidc\Exception\LogicException;
+use Beffroi\Core\Application\Key\HeldSigningAlgorithms;
+use Beffroi\Core\Tests\Fixture\KeysOfEveryTenant;
 use function array_map;
 use Beffroi\Oidc\Domain\Client\ClientUri;
 use Beffroi\Oidc\Tests\Fixture\FakeClientJwksFetcher;
@@ -144,7 +147,7 @@ final class IntrospectionHandlerTest extends TestCase
         $this->users = new InMemoryUserRepository();
         $this->users->save($user);
         $this->events = new RecordingEventDispatcher();
-        $this->handler = $this->handlerWith(new IntrospectionResponseIssuer($this->jwts->documents, HeldSigning::everyAlgorithm()));
+        $this->handler = $this->handlerWith(new IntrospectionResponseIssuer($this->jwts->documents, HeldSigning::everyAlgorithm(), Algorithms::all()));
     }
 
     /**
@@ -688,6 +691,7 @@ final class IntrospectionHandlerTest extends TestCase
                 new JwtLibraryJweEncrypter(Algorithms::encryption()->manager()),
             ),
             HeldSigning::of([Algorithms::es256(), Algorithms::rs256()], $wired),
+            $wired,
         ));
         $token = $this->opaqueToken($this->code($this->client));
 
@@ -712,7 +716,7 @@ final class IntrospectionHandlerTest extends TestCase
     {
         // Given
         $this->jwts->activate(Algorithms::es256());
-        $handler = $this->handlerWith(new IntrospectionResponseIssuer($this->jwts->documents, HeldSigning::of([Algorithms::es256()])));
+        $handler = $this->handlerWith(new IntrospectionResponseIssuer($this->jwts->documents, HeldSigning::of([Algorithms::es256()]), Algorithms::all()));
         $token = $this->opaqueToken($this->code($this->client));
 
         // When
@@ -773,7 +777,7 @@ final class IntrospectionHandlerTest extends TestCase
         // Given
         $fetcher = new FakeClientJwksFetcher([ClientEncryption::publishedKeys()]);
         $fetcher->failure = new ClientKeysUnavailableException('https://resource.example/jwks.json cannot be reached.');
-        $handler = $this->handlerWith(new IntrospectionResponseIssuer($this->jwts->documentsFor($fetcher), HeldSigning::everyAlgorithm()));
+        $handler = $this->handlerWith(new IntrospectionResponseIssuer($this->jwts->documentsFor($fetcher), HeldSigning::everyAlgorithm(), Algorithms::all()));
         $resourceServer = $this->resourceServer(ResponseFormat::signed(null, ClientEncryption::registration()), jwksUri: new ClientUri(self::JWKS_URI));
         $token = $this->opaqueToken($this->code($resourceServer));
 
@@ -793,7 +797,7 @@ final class IntrospectionHandlerTest extends TestCase
         // Given
         $fetcher = new FakeClientJwksFetcher([ClientEncryption::publishedKeys()]);
         $fetcher->failure = new ClientKeysUnavailableException('https://resource.example/jwks.json cannot be reached.');
-        $handler = $this->handlerWith(new IntrospectionResponseIssuer($this->jwts->documentsFor($fetcher), HeldSigning::everyAlgorithm()));
+        $handler = $this->handlerWith(new IntrospectionResponseIssuer($this->jwts->documentsFor($fetcher), HeldSigning::everyAlgorithm(), Algorithms::all()));
         $resourceServer = $this->resourceServer(ResponseFormat::signed(null, ClientEncryption::registration()), jwksUri: new ClientUri(self::JWKS_URI));
         $token = $this->opaqueToken($this->code($resourceServer));
 
@@ -815,7 +819,7 @@ final class IntrospectionHandlerTest extends TestCase
     {
         // Given
         $fetcher = new FakeClientJwksFetcher([ClientEncryption::publishedKeys()]);
-        $handler = $this->handlerWith(new IntrospectionResponseIssuer($this->jwts->documentsFor($fetcher), HeldSigning::everyAlgorithm()));
+        $handler = $this->handlerWith(new IntrospectionResponseIssuer($this->jwts->documentsFor($fetcher), HeldSigning::everyAlgorithm(), Algorithms::all()));
         $resourceServer = $this->resourceServer(ResponseFormat::signed(null, ClientEncryption::registration()), jwksUri: new ClientUri(self::JWKS_URI));
         $token = $this->opaqueToken($this->code($resourceServer));
 
@@ -829,28 +833,77 @@ final class IntrospectionHandlerTest extends TestCase
     }
 
     /**
-     * RFC 9701 §5
+     * RFC 9701 §6
      */
     #[Test]
-    public function aHandlerGivenNoResponseIssuerSignsWithTheDefaultAlgorithmWhateverTheClientRegistered(): void
+    public function aResponseWhoseAlgorithmTheClientLeftUnnamedLooksUpTheKeyOfRs256AloneWhenTheTenantHoldsIt(): void
     {
         // Given
-        $this->jwts->activate(Algorithms::es256());
-        $handler = $this->handlerWith(null);
-        $resourceServer = $this->resourceServer(ResponseFormat::signed(Algorithms::es256(), ClientEncryption::registration()));
-        $token = $this->opaqueToken($this->code($resourceServer));
+        $keys = new KeysOfEveryTenant([Algorithms::rs256(), Algorithms::es256()]);
+        $handler = $this->handlerWith(new IntrospectionResponseIssuer(
+            $this->jwts->documents,
+            new HeldSigningAlgorithms(Algorithms::all(), $keys),
+            Algorithms::all(),
+        ));
+        $token = $this->opaqueToken($this->code($this->client));
 
         // When
-        $response = $handler->handle($this->tenant, self::basic('resource-server'), ['token' => $token], $this->context, true);
+        $handler->handle($this->tenant, self::basic('oidc-demo'), ['token' => $token], $this->context, true);
+
+        // Then
+        static::assertSame(1, $keys->lookups);
+    }
+
+    /**
+     * RFC 9701 §4, §5
+     */
+    #[Test]
+    public function aHandlerGivenNoResponseIssuerSignsAsBeforeForAClientThatRegisteredNothing(): void
+    {
+        // Given
+        $handler = $this->handlerWith(null);
+        $token = $this->opaqueToken($this->code($this->client));
+
+        // When
+        $response = $handler->handle($this->tenant, self::basic('oidc-demo'), ['token' => $token], $this->context, true);
 
         // Then
         ['header' => $header] = $this->jwts->verify(
             $response->jwt ?? static::fail('The response is signed.'),
-            'resource-server',
+            'oidc-demo',
             $this->clock->now(),
             ['iss', 'aud', 'iat'],
         );
         static::assertSame('RS256', $header['alg']);
+    }
+
+    /**
+     * RFC 9701 §6
+     */
+    #[Test]
+    #[DataProvider('provideSecuredFormats')]
+    public function aHandlerGivenNoResponseIssuerRefusesAClientThatRegisteredHowItsResponsesAreSecured(ResponseFormat $format): void
+    {
+        // Given
+        $handler = $this->handlerWith(null);
+        $resourceServer = $this->resourceServer($format);
+        $token = $this->opaqueToken($this->code($resourceServer));
+
+        // Then
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessageIs('The client "resource-server" registered how its introspection responses are signed or encrypted, and this handler was given no IntrospectionResponseIssuer to secure them so.');
+
+        // When
+        $handler->handle($this->tenant, self::basic('resource-server'), ['token' => $token], $this->context, false);
+    }
+
+    /**
+     * @return iterable<string, array{ResponseFormat}>
+     */
+    public static function provideSecuredFormats(): iterable
+    {
+        yield 'an algorithm' => [ResponseFormat::signed(Algorithms::es256())];
+        yield 'an encryption' => [ResponseFormat::signed(null, ClientEncryption::registration())];
     }
 
     /**

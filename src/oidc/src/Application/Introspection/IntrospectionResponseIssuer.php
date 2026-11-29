@@ -10,6 +10,7 @@ use Beffroi\Core\Domain\Key\SignatureAlgorithmInterface;
 use Beffroi\Core\Domain\Tenant\Tenant;
 use Beffroi\Core\Exception\KeyNotFoundException;
 use Beffroi\Core\Exception\KmsUnavailableException;
+use Beffroi\Core\Port\SignatureAlgorithmsInterface;
 use Beffroi\Oidc\Application\Client\ClientDocumentIssuer;
 use Beffroi\Oidc\Domain\Client\Client;
 use Beffroi\Oidc\Domain\Client\ResponseFormat;
@@ -29,6 +30,7 @@ final readonly class IntrospectionResponseIssuer
     public function __construct(
         private ClientDocumentIssuer $documents,
         private HeldSigningAlgorithms $held,
+        private SignatureAlgorithmsInterface $algorithms,
     ) {
     }
 
@@ -51,12 +53,19 @@ final readonly class IntrospectionResponseIssuer
         return $this->documents->issue($client, $this->documents->address($client, $signed), $claims, $typed, $typed);
     }
 
+    /**
+     * One lookup of a key when the tenant holds RS256, the list of what it holds only when it does not.
+     */
     private function defaultOf(Tenant $tenant): ?SignatureAlgorithmInterface
     {
-        $held = $this->held->of($tenant);
-
-        return (
-            array_find($held, static fn (SignatureAlgorithmInterface $algorithm): bool => $algorithm->name() === self::DEFAULT_ALGORITHM) ?? $held[0] ?? null
+        $preferred = array_find(
+            $this->algorithms->all(),
+            static fn (SignatureAlgorithmInterface $algorithm): bool => $algorithm->name() === self::DEFAULT_ALGORITHM,
         );
+        if ($preferred !== null && $this->held->holds($tenant, $preferred)) {
+            return $preferred;
+        }
+
+        return $this->held->of($tenant)[0] ?? null;
     }
 }
