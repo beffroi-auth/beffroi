@@ -96,6 +96,7 @@ final class ResourceFilterTest extends TestCase
         yield 'and before or' => ['userType eq "Intern" or userType eq "Employee" and active eq false', [self::J]];
         yield 'grouping before and' => ['(userType eq "Intern" or userType eq "Employee") and active eq false', [self::J]];
         yield 'a group of or under and' => ['userType eq "Employee" and (emails co "example.com" or emails.value co "example.org")', [self::B]];
+        yield 'a not of a state beside a comparison in memory, on the persons it leaves' => ['not (active eq true) and userType co "intern"', [self::J]];
         yield 'a not of an or' => ['userType ne "Employee" and not (emails co "example.com" or emails.value co "example.org")', []];
         yield 'a sub-attribute of a multi-valued attribute' => ['userType eq "Employee" and (emails.type eq "work")', [self::B]];
         yield 'a value path' => ['userType eq "Employee" and emails[type eq "work" and value co "@example.com"]', [self::B]];

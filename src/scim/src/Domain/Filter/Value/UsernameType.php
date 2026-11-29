@@ -10,7 +10,7 @@ use Beffroi\Scim\Domain\Filter\Literal;
  * RFC 7643 §4.1.1, RFC 7644 §5, decision 0065: a userName compared by the form PRECIS enforces. A value the profile
  * refuses names no username (spec/scim.md section 6.7).
  */
-final readonly class UsernameType implements SubstringKindInterface, OrderedKindInterface
+final readonly class UsernameType implements SubstringKindInterface, OrderedKindInterface, FoldingKindInterface
 {
     public function __construct(
         private UsernameFormInterface $usernames,

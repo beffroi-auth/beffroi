@@ -114,13 +114,13 @@ final class FilterBoundOfCandidatesTest extends TestCase
     }
 
     /**
-     * Section 7: 200 000 values compared, its candidates times the values each of its comparisons reads
+     * Section 7: 100 000 values compared, its candidates times the values each of its comparisons reads
      */
     #[Test]
     public function aFilterThatComparesTheValuesOfTheBoundIsAnswered(): void
     {
         // Given
-        $resources = LargeDirectory::of(1000);
+        $resources = LargeDirectory::of(500);
 
         // When
         $filtered = new ResourceFilter($resources, $resources)->filter(
@@ -140,14 +140,14 @@ final class FilterBoundOfCandidatesTest extends TestCase
     public function aFilterThatComparesMoreValuesThanTheBoundIsAnsweredTooManyBeforeACandidateIsOpened(): void
     {
         // Given
-        $index = LargeDirectory::of(1000);
-        $candidates = new RecordingResources(LargeDirectory::of(1000));
+        $index = LargeDirectory::of(501);
+        $candidates = new RecordingResources(LargeDirectory::of(501));
 
         // When
         $error = Refusals::of(static fn () => new ResourceFilter($index, $candidates)->filter(
             ExampleDirectory::NAME,
             ExampleDirectory::users(),
-            'emails[type eq "work" and value co "@example.com" and display pr]',
+            'emails[type eq "work" and value co "@example.com"]',
         ));
 
         // Then

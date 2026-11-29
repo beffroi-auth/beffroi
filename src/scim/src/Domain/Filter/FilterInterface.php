@@ -42,11 +42,9 @@ interface FilterInterface
     public function exactCondition(bool $counted = false): ?DatabaseConditionInterface;
 
     /**
-     * A condition the database answers that every resource it matches meets, or null when none is: then every
-     * resource of the directory is a candidate.
-     *
-     * @param bool $counted whether it is the condition a bound is counted on, made of the comparisons on attributes
-     *                      kept in clear and on identifiers alone, never of one on a personal value (P-11)
+     * A condition the database answers that every resource it matches meets, made of the comparisons on attributes
+     * kept in clear and on identifiers alone, never of one on a personal value (P-11): the candidates opened, and
+     * every bound counted on them. Null when none is: then every resource of the directory is a candidate.
      */
-    public function candidateCondition(bool $counted = false): ?DatabaseConditionInterface;
+    public function candidateCondition(): ?DatabaseConditionInterface;
 }

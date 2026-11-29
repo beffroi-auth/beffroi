@@ -8,7 +8,7 @@ use Beffroi\Scim\Domain\Filter\Attribute\AttributeDefinition;
 use Beffroi\Scim\Domain\Filter\Literal;
 use Beffroi\Scim\Domain\Filter\Value\CaseInsensitiveStringType;
 use Beffroi\Scim\Domain\Filter\Value\ComparableInterface;
-use Beffroi\Scim\Domain\Filter\Value\ValueKindInterface;
+use Beffroi\Scim\Domain\Filter\Value\FoldingKindInterface;
 use Beffroi\Scim\Domain\Resource\ResourceTypeInterface;
 use Beffroi\Scim\Domain\Schema\SchemaInterface;
 
@@ -16,7 +16,7 @@ use Beffroi\Scim\Domain\Schema\SchemaInterface;
  * A resource type whose kind counts the values of a resource it reads and the comparisons made to them: two
  * multi-valued attributes, "colours" and "shades", and "tints", whose values have a "name".
  */
-final class CountedColours implements ResourceTypeInterface, ValueKindInterface
+final class CountedColours implements ResourceTypeInterface, FoldingKindInterface
 {
     public int $valuesRead = 0;
 

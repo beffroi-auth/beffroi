@@ -44,7 +44,7 @@ final readonly class NullComparison implements FilterInterface
         return null;
     }
 
-    public function candidateCondition(bool $counted = false): ?DatabaseConditionInterface
+    public function candidateCondition(): ?DatabaseConditionInterface
     {
         return null;
     }

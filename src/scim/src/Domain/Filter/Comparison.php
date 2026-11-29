@@ -62,9 +62,9 @@ final readonly class Comparison implements FilterInterface
         return $this->path->insideAValuePath ? null : $this->condition($counted);
     }
 
-    public function candidateCondition(bool $counted = false): ?DatabaseConditionInterface
+    public function candidateCondition(): ?DatabaseConditionInterface
     {
-        return $this->condition($counted);
+        return $this->condition(true);
     }
 
     /**

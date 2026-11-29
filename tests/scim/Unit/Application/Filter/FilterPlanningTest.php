@@ -106,17 +106,17 @@ final class FilterPlanningTest extends TestCase
             'userName eq "bjensen" and title co "Guide"',
             ['count: userName eq', 'open: userName eq'],
         ];
-        yield 'a value path, counted on every resource and opened on the candidates of the equality it holds' => [
+        yield 'a value path on an address, which neither counts nor narrows the candidates' => [
             'emails[type eq "work" and value eq "bjensen@example.com"]',
-            ['count: every resource', 'open: emails.value eq'],
+            ['count: every resource', 'open: every resource'],
         ];
-        yield 'an or of two comparisons the database answers in a value path' => [
+        yield 'an or of two addresses in a value path' => [
             'emails[value eq "bjensen@example.com" or value eq "babs@jensen.org"]',
-            ['count: every resource', 'open: emails.value eq, emails.value eq'],
+            ['count: every resource', 'open: every resource'],
         ];
-        yield 'a membership beside a state, counted on the state' => [
+        yield 'a membership beside a state, counted and opened on the state' => [
             'groups.value eq "' . ExampleDirectory::GROUP . '" and active eq true and title co "Guide"',
-            ['count: active eq', 'count the values of groups: active eq', 'open: groups.value eq, active eq'],
+            ['count: active eq', 'count the values of groups: active eq', 'open: active eq'],
         ];
         yield 'a not in a value path, on every resource' => [
             'emails[not (value eq "bjensen@example.com")]',

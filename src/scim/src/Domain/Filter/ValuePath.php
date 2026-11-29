@@ -57,8 +57,8 @@ final readonly class ValuePath implements FilterInterface
         return null;
     }
 
-    public function candidateCondition(bool $counted = false): ?DatabaseConditionInterface
+    public function candidateCondition(): ?DatabaseConditionInterface
     {
-        return $this->filter->candidateCondition($counted);
+        return $this->filter->candidateCondition();
     }
 }

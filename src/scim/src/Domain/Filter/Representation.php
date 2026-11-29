@@ -9,6 +9,8 @@ use Beffroi\Scim\Domain\Filter\Value\ComparableInterface;
 use function array_filter;
 use function array_map;
 use function array_values;
+use function is_string;
+use function strlen;
 
 /**
  * A resource opened for a filter, or a value of the complex attribute a value path filters: the values of each path
@@ -56,6 +58,20 @@ final class Representation
             array_map($kind->value(...), $path->values($this->object)),
             static fn (?ComparableInterface $value): bool => $value instanceof ComparableInterface,
         ));
+    }
+
+    /**
+     * The bytes of the strings the path reads, which a filter counts before it folds them (section 7): their size,
+     * which the directory wrote, never whether they match.
+     */
+    public function bytes(AttributePath $path): int
+    {
+        $bytes = 0;
+        foreach ($path->values($this->object) as $value) {
+            $bytes += is_string($value) ? strlen($value) : 0;
+        }
+
+        return $bytes;
     }
 
     /**

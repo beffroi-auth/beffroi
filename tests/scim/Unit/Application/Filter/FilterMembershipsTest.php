@@ -49,13 +49,13 @@ final class FilterMembershipsTest extends TestCase
     }
 
     /**
-     * Section 7: 20 persons of 100 groups each, 99 comparisons on each membership, 198 000 values
+     * Section 7: 20 persons of 50 groups each, 99 comparisons on each membership, 99 000 values
      */
     #[Test]
     public function theMembershipsWithinTheValuesOfTheBoundAreAnswered(): void
     {
         // Given
-        $resources = Memberships::of(20, 100);
+        $resources = Memberships::of(20, 50);
 
         // When
         $filtered = new ResourceFilter($resources, $resources)->filter(ExampleDirectory::NAME, ExampleDirectory::users(), self::onEachMembership());

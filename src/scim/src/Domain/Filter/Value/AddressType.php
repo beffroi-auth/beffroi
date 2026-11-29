@@ -9,7 +9,7 @@ use Beffroi\Scim\Domain\Filter\Literal;
 /**
  * The value of an address of a person (RFC 7643 §4.1.2), compared as decision 0065 compares one.
  */
-final readonly class AddressType implements SubstringKindInterface, OrderedKindInterface
+final readonly class AddressType implements SubstringKindInterface, OrderedKindInterface, FoldingKindInterface
 {
     public function operand(Literal $literal): Address
     {

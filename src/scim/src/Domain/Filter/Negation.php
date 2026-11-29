@@ -48,8 +48,8 @@ final readonly class Negation implements FilterInterface
      * Section 6.8: what a not matches is no subset of anything its filter has candidates for, unless the database
      * answers that filter whole.
      */
-    public function candidateCondition(bool $counted = false): ?DatabaseConditionInterface
+    public function candidateCondition(): ?DatabaseConditionInterface
     {
-        return $this->exactCondition($counted);
+        return $this->exactCondition(true);
     }
 }

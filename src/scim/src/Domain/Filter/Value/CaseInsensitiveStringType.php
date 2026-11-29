@@ -9,7 +9,7 @@ use Beffroi\Scim\Domain\Filter\Literal;
 /**
  * A string whose caseExact is false, the default of RFC 7643 §2.2, compared by the canonical caseless match.
  */
-final readonly class CaseInsensitiveStringType implements SubstringKindInterface, OrderedKindInterface
+final readonly class CaseInsensitiveStringType implements SubstringKindInterface, OrderedKindInterface, FoldingKindInterface
 {
     public function operand(Literal $literal): CaselessString
     {

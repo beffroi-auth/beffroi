@@ -46,7 +46,8 @@ final class FilterRefusalTellsNothingTest extends TestCase
      */
     public static function provideFiltersThatWouldReadAnAddress(): iterable
     {
-        $heavy = 'emails[' . implode(' and ', array_fill(0, 97, 'display eq "zz"')) . ']';
+        // 4 901 values a candidate: twenty candidates are within the bound, twenty-one past it.
+        $heavy = 'emails[' . implode(' and ', array_fill(0, 48, 'display eq "zz"')) . ']';
         yield 'the address or the twenty persons created first' => [
             '(emails.value eq "' . OracleDirectory::ADDRESS . '" or meta.created lt "2020-01-01T00:00:21Z") and ' . $heavy,
         ];

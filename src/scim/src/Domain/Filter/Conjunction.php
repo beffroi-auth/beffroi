@@ -55,10 +55,10 @@ final readonly class Conjunction implements FilterInterface
     /**
      * Section 6.8: an and is answered on the candidates of the side the database answers.
      */
-    public function candidateCondition(bool $counted = false): ?DatabaseConditionInterface
+    public function candidateCondition(): ?DatabaseConditionInterface
     {
-        $left = $this->left->candidateCondition($counted);
-        $right = $this->right->candidateCondition($counted);
+        $left = $this->left->candidateCondition();
+        $right = $this->right->candidateCondition();
         if ($left === null || $right === null) {
             return $left ?? $right;
         }

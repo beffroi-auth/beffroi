@@ -55,10 +55,10 @@ final readonly class Disjunction implements FilterInterface
     /**
      * Section 6.8: an or that holds a comparison evaluated in memory takes every resource for candidates.
      */
-    public function candidateCondition(bool $counted = false): ?DatabaseConditionInterface
+    public function candidateCondition(): ?DatabaseConditionInterface
     {
-        $left = $this->left->candidateCondition($counted);
-        $right = $this->right->candidateCondition($counted);
+        $left = $this->left->candidateCondition();
+        $right = $this->right->candidateCondition();
 
         return $left === null || $right === null ? null : new AnyOf($left, $right);
     }
