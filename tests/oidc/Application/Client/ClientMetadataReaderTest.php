@@ -11,6 +11,7 @@ use Beffroi\Core\Bridge\JwtLibrary\JoseSignatureAlgorithms;
 use Beffroi\Core\Tests\Fixture\A128CbcHs256;
 use Beffroi\Core\Tests\Fixture\Algorithms;
 use Beffroi\Oidc\Domain\Client\ResponseFormat;
+use Beffroi\Oidc\Application\Claims\AssignedSubjectIdentifiers;
 use Beffroi\Oidc\Application\Client\ClientAuthenticationMethods;
 use Beffroi\Oidc\Application\Client\ClientMetadataReader;
 use Beffroi\Core\Tests\Fixture\Fixtures;
@@ -700,6 +701,25 @@ final class ClientMetadataReaderTest extends TestCase
         yield 'signed by an authority in French' => [[new AttestedMembers(['client_name#fr' => 'Lecteur de factures'])]];
 
         yield 'sent by the client in French' => [[new RegisteredMembers(['client_name#fr' => 'Lecteur de factures'])]];
+    }
+
+    /**
+     * RFC 7591 §3.2.1, OIDC Core §8
+     */
+    #[Test]
+    public function itProvisionsTheFirstKindOfSubjectTheProviderAssigns(): void
+    {
+        // Given
+        $reader = Registrations::reader(subjects: new AssignedSubjectIdentifiers([Subjects::pairwiseKind(), Subjects::publicKind()]));
+        $metadata = self::registered([
+            'redirect_uris' => ['https://rp.example/cb'],
+        ]);
+
+        // When
+        $provisioned = $reader->readWithWhatItProvisions('drawn', $metadata, true)->provisioned;
+
+        // Then
+        static::assertSame('pairwise', $provisioned['subject_type'] ?? null);
     }
 
     /**

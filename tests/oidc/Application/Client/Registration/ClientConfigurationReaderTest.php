@@ -89,6 +89,25 @@ final class ClientConfigurationReaderTest extends TestCase
     }
 
     /**
+     * RFC 7592 §3, RFC 7591 §3.2.1
+     */
+    #[Test]
+    public function aReadOfAClientWithoutASecretAnswersWhatTheProviderProvisioned(): void
+    {
+        // Given
+        $this->keep([
+            'redirect_uris' => ['https://rp.example/cb'],
+            'token_endpoint_auth_method' => 'none',
+        ], holdsASecret: false);
+
+        // When
+        $response = $this->read('Bearer ' . self::TOKEN, reader: Registrations::reader());
+
+        // Then
+        static::assertSame(self::CLIENT_ID, $response->parameters()['client_name'] ?? null);
+    }
+
+    /**
      * RFC 7592 §3
      */
     #[Test]
@@ -333,7 +352,7 @@ final class ClientConfigurationReaderTest extends TestCase
     /**
      * @param array<string, mixed> $metadata
      */
-    private function keep(array $metadata): void
+    private function keep(array $metadata, bool $holdsASecret = true): void
     {
         $this->clients = new InMemoryClientStore();
         $this->clients->save(new ClientRecord(
@@ -342,7 +361,7 @@ final class ClientConfigurationReaderTest extends TestCase
             self::CLIENT_ID,
             $metadata,
             [],
-            new HashedClientSecret(new PasswordHash(new Argon2id(), 'the-hash-of-what-was-answered-once')),
+            $holdsASecret ? new HashedClientSecret(new PasswordHash(new Argon2id(), 'the-hash-of-what-was-answered-once')) : null,
             DrawnSecret::digestOf(self::TOKEN),
             Fixtures::now(),
         ));

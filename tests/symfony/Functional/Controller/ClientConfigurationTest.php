@@ -145,7 +145,7 @@ final class ClientConfigurationTest extends BrowserTestCase
      * RFC 7592 §2.2, RFC 7591 §3.2.1
      */
     #[Test]
-    public function aClientThatSendsBackWhatItWasAnsweredIsRegisteredTheSame(): void
+    public function aClientThatSendsBackWhatItWasAnsweredIsAnsweredTheSame(): void
     {
         // Given
         self::signingKey();

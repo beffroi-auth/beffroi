@@ -276,6 +276,29 @@ final class RegistrationUnderThePolicyTest extends TestCase
     }
 
     /**
+     * RFC 7591 §2.3, §3.1.1, §5
+     */
+    #[Test]
+    public function aPageAnAuthorityAttestsOverOneTheClientSentOffTheHostsIsKept(): void
+    {
+        // When
+        $kept = $this->read(
+            [
+                'redirect_uris' => [self::REDIRECT_URI],
+                'logo_uri' => 'https://elsewhere.example/logo.png',
+            ],
+            inFront: [
+                new AttestedMembers([
+                    'logo_uri' => 'https://cdn.example/logo.png',
+                ]),
+            ],
+        );
+
+        // Then
+        static::assertSame('https://cdn.example/logo.png', $kept->metadata['logo_uri'] ?? null);
+    }
+
+    /**
      * RFC 7591 §2.3, §5
      */
     #[Test]
@@ -479,6 +502,32 @@ final class RegistrationUnderThePolicyTest extends TestCase
                     'redirect_uris' => [self::REDIRECT_URI],
                     'scope' => 'openid a-scope-the-tenant-does-not-offer',
                     self::NOT_UNDERSTOOD => 'anything',
+                ],
+                logger: $logger,
+            );
+        } catch (InvalidClientMetadataException) {
+        }
+
+        // Then
+        static::assertSame([], $logger->records);
+    }
+
+    /**
+     * RFC 7591 §3.2.2, §5
+     */
+    #[Test]
+    public function aRefusedRegistrationLogsNothingOfThePagesItLeftOut(): void
+    {
+        // Given
+        $logger = new RecordingLogger();
+
+        // When
+        try {
+            $this->read(
+                [
+                    'redirect_uris' => [self::REDIRECT_URI],
+                    'scope' => 'openid a-scope-the-tenant-does-not-offer',
+                    'logo_uri' => 'https://cdn.example/logo.png',
                 ],
                 logger: $logger,
             );
