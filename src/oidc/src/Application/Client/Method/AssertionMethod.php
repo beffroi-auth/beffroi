@@ -14,9 +14,10 @@ use Beffroi\Oidc\Domain\Token\UnverifiedJwt;
 use Beffroi\Oidc\Exception\ClientNotAuthenticatedHereException;
 use Beffroi\Oidc\Exception\InvalidJwtException;
 use function in_array;
+use function sprintf;
 
 /**
- * RFC 7523 §2.2, OIDC Core §9
+ * RFC 7523 §2.2, OIDC Core §9, OIDC Registration §2
  */
 abstract readonly class AssertionMethod implements AssertionMethodInterface, AuthenticationMethodInterface
 {
@@ -68,6 +69,20 @@ abstract readonly class AssertionMethod implements AssertionMethodInterface, Aut
         $assertion = $request->assertion;
         if ($assertion === null) {
             throw new ClientNotAuthenticatedHereException($client, $this);
+        }
+        $registered = $client->registration->assertionSigningAlgorithm;
+        $signedWith = $assertion->algorithm();
+        if ($registered !== null && $signedWith !== $registered) {
+            throw ClientAuthenticationFailure::refused(
+                ClientAuthenticationFailureReason::InvalidAssertion,
+                $client->registration->clientId,
+                $this->name(),
+                sprintf(
+                    'the client assertion is signed with "%s", and the client registered "%s" as its token_endpoint_auth_signing_alg (OIDC Registration section 2)',
+                    $signedWith,
+                    $registered,
+                ),
+            );
         }
         try {
             $this->verifySignature($assertion, $client);

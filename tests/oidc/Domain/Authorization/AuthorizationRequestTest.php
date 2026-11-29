@@ -118,6 +118,59 @@ final class AuthorizationRequestTest extends TestCase
         yield 'a second shorter than the age of the session' => [59, true];
         yield 'the age of the session' => [60, false];
         yield 'a second longer' => [61, false];
+        yield 'fourteen digits' => [10_000_000_000_000, false];
+        yield 'the longest read' => [999_999_999_999_999_999, false];
         yield 'none' => [null, false];
+    }
+
+    /**
+     * OIDC Registration §2
+     *
+     * @param int<0, max> $defaultMaxAge
+     */
+    #[Test]
+    #[DataProvider('provideDefaultMaxAges')]
+    public function aRequestThatCarriesNoMaxAgeIsHeldToTheDefaultOfItsClient(int $defaultMaxAge, bool $exceeded): void
+    {
+        // Given
+        $request = $this->requestOf(Clients::public(Fixtures::tenant(), defaultMaxAge: $defaultMaxAge), null);
+        $session = Fixtures::session(authenticatedAt: Fixtures::now()->modify('-60 seconds'));
+
+        // When / Then
+        static::assertSame($exceeded, $request->maxAgeExceededBy($session, Fixtures::now()));
+    }
+
+    /**
+     * @return iterable<string, array{int, bool}>
+     */
+    public static function provideDefaultMaxAges(): iterable
+    {
+        yield 'a second shorter than the age of the session' => [59, true];
+        yield 'the age of the session' => [60, false];
+    }
+
+    /**
+     * OIDC Registration §2
+     */
+    #[Test]
+    public function theMaxAgeOfARequestOverridesTheDefaultOfItsClient(): void
+    {
+        // Given
+        $request = $this->requestOf(Clients::public(Fixtures::tenant(), defaultMaxAge: 30), 3600);
+        $session = Fixtures::session(authenticatedAt: Fixtures::now()->modify('-60 seconds'));
+
+        // When / Then
+        static::assertFalse($request->maxAgeExceededBy($session, Fixtures::now()));
+    }
+
+    private function requestOf(Client $client, ?int $maxAge): AuthorizationRequest
+    {
+        return new AuthorizationRequest(
+            $client,
+            $this->redirectUri,
+            new Scopes([Scope::openid()]),
+            new CodeChallenge('E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM', new Sha256CodeChallengeMethod()),
+            maxAge: $maxAge,
+        );
     }
 }

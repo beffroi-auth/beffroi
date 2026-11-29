@@ -37,6 +37,8 @@ use Beffroi\Oidc\Exception\InvalidClientMetadataException;
 use Beffroi\Oidc\Exception\UnauthorizedRegistrationException;
 use Beffroi\Oidc\Exception\UnreadableClientMetadataException;
 use Beffroi\Oidc\Port\ClientRegistrationPolicyInterface;
+use Beffroi\Oidc\Tests\Fixture\Grants;
+use Beffroi\Oidc\Port\ServedGrantsInterface;
 use Beffroi\Oidc\Tests\Fixture\Endpoints;
 use Beffroi\Oidc\Tests\Fixture\Policies;
 use Beffroi\Oidc\Tests\Fixture\RegistrationPolicies;
@@ -237,6 +239,30 @@ final class ClientRegistrationHandlerTest extends TestCase
     }
 
     /**
+     * OIDC Registration §2, RFC 7591 §3.2.1
+     */
+    #[Test]
+    public function aClientIsAnsweredTheDefaultsOfItsAuthenticationRequestsItRegistered(): void
+    {
+        // Given
+        $this->issue();
+
+        // When
+        $response = $this->handle(self::request([
+            'redirect_uris' => ['https://rp.example/cb'],
+            'default_max_age' => 3600,
+            'default_acr_values' => ['phr'],
+            'require_auth_time' => true,
+        ]));
+
+        // Then
+        $parameters = $response->parameters();
+        static::assertSame(3600, $parameters['default_max_age']);
+        static::assertSame(['phr'], $parameters['default_acr_values']);
+        static::assertTrue($parameters['require_auth_time']);
+    }
+
+    /**
      * RFC 7591 §2, §3.2.1
      */
     #[Test]
@@ -253,6 +279,34 @@ final class ClientRegistrationHandlerTest extends TestCase
 
         // Then
         static::assertArrayNotHasKey('a_member_of_a_later_specification', $response->parameters());
+    }
+
+    /**
+     * RFC 7591 §2.2, §3.2.1
+     */
+    #[Test]
+    public function aClientIsAnsweredItsNameInEveryLanguageItRegistered(): void
+    {
+        // Given
+        $this->issue();
+
+        // When
+        $response = $this->handle(self::request([
+            'redirect_uris' => ['https://rp.example/cb'],
+            'client_name' => 'Invoices',
+            'client_name#fr' => 'Factures',
+            'client_name#ja-Jpan-JP' => '請求書',
+        ]));
+
+        // Then
+        static::assertSame(
+            ['Invoices', 'Factures', '請求書'],
+            [
+                $response->parameters()['client_name'] ?? null,
+                $response->parameters()['client_name#fr'] ?? null,
+                $response->parameters()['client_name#ja-Jpan-JP'] ?? null,
+            ],
+        );
     }
 
     /**
@@ -274,6 +328,119 @@ final class ClientRegistrationHandlerTest extends TestCase
             'resources' => ['https://invoices.example'],
             'a_member_of_a_later_specification' => 'anything',
         ]));
+    }
+
+    /**
+     * OIDC Registration §2, RFC 7591 §3.2.1
+     */
+    #[Test]
+    public function aClientIsAnsweredItsApplicationType(): void
+    {
+        // Given
+        $this->issue();
+
+        // When
+        $response = $this->handle(self::request([
+            'redirect_uris' => ['http://127.0.0.1/cb'],
+            'application_type' => 'native',
+        ]));
+
+        // Then
+        static::assertSame('native', $response->parameters()['application_type']);
+    }
+
+    /**
+     * OIDC Registration §2, RFC 7591 §3.2.1
+     */
+    #[Test]
+    public function aClientIsAnsweredTheAlgorithmOfItsAssertions(): void
+    {
+        // Given
+        $this->issue();
+
+        // When
+        $response = $this->handle(self::request([
+            'redirect_uris' => ['https://rp.example/cb'],
+            'token_endpoint_auth_method' => 'client_secret_jwt',
+            'token_endpoint_auth_signing_alg' => 'HS256',
+        ]));
+
+        // Then
+        static::assertSame('HS256', $response->parameters()['token_endpoint_auth_signing_alg']);
+    }
+
+    /**
+     * RFC 7591 §3.2.1, OIDC Registration §2
+     */
+    #[Test]
+    public function aClientIsAnsweredWhatTheProviderProvisionedForWhatItLeftOut(): void
+    {
+        // Given
+        $this->issue();
+
+        // When
+        $response = $this->handle(self::request());
+
+        // Then
+        $parameters = $response->parameters();
+        static::assertSame(['authorization_code'], $parameters['grant_types'] ?? null);
+        static::assertSame('client_secret_basic', $parameters['token_endpoint_auth_method'] ?? null);
+        static::assertSame($response->record->clientId, $parameters['client_name'] ?? null);
+        static::assertSame('web', $parameters['application_type'] ?? null);
+    }
+
+    /**
+     * RFC 7591 §3.2.1, decision 0043
+     */
+    #[Test]
+    public function aClientIsAnsweredNoMemberOfTheProviderItWasGivenByDefault(): void
+    {
+        // Given
+        $this->issue();
+
+        // When
+        $response = $this->handle(self::request());
+
+        // Then
+        static::assertArrayNotHasKey('access_token_format', $response->parameters());
+    }
+
+    /**
+     * RFC 7591 §3.2.1
+     */
+    #[Test]
+    public function whatTheClientSentIsAnsweredOverWhatTheProviderWouldHaveProvisioned(): void
+    {
+        // Given
+        $this->issue();
+
+        // When
+        $response = $this->handle(self::request([
+            'redirect_uris' => ['https://rp.example/cb'],
+            'client_name' => 'Invoice reader',
+        ]));
+
+        // Then
+        static::assertSame('Invoice reader', $response->parameters()['client_name'] ?? null);
+    }
+
+    /**
+     * RFC 7591 §3.2.1, §5
+     */
+    #[Test]
+    public function aClientIsNotAnsweredAPageItRegisteredOffTheHostsOfItsRedirectUris(): void
+    {
+        // Given
+        $this->issue();
+
+        // When
+        $response = $this->handle(self::request([
+            'redirect_uris' => ['https://rp.example/cb'],
+            'logo_uri' => 'https://cdn.example/logo.png',
+        ]));
+
+        // Then
+        static::assertArrayNotHasKey('logo_uri', $response->parameters());
     }
 
     #[Test]
@@ -346,6 +513,69 @@ final class ClientRegistrationHandlerTest extends TestCase
             'redirect_uris' => ['https://rp.example/cb'],
             'scope' => 'openid billing.read',
         ]));
+    }
+
+    /**
+     * RFC 7591 §3.2.1
+     */
+    #[Test]
+    public function aClientRegisteredOnAStatementIsAnsweredItUnmodified(): void
+    {
+        // Given
+        $policies = self::createStub(ClientRegistrationPolicyInterface::class);
+        $policies->method('policyFor')->willReturn(Policies::attested([SoftwareStatements::authority()]));
+        $statement = SoftwareStatements::statement((string) $this->tenant->issuer, Fixtures::now());
+
+        // When
+        $response = $this->handle(new RegistrationRequest([
+            'redirect_uris' => ['https://rp.example/cb'],
+            'software_statement' => $statement,
+        ]), $policies);
+
+        // Then
+        static::assertSame($statement, $response->parameters()['software_statement'] ?? null);
+    }
+
+    /**
+     * RFC 7591 §3.2.1
+     */
+    #[Test]
+    public function aClientIsAnsweredTheStatementVerifiedAndNotOneItCarries(): void
+    {
+        // Given
+        $policies = self::createStub(ClientRegistrationPolicyInterface::class);
+        $policies->method('policyFor')->willReturn(Policies::attested([SoftwareStatements::authority()]));
+        $statement = SoftwareStatements::statement((string) $this->tenant->issuer, Fixtures::now(), [
+            'software_statement' => 'a-statement-the-statement-carries',
+        ]);
+
+        // When
+        $response = $this->handle(new RegistrationRequest([
+            'redirect_uris' => ['https://rp.example/cb'],
+            'software_statement' => $statement,
+        ]), $policies);
+
+        // Then
+        static::assertSame($statement, $response->parameters()['software_statement'] ?? null);
+    }
+
+    /**
+     * RFC 7591 §3.1.1
+     */
+    #[Test]
+    public function aTenantWhoseModeReadsNoStatementAnswersNone(): void
+    {
+        // Given
+        $this->issue();
+
+        // When
+        $response = $this->handle(self::request([
+            'redirect_uris' => ['https://rp.example/cb'],
+            'software_statement' => 'a-statement-nobody-verified',
+        ]));
+
+        // Then
+        static::assertArrayNotHasKey('software_statement', $response->parameters());
     }
 
     /**
@@ -433,6 +663,73 @@ final class ClientRegistrationHandlerTest extends TestCase
 
         // Then
         static::assertNull($response->record->granted);
+    }
+
+    /**
+     * OIDC Registration §2, RFC 7591 §3.2.1
+     */
+    #[Test]
+    public function aClientIsAnsweredHowItEncryptsItsRequestObjects(): void
+    {
+        // Given
+        $this->issue();
+
+        // When
+        $response = $this->handle(self::request([
+            'redirect_uris' => ['https://rp.example/cb'],
+            'request_object_encryption_alg' => 'ECDH-ES+A256KW',
+            'request_object_encryption_enc' => 'A256GCM',
+        ]));
+
+        // Then
+        static::assertSame(
+            ['ECDH-ES+A256KW', 'A256GCM'],
+            [$response->parameters()['request_object_encryption_alg'] ?? null, $response->parameters()['request_object_encryption_enc'] ?? null],
+        );
+    }
+
+    /**
+     * CIBA Core §4, RFC 7591 §3.2.1
+     */
+    #[Test]
+    public function aClientIsAnsweredHowItSignsItsBackchannelRequests(): void
+    {
+        // Given
+        $this->issue();
+
+        // When
+        $response = $this->handle(
+            self::request([
+                'grant_types' => ['urn:openid:params:grant-type:ciba'],
+                'backchannel_token_delivery_mode' => 'poll',
+                'token_endpoint_auth_method' => 'private_key_jwt',
+                'jwks' => ['keys' => [ClientAssertions::privateKey()->toPublic()->all()]],
+                'backchannel_authentication_request_signing_alg' => 'ES256',
+            ]),
+            grants: Grants::servedWithCiba(),
+        );
+
+        // Then
+        static::assertSame('ES256', $response->parameters()['backchannel_authentication_request_signing_alg'] ?? null);
+    }
+
+    /**
+     * CIBA Core §4, RFC 7591 §3.2.1
+     */
+    #[Test]
+    public function aClientIsAnsweredWhetherItTakesAUserCode(): void
+    {
+        // Given
+        $this->issue();
+
+        // When
+        $response = $this->handle(self::request([
+            'redirect_uris' => ['https://rp.example/cb'],
+            'backchannel_user_code_parameter' => true,
+        ]));
+
+        // Then
+        static::assertTrue($response->parameters()['backchannel_user_code_parameter'] ?? null);
     }
 
     /**
@@ -537,8 +834,11 @@ final class ClientRegistrationHandlerTest extends TestCase
         return $token;
     }
 
-    private function handle(RegistrationRequest $request, ?ClientRegistrationPolicyInterface $policies = null): ClientInformationResponse
-    {
+    private function handle(
+        RegistrationRequest $request,
+        ?ClientRegistrationPolicyInterface $policies = null,
+        ?ServedGrantsInterface $grants = null,
+    ): ClientInformationResponse {
         $clock = new MockClock(Fixtures::now());
 
         return new ClientRegistrationHandler(
@@ -557,7 +857,7 @@ final class ClientRegistrationHandlerTest extends TestCase
                     $clock,
                 ),
             ]),
-            Registrations::underThePolicy(),
+            Registrations::underThePolicy($grants === null ? null : Registrations::reader(grants: $grants)),
             new ClientIdentifierDrawer(Secrets::drawer(), new RegisteredClients([new InMemoryClientRepository()])),
             Secrets::drawer(),
             $this->store,

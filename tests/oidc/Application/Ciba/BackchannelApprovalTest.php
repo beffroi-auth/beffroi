@@ -35,6 +35,7 @@ use Beffroi\Oidc\Exception\LogicException;
 use Beffroi\Oidc\Tests\Fixture\Clients;
 use Beffroi\Oidc\Tests\Fixture\FakeSecretSealer;
 use Beffroi\Oidc\Tests\Fixture\Logins;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Clock\MockClock;
@@ -383,6 +384,134 @@ final class BackchannelApprovalTest extends TestCase
 
         // Then
         static::assertSame('1', $record->authentication?->contextClass);
+    }
+
+    /**
+     * OIDC Registration §2, CIBA Core §7.1
+     */
+    #[Test]
+    #[DataProvider('provideAgesOfTheSession')]
+    public function aSessionOlderThanTheDefaultMaxAgeOfTheClientIsAskedToAuthenticateAgain(string $authenticatedAt, bool $asked): void
+    {
+        // Given
+        $this->client = Clients::backchannel($this->tenant, new FakePasswordHasher()->hash(Clients::SECRET), defaultMaxAge: 60);
+        $record = $this->record();
+        $session = Fixtures::session($this->alice, $this->clock->now()->modify($authenticatedAt));
+
+        // When / Then
+        static::assertSame($asked, $this->approval->asksToAuthenticateAgain($record, $session));
+    }
+
+    /**
+     * @return iterable<string, array{string, bool}>
+     */
+    public static function provideAgesOfTheSession(): iterable
+    {
+        yield 'a second older than the default' => ['-61 seconds', true];
+        yield 'as old as the default' => ['-60 seconds', false];
+    }
+
+    /**
+     * OIDC Registration §2
+     */
+    #[Test]
+    public function aClientThatRegisteredNoDefaultMaxAgeAsksNobodyToAuthenticateAgain(): void
+    {
+        // Given
+        $record = $this->record();
+        $session = Fixtures::session($this->alice, $this->clock->now()->modify('-1 day'));
+
+        // When / Then
+        static::assertFalse($this->approval->asksToAuthenticateAgain($record, $session));
+    }
+
+    /**
+     * CIBA Core §7.1
+     */
+    #[Test]
+    public function aSessionOfSomebodyElseIsNotAskedToAuthenticateAgain(): void
+    {
+        // Given
+        $this->client = Clients::backchannel($this->tenant, new FakePasswordHasher()->hash(Clients::SECRET), defaultMaxAge: 60);
+        $record = $this->record();
+        $bob = Fixtures::session(Fixtures::user($this->tenant, 'bob', 'bob-subject'), $this->clock->now()->modify('-1 day'));
+
+        // When / Then
+        static::assertFalse($this->approval->asksToAuthenticateAgain($record, $bob));
+    }
+
+    /**
+     * OIDC Registration §2
+     */
+    #[Test]
+    public function anApprovalByASessionOlderThanTheDefaultIsRefused(): void
+    {
+        // Given
+        $this->client = Clients::backchannel($this->tenant, new FakePasswordHasher()->hash(Clients::SECRET), defaultMaxAge: 60);
+        $record = $this->record();
+        $this->records->save($record);
+
+        // Then
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessageIs('A backchannel authentication request is approved by a session no older than its client allows; the page that answers it reads asksToAuthenticateAgain() first.');
+
+        // When
+        $this->approval->approve($record, Fixtures::session($this->alice, $this->clock->now()->modify('-61 seconds')), $this->context);
+    }
+
+    /**
+     * OIDC Registration §2
+     */
+    #[Test]
+    public function aProofGivenSinceThePersonWasAskedMeetsTheDefaultOfThatApproval(): void
+    {
+        // Given
+        $this->client = Clients::backchannel($this->tenant, new FakePasswordHasher()->hash(Clients::SECRET), defaultMaxAge: 0);
+        $record = $this->record();
+        $askedAt = $this->clock->now();
+        $session = Fixtures::session($this->alice, $askedAt);
+        $this->clock->modify('+5 seconds');
+
+        // When / Then
+        static::assertFalse($this->approval->asksToAuthenticateAgain($record, $session, $askedAt));
+    }
+
+    /**
+     * OIDC Registration §2
+     */
+    #[Test]
+    public function aProofGivenBeforeThePersonWasAskedDoesNotMeetTheDefault(): void
+    {
+        // Given
+        $this->client = Clients::backchannel($this->tenant, new FakePasswordHasher()->hash(Clients::SECRET), defaultMaxAge: 0);
+        $record = $this->record();
+        $session = Fixtures::session($this->alice, $this->clock->now()->modify('-1 second'));
+        $askedAt = $this->clock->now();
+        $this->clock->modify('+5 seconds');
+
+        // When / Then
+        static::assertTrue($this->approval->asksToAuthenticateAgain($record, $session, $askedAt));
+    }
+
+    /**
+     * OIDC Registration §2
+     */
+    #[Test]
+    public function anApprovalByASessionSignedInAgainSinceThePersonWasAskedGoesThrough(): void
+    {
+        // Given
+        $this->client = Clients::backchannel($this->tenant, new FakePasswordHasher()->hash(Clients::SECRET), defaultMaxAge: 0);
+        $record = $this->record();
+        $this->records->save($record);
+        $askedAt = $this->clock->now();
+        $session = Fixtures::session($this->alice, $askedAt);
+        $this->clock->modify('+5 seconds');
+
+        // When
+        $this->approval->approve($record, $session, $this->context, $askedAt);
+
+        // Then
+        static::assertTrue($record->isApproved());
     }
 
     private function aliceHoldsAPasskey(): PasskeyCredential

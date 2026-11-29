@@ -8,7 +8,9 @@ use Beffroi\Core\Domain\Tenant\Tenant;
 use Beffroi\Core\Tests\Fixture\FakePasswordHasher;
 use Beffroi\Core\Tests\Fixture\Fixtures;
 use Beffroi\Oidc\Application\Client\Registration\ClientConfigurationAccess;
+use Beffroi\Oidc\Application\Client\Registration\ClientConfigurationReader;
 use Beffroi\Oidc\Application\Client\Registration\ClientConfigurationReplacement;
+use Beffroi\Oidc\Application\Client\Registration\RegistrationAccessTokenRenewal;
 use Beffroi\Oidc\Bridge\InMemory\InMemoryClientStore;
 use Beffroi\Oidc\Domain\Client\ClientRecord;
 use Beffroi\Oidc\Domain\Client\ClientSecretInterface;
@@ -20,12 +22,16 @@ use Beffroi\Oidc\Domain\Resource\ResourceIndicator;
 use Beffroi\Oidc\Domain\Secret\DrawnSecret;
 use Beffroi\Oidc\Exception\InvalidClientMetadataException;
 use Beffroi\Oidc\Exception\UnauthorizedClientConfigurationException;
+use Beffroi\Oidc\Port\ClientConfigurationEndpointInterface;
 use Beffroi\Oidc\Port\ClientRegistrationPolicyInterface;
+use LogicException;
+use Beffroi\Oidc\Port\RenewedRegistrationStoreInterface;
 use Beffroi\Oidc\Port\ServedGrantsInterface;
 use Beffroi\Oidc\Tests\Fixture\Endpoints;
 use Beffroi\Oidc\Tests\Fixture\Grants;
 use Beffroi\Oidc\Tests\Fixture\RegistrationPolicies;
 use Beffroi\Oidc\Tests\Fixture\Registrations;
+use Beffroi\Oidc\Tests\Fixture\Secrets;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -45,11 +51,15 @@ final class ClientConfigurationReplacementTest extends TestCase
 
     private const string SIGNED_NAME = 'Invoice reader, attested';
 
+    private const string STATEMENT = 'the-statement-the-registration-was-read-with';
+
     private Tenant $tenant;
 
     private InMemoryClientStore $clients;
 
     private string $digest;
+
+    private bool $overtaken = false;
 
     protected function setUp(): void
     {
@@ -111,7 +121,82 @@ final class ClientConfigurationReplacementTest extends TestCase
     }
 
     /**
-     * RFC 7592 §2.3
+     * OIDC Registration §2, RFC 7592 §2.2
+     */
+    #[Test]
+    public function aReplacementRegistersTheApplicationTypeAndTheAlgorithmOfTheAssertionsItCarries(): void
+    {
+        // Given
+        $this->register();
+
+        // When
+        $this->replace([
+            'client_id' => self::CLIENT_ID,
+            'redirect_uris' => ['http://127.0.0.1/cb'],
+            'application_type' => 'native',
+            'token_endpoint_auth_signing_alg' => 'ES256',
+        ]);
+
+        // Then
+        static::assertSame(
+            [
+                'redirect_uris' => ['http://127.0.0.1/cb'],
+                'application_type' => 'native',
+                'token_endpoint_auth_signing_alg' => 'ES256',
+            ],
+            $this->clients->findRecord($this->tenant, self::CLIENT_ID)?->metadata,
+        );
+    }
+
+    /**
+     * OIDC Registration §2, RFC 7592 §2.2
+     */
+    #[Test]
+    public function aReplacementThatLeavesOutTheApplicationTypeAndTheAlgorithmOfTheAssertionsDropsThem(): void
+    {
+        // Given
+        $this->register([
+            'redirect_uris' => ['http://127.0.0.1/cb'],
+            'application_type' => 'native',
+            'token_endpoint_auth_signing_alg' => 'ES256',
+        ]);
+
+        // When
+        $this->replace([
+            'client_id' => self::CLIENT_ID,
+            'redirect_uris' => ['https://rp.example/cb'],
+        ]);
+
+        // Then
+        static::assertSame(
+            [
+                'redirect_uris' => ['https://rp.example/cb'],
+            ],
+            $this->clients->findRecord($this->tenant, self::CLIENT_ID)?->metadata,
+        );
+    }
+
+    /**
+     * RFC 7592 §2.2, §3
+     */
+    #[Test]
+    public function aReplacementAnswersWhatTheProviderProvisionedForWhatItLeftOut(): void
+    {
+        // Given
+        $this->register();
+
+        // When
+        $response = $this->replace([
+            'client_id' => self::CLIENT_ID,
+            'redirect_uris' => ['https://rp.example/cb'],
+        ]);
+
+        // Then
+        static::assertSame(self::CLIENT_ID, $response->parameters()['client_name'] ?? null);
+    }
+
+    /**
+     * RFC 7592 §2.2
      */
     #[Test]
     public function whatTheProviderAssignedStays(): void
@@ -127,8 +212,6 @@ final class ClientConfigurationReplacementTest extends TestCase
 
         // Then
         static::assertSame(ClientInformationResponse::INFORMED, $response->statusCode);
-        static::assertSame($this->digest, $response->record->registrationAccessTokenDigest);
-        static::assertNull($response->registrationAccessToken);
         static::assertSame(Fixtures::now()->getTimestamp(), $response->parameters()['client_id_issued_at']);
     }
 
@@ -470,6 +553,97 @@ final class ClientConfigurationReplacementTest extends TestCase
     }
 
     /**
+     * RFC 7591 §3.2.1, RFC 7592 §2.2
+     *
+     * @param array<string, mixed> $carried
+     */
+    #[Test]
+    #[DataProvider('provideWhatAReplacementCarriesOfTheStatement')]
+    public function aReplacementKeepsTheStatementTheRegistrationWasReadWith(array $carried): void
+    {
+        // Given
+        $this->register(
+            [
+                'redirect_uris' => ['https://rp.example/cb'],
+                'client_name' => self::SIGNED_NAME,
+                'software_statement' => self::STATEMENT,
+            ],
+            attested: [
+                'client_name' => self::SIGNED_NAME,
+            ],
+        );
+
+        // When
+        $response = $this->replace([
+            'client_id' => self::CLIENT_ID,
+            'redirect_uris' => ['https://rp.example/cb'],
+            ...$carried,
+        ]);
+
+        // Then
+        static::assertSame(self::STATEMENT, $response->parameters()['software_statement'] ?? null);
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>}>
+     */
+    public static function provideWhatAReplacementCarriesOfTheStatement(): iterable
+    {
+        yield 'the same statement' => [[
+            'software_statement' => self::STATEMENT,
+        ]];
+
+        yield 'another statement' => [[
+            'software_statement' => 'another-statement',
+        ]];
+
+        yield 'no statement at all' => [[]];
+    }
+
+    /**
+     * RFC 7591 §3.1.1, RFC 7592 §2.2
+     */
+    #[Test]
+    public function aReplacementDropsAnUnverifiedStatementOnlyTheFirstReleaseKept(): void
+    {
+        // Given
+        $this->register([
+            'redirect_uris' => ['https://rp.example/cb'],
+            'software_statement' => 'a-statement-nobody-verified',
+        ]);
+
+        // When
+        $response = $this->replace([
+            'client_id' => self::CLIENT_ID,
+            'redirect_uris' => ['https://rp.example/cb'],
+            'software_statement' => 'a-statement-nobody-verified',
+        ]);
+
+        // Then
+        static::assertArrayNotHasKey('software_statement', $response->parameters());
+    }
+
+    /**
+     * RFC 7591 §3.1.1, RFC 7592 §2.2
+     */
+    #[Test]
+    public function aReplacementOfAClientNoStatementAttestedKeepsNoStatement(): void
+    {
+        // Given
+        $this->register();
+
+        // When
+        $response = $this->replace([
+            'client_id' => self::CLIENT_ID,
+            'redirect_uris' => ['https://rp.example/cb'],
+            'software_statement' => 'a-statement-nobody-verified',
+        ]);
+
+        // Then
+        static::assertArrayNotHasKey('software_statement', $response->parameters());
+    }
+
+    /**
      * Decision 0043
      */
     #[Test]
@@ -522,6 +696,186 @@ final class ClientConfigurationReplacementTest extends TestCase
             ],
             grants: Grants::servedWithTokenExchange(),
         );
+    }
+
+    /**
+     * RFC 7592 §2.2, §3
+     */
+    #[Test]
+    public function aReplacementAnswersARegistrationAccessTokenDrawnAnew(): void
+    {
+        // Given
+        $this->register();
+
+        // When
+        $response = $this->replace([
+            'client_id' => self::CLIENT_ID,
+            'redirect_uris' => ['https://rp.example/cb'],
+        ]);
+
+        // Then
+        static::assertIsString($response->registrationAccessToken);
+        static::assertNotSame(self::TOKEN, $response->registrationAccessToken);
+    }
+
+    /**
+     * RFC 7592 §2.2
+     */
+    #[Test]
+    public function theClientIsKeptUnderTheTokenAReplacementAnswers(): void
+    {
+        // Given
+        $this->register();
+
+        // When
+        $response = $this->replace([
+            'client_id' => self::CLIENT_ID,
+            'redirect_uris' => ['https://rp.example/cb'],
+        ]);
+
+        // Then
+        static::assertTrue(
+            $this->clients->findRecord($this->tenant, self::CLIENT_ID)?->isReadWith(DrawnSecret::digestOf($response->registrationAccessToken ?? '')),
+        );
+    }
+
+    /**
+     * RFC 7592 §2.2, Decision 0006
+     */
+    #[Test]
+    public function aReplacementWhoseTokenAnotherRequestRenewedFirstIsRefusedAsAnyOther(): void
+    {
+        // Given
+        $this->register();
+        $store = static::createStub(RenewedRegistrationStoreInterface::class);
+        $store->method('saveRenewed')->willReturn(false);
+
+        // Then
+        $this->expectException(UnauthorizedClientConfigurationException::class);
+        $this->expectExceptionMessageIs('invalid_token: The request does not carry the registration access token of this client (RFC 7592 section 2.3).');
+
+        // When
+        $this->replace(
+            [
+                'client_id' => self::CLIENT_ID,
+                'redirect_uris' => ['https://rp.example/cb'],
+            ],
+            store: $store,
+        );
+    }
+
+    /**
+     * RFC 7592 §2.2
+     */
+    #[Test]
+    public function aReplacementThatCannotNameItsEndpointRenewsNothing(): void
+    {
+        // Given
+        $this->register();
+        $endpoints = static::createStub(ClientConfigurationEndpointInterface::class);
+        $endpoints->method('clientConfigurationFor')->willThrowException(new LogicException('The routes are not mounted under the issuer.'));
+
+        // When
+        try {
+            new ClientConfigurationReplacement(
+                new ClientConfigurationAccess($this->clients),
+                Registrations::reader(),
+                RegistrationPolicies::controlled(),
+                Registrations::underThePolicy(),
+                $this->clients,
+                $endpoints,
+                new RegistrationAccessTokenRenewal(Secrets::drawer(), $this->clients),
+            )->replace($this->tenant, self::CLIENT_ID, new RegistrationRequest([
+                'client_id' => self::CLIENT_ID,
+                'redirect_uris' => ['https://rp.example/cb'],
+            ], 'Bearer ' . self::TOKEN));
+        } catch (LogicException) {
+        }
+
+        // Then
+        static::assertTrue($this->clients->findRecord($this->tenant, self::CLIENT_ID)?->isReadWith($this->digest));
+    }
+
+    /**
+     * RFC 7592 §2.2, Decision 0006
+     */
+    #[Test]
+    public function aReplacementAReadOvertookBetweenItsAccessAndItsRenewalIsRefused(): void
+    {
+        // Given
+        $this->register();
+
+        // Then
+        $this->expectException(UnauthorizedClientConfigurationException::class);
+        $this->expectExceptionMessageIs('invalid_token: The request does not carry the registration access token of this client (RFC 7592 section 2.3).');
+
+        // When
+        $this->replaceOvertaken();
+    }
+
+    /**
+     * RFC 7592 §2.2
+     */
+    #[Test]
+    public function aReplacementOvertakenWritesNothingOfWhatItCarried(): void
+    {
+        // Given
+        $this->register();
+
+        // When
+        try {
+            $this->replaceOvertaken();
+        } catch (UnauthorizedClientConfigurationException) {
+        }
+
+        // Then
+        static::assertSame(['https://rp.example/cb'], $this->clients->findRecord($this->tenant, self::CLIENT_ID)?->metadata['redirect_uris'] ?? null);
+    }
+
+    #[Test]
+    public function aReplacementBuiltWithoutARenewalIsWritten(): void
+    {
+        // Given
+        $this->register();
+
+        // When
+        new ClientConfigurationReplacement(
+            new ClientConfigurationAccess($this->clients),
+            Registrations::reader(),
+            RegistrationPolicies::controlled(),
+            Registrations::underThePolicy(),
+            $this->clients,
+            new Endpoints(),
+        )->replace($this->tenant, self::CLIENT_ID, new RegistrationRequest([
+            'client_id' => self::CLIENT_ID,
+            'redirect_uris' => ['https://rp.example/elsewhere'],
+        ], 'Bearer ' . self::TOKEN));
+
+        // Then
+        static::assertSame(['https://rp.example/elsewhere'], $this->clients->findRecord($this->tenant, self::CLIENT_ID)?->metadata['redirect_uris'] ?? null);
+    }
+
+    #[Test]
+    public function aReplacementBuiltWithoutARenewalAnswersNoToken(): void
+    {
+        // Given
+        $this->register();
+
+        // When
+        $response = new ClientConfigurationReplacement(
+            new ClientConfigurationAccess($this->clients),
+            Registrations::reader(),
+            RegistrationPolicies::controlled(),
+            Registrations::underThePolicy(),
+            $this->clients,
+            new Endpoints(),
+        )->replace($this->tenant, self::CLIENT_ID, new RegistrationRequest([
+            'client_id' => self::CLIENT_ID,
+            'redirect_uris' => ['https://rp.example/cb'],
+        ], 'Bearer ' . self::TOKEN));
+
+        // Then
+        static::assertNull($response->registrationAccessToken);
     }
 
     #[Test]
@@ -582,6 +936,7 @@ final class ClientConfigurationReplacementTest extends TestCase
         array $members,
         ?ClientRegistrationPolicyInterface $policies = null,
         ?ServedGrantsInterface $grants = null,
+        ?RenewedRegistrationStoreInterface $store = null,
     ): ClientInformationResponse {
         return new ClientConfigurationReplacement(
             new ClientConfigurationAccess($this->clients),
@@ -590,7 +945,46 @@ final class ClientConfigurationReplacementTest extends TestCase
             Registrations::underThePolicy(Registrations::reader(grants: $grants)),
             $this->clients,
             new Endpoints(),
+            new RegistrationAccessTokenRenewal(Secrets::drawer(), $store ?? $this->clients),
         )->replace($this->tenant, self::CLIENT_ID, new RegistrationRequest($members, 'Bearer ' . self::TOKEN));
+    }
+
+    /**
+     * A replacement to other redirect URIs whose endpoint is named while a read, made with the same token, renews it.
+     *
+     * @throws UnauthorizedClientConfigurationException
+     */
+    private function replaceOvertaken(): void
+    {
+        $renewal = new RegistrationAccessTokenRenewal(Secrets::drawer(), $this->clients);
+        $endpoints = static::createStub(ClientConfigurationEndpointInterface::class);
+        $endpoints
+            ->method('clientConfigurationFor')
+            ->willReturnCallback(function () use ($renewal): string {
+                if (! $this->overtaken) {
+                    $this->overtaken = true;
+                    new ClientConfigurationReader(new ClientConfigurationAccess($this->clients), new Endpoints(), $renewal)->read(
+                        $this->tenant,
+                        self::CLIENT_ID,
+                        'Bearer ' . self::TOKEN,
+                    );
+                }
+
+                return 'https://id.acme.example/register/' . self::CLIENT_ID;
+            });
+
+        new ClientConfigurationReplacement(
+            new ClientConfigurationAccess($this->clients),
+            Registrations::reader(),
+            RegistrationPolicies::controlled(),
+            Registrations::underThePolicy(),
+            $this->clients,
+            $endpoints,
+            $renewal,
+        )->replace($this->tenant, self::CLIENT_ID, new RegistrationRequest([
+            'client_id' => self::CLIENT_ID,
+            'redirect_uris' => ['https://rp.example/elsewhere'],
+        ], 'Bearer ' . self::TOKEN));
     }
 
     private function hashed(): HashedClientSecret

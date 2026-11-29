@@ -171,6 +171,84 @@ final class AuthenticationContextRequestTest extends TestCase
         static::assertTrue($requested->essential);
     }
 
+    /**
+     * OIDC Registration §2
+     */
+    #[Test]
+    public function aRequestThatNamesNoClassAsksForTheDefaultOfItsClient(): void
+    {
+        // Given
+        $this->client = Clients::confidential($this->client->tenant, new FakePasswordHasher()->hash(Clients::SECRET), defaultAcrValues: ['phr', '1']);
+
+        // When
+        $requested = AuthenticationContextRequest::of($this->request());
+
+        // Then
+        static::assertSame(['phr', '1'], $requested->values);
+        static::assertFalse($requested->essential);
+    }
+
+    /**
+     * OIDC Registration §2
+     *
+     * @param list<string> $acrValues
+     * @param list<string> $values
+     */
+    #[Test]
+    #[DataProvider('provideRequestsThatOverrideTheDefault')]
+    public function whatARequestNamesOverridesTheDefaultOfItsClient(array $acrValues, ?string $claims, array $values): void
+    {
+        // Given
+        $this->client = Clients::confidential($this->client->tenant, new FakePasswordHasher()->hash(Clients::SECRET), defaultAcrValues: ['phr']);
+
+        // When
+        $requested = AuthenticationContextRequest::of($this->request(acrValues: $acrValues, claims: $claims));
+
+        // Then
+        static::assertSame($values, $requested->values);
+    }
+
+    /**
+     * @return iterable<string, array{list<string>, string|null, list<string>}>
+     */
+    public static function provideRequestsThatOverrideTheDefault(): iterable
+    {
+        yield 'acr_values' => [['1'], null, ['1']];
+        yield 'an acr claim request naming a class' => [[], '{"id_token": {"acr": {"values": ["2"]}}}', ['2']];
+    }
+
+    /**
+     * OIDC Registration §2
+     */
+    #[Test]
+    #[DataProvider('provideClaimRequestsNamingNoClass')]
+    public function anAcrClaimRequestThatNamesNoClassKeepsTheDefaultOfItsClient(string $claims): void
+    {
+        // Given
+        $this->client = Clients::confidential($this->client->tenant, new FakePasswordHasher()->hash(Clients::SECRET), defaultAcrValues: ['phr']);
+
+        // When
+        $requested = AuthenticationContextRequest::of($this->request(claims: $claims));
+
+        // Then
+        static::assertSame(['phr'], $requested->values);
+        static::assertFalse($requested->essential);
+    }
+
+    /**
+     * OIDC Core §5.5.1.1
+     */
+    #[Test]
+    public function acrValuesApplyBesideAnAcrClaimRequestThatNamesNoClass(): void
+    {
+        // When
+        $requested = AuthenticationContextRequest::of($this->request(acrValues: ['2'], claims: '{"id_token": {"acr": {"essential": true}}}'));
+
+        // Then
+        static::assertSame(['2'], $requested->values);
+        static::assertFalse($requested->essential);
+    }
+
     #[Test]
     public function aClaimRequestForAnotherClaimLeavesAcrValuesInForce(): void
     {

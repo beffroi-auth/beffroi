@@ -8,6 +8,7 @@ use Beffroi\Core\Bridge\JwtLibrary\JoseApplicationServerAlgorithmInterface;
 use Beffroi\Core\Domain\Key\KeyUse;
 use Jose\Component\Core\JWK;
 use Jose\Component\KeyManagement\JWKFactory;
+use Jose\Component\KeyManagement\JWKFactoryInterface;
 
 /**
  * RFC 8292 §2
@@ -21,6 +22,11 @@ final readonly class Vapid implements JoseApplicationServerAlgorithmInterface
      * RFC 8292 §3.2
      */
     public const string CURVE = 'P-256';
+
+    public function __construct(
+        private JWKFactoryInterface $jwkFactory = new JWKFactory(),
+    ) {
+    }
 
     public function name(): string
     {
@@ -39,7 +45,7 @@ final readonly class Vapid implements JoseApplicationServerAlgorithmInterface
 
     public function generateKey(): JWK
     {
-        return JWKFactory::createECKey(self::CURVE, [
+        return $this->jwkFactory->ec(self::CURVE, [
             'alg' => $this->name(),
             'use' => $this->keyUse()->value,
         ]);

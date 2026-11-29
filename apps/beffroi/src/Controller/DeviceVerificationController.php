@@ -11,6 +11,7 @@ use App\Http\FormToken;
 use App\Http\LoginTarget;
 use App\Http\RequestContextFactory;
 use App\Http\RequestParameters;
+use App\Http\StepUpOffer;
 use Beffroi\Core\Port\CodeAttemptLimiterInterface;
 use Beffroi\Oidc\Application\Device\DeviceApproval;
 use Beffroi\Oidc\Domain\Device\DeviceAuthorizationResponse;
@@ -95,11 +96,28 @@ final readonly class DeviceVerificationController
         if (! $request->isMethod('POST') || $answer !== self::ANSWER_ALLOW && $answer !== self::ANSWER_DENY) {
             return $this->page->renderApproval($record, $session->user, $shown);
         }
+        // The grant and not the user code, which may be drawn again once this request has expired.
+        $approval = $record->grantId->toRfc4122();
         if ($answer === self::ANSWER_DENY) {
             $this->approval->deny($record);
-        } else {
-            $this->approval->approve($record, $session, $this->contexts->fromRequest($request));
+            $this->loginTargets->forgetAskedToSignInAgain($request->getSession(), $approval);
+
+            return $this->page->renderAnswer($record);
         }
+        $waiting = [
+            DeviceAuthorizationResponse::USER_CODE_PARAMETER => $typed,
+        ];
+        $context = $this->contexts->fromRequest($request);
+        $askedAt = $this->loginTargets->askedToSignInAgainAt($request->getSession(), $approval);
+        if ($this->approval->asksToAuthenticateAgain($record, $session, $askedAt)) {
+            return $this->loginTargets->sendToSignInAgain($request->getSession(), self::ROUTE, $waiting, $approval, $context->receivedAt);
+        }
+        $stepUp = $this->approval->stepUpFor($record, $session);
+        if ($stepUp !== null) {
+            return $this->loginTargets->sendToLogin($request->getSession(), self::ROUTE, $waiting, StepUpOffer::of($stepUp));
+        }
+        $this->approval->approve($record, $session, $context, $askedAt);
+        $this->loginTargets->forgetAskedToSignInAgain($request->getSession(), $approval);
 
         return $this->page->renderAnswer($record);
     }

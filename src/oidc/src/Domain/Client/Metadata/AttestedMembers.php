@@ -21,6 +21,11 @@ final readonly class AttestedMembers implements SentMembersInterface
     private const array ABOUT_THE_STATEMENT = ['iss', 'sub', 'aud', 'exp', 'nbf', 'iat', 'jti'];
 
     /**
+     * RFC 7591 §3.2.1: the statement answered is the one verified, never one it carries.
+     */
+    private const string STATEMENT = 'software_statement';
+
+    /**
      * @var array<string, mixed>
      */
     private array $members;
@@ -32,7 +37,7 @@ final readonly class AttestedMembers implements SentMembersInterface
      */
     public function __construct(array $claims)
     {
-        $this->members = array_diff_key($claims, array_flip(self::ABOUT_THE_STATEMENT));
+        $this->members = array_diff_key($claims, array_flip([...self::ABOUT_THE_STATEMENT, self::STATEMENT]));
         MembersOfTheDeployment::refuseIn($this);
     }
 

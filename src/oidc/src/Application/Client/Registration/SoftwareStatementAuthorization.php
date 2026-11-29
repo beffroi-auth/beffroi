@@ -45,6 +45,6 @@ final readonly class SoftwareStatementAuthorization implements RegistrationAutho
             throw new UnauthorizedRegistrationException();
         }
 
-        return new AuthorizedRegistration([$this->statements->verify($tenant, $policy, $presented, $this->clock->now())]);
+        return new AuthorizedRegistration([$this->statements->verify($tenant, $policy, $presented, $this->clock->now())], statement: $presented);
     }
 }

@@ -55,17 +55,34 @@ final readonly class BackchannelApproval
         );
     }
 
+    /**
+     * @param DateTimeImmutable|null $askedAt when the person was sent to sign in again for this approval
+     */
+    public function asksToAuthenticateAgain(BackchannelAuthenticationRecord $record, AuthenticationSession $session, ?DateTimeImmutable $askedAt = null): bool
+    {
+        return $this->authentication->asksToAuthenticateAgain($record, $session, $this->clock->now(), $askedAt);
+    }
+
     public function stepUpFor(BackchannelAuthenticationRecord $record, AuthenticationSession $session): ?StepUp
     {
         return $this->authentication->stepUpFor($record, $session);
     }
 
     /**
+     * @param DateTimeImmutable|null $askedAt when the person was sent to sign in again for this approval
+     *
      * @throws InvalidArgumentException when the session is not the one of the user the request named
-     * @throws LogicException when the request was answered already, or the session still owes a proof
+     * @throws LogicException when the request was answered already, or the session is too old or still owes a proof
      */
-    public function approve(BackchannelAuthenticationRecord $record, AuthenticationSession $session, RequestContext $context): void
-    {
+    public function approve(
+        BackchannelAuthenticationRecord $record,
+        AuthenticationSession $session,
+        RequestContext $context,
+        ?DateTimeImmutable $askedAt = null,
+    ): void {
+        if ($this->asksToAuthenticateAgain($record, $session, $askedAt)) {
+            throw new LogicException('A backchannel authentication request is approved by a session no older than its client allows; the page that answers it reads asksToAuthenticateAgain() first.');
+        }
         if ($this->authentication->stepUpFor($record, $session) !== null) {
             throw new LogicException('A backchannel authentication request is approved by a session that proves what it asked for; the page that answers it reads stepUpFor() first.');
         }

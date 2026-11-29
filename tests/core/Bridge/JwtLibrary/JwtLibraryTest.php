@@ -159,7 +159,9 @@ final class JwtLibraryTest extends TestCase
         $jwks = JWKSet::createFromKeyData($this->provider->publicKeys($this->tenant)->toJwks());
 
         // When
-        $verified = new JWSVerifier(new AlgorithmManager([new RS256()]))->verifyWithKeySet(new CompactSerializer()->unserialize($jws), $jwks, 0);
+        $verified = new JWSVerifier(new AlgorithmManager([new RS256()]))
+            ->verify(new CompactSerializer()->unserialize($jws), $jwks, 0)
+            ->isVerified();
 
         // Then
         static::assertTrue($verified);
@@ -290,7 +292,6 @@ final class JwtLibraryTest extends TestCase
     {
         // Given
         $hmac = new JWSBuilder(new AlgorithmManager([new HS256()]))
-            ->create()
             ->withPayload('payload')
             ->addSignature(
                 new JWK([
@@ -343,7 +344,6 @@ final class JwtLibraryTest extends TestCase
     {
         // Given
         $built = new JWSBuilder(new AlgorithmManager([new RS256()]))
-            ->create()
             ->withPayload('payload')
             ->addSignature(new JWK(Keys::pair()->privateJwk), [
                 'alg' => 'RS256',
@@ -547,7 +547,6 @@ final class JwtLibraryTest extends TestCase
     private static function signWith(array $privateJwk, string $payload): string
     {
         $jws = new JWSBuilder(new AlgorithmManager([new RS256()]))
-            ->create()
             ->withPayload($payload)
             ->addSignature(new JWK($privateJwk), [
                 'alg' => 'RS256',

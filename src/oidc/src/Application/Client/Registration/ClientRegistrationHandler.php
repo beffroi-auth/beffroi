@@ -60,6 +60,7 @@ final readonly class ClientRegistrationHandler
             $policy,
             granted: $authorized->granted,
             administration: $authorized->administration,
+            statement: $authorized->statement,
         );
 
         $registrationAccessToken = $this->secrets->draw();
@@ -84,6 +85,7 @@ final readonly class ClientRegistrationHandler
             $this->endpoints->clientConfigurationFor($tenant, $clientId),
             $kept->drawnSecret,
             $registrationAccessToken,
+            $kept->provisioned,
         );
     }
 }

@@ -7,6 +7,7 @@ namespace Beffroi\Oidc\Domain\Authorization;
 use Beffroi\Core\Domain\Session\AuthenticationContextClass;
 use Beffroi\Core\Domain\Session\AuthenticationContextPolicy;
 use Beffroi\Core\Domain\Session\AuthenticationSession;
+use Beffroi\Oidc\Domain\Client\ClientRegistration;
 use function is_string;
 
 /**
@@ -23,14 +24,28 @@ final readonly class AuthenticationContextRequest
     ) {
     }
 
+    /**
+     * OIDC Registration §2: an acr claim request that names no class overrides nothing.
+     */
     public static function of(AuthorizationRequest $request): self
     {
         $claim = $request->claims?->idToken['acr'] ?? null;
-        if ($claim === null) {
-            return new self($request->acrValues);
+        $named = $claim === null ? [] : $claim->values ?? ($claim->value === null ? [] : [$claim->value]);
+        if ($claim === null || $named === []) {
+            return self::voluntary($request->acrValues, $request->client->registration);
         }
 
-        return new self($claim->values ?? ($claim->value === null ? [] : [$claim->value]), $claim->essential);
+        return new self($named, $claim->essential);
+    }
+
+    /**
+     * OIDC Registration §2
+     *
+     * @param list<string> $acrValues
+     */
+    public static function voluntary(array $acrValues, ClientRegistration $registration): self
+    {
+        return new self($acrValues === [] ? $registration->defaultAcrValues : $acrValues);
     }
 
     public function namesNoClass(): bool

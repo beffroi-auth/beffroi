@@ -4,24 +4,16 @@ declare(strict_types=1);
 
 namespace App\Tests\Symfony\Functional\Controller;
 
-use Beffroi\Oidc\Domain\Client\Registration\InitialAccessToken;
-use Beffroi\Oidc\Domain\Secret\DrawnSecret;
-use Beffroi\Oidc\Port\InitialAccessTokenRepositoryInterface;
-use function json_encode;
-use const JSON_THROW_ON_ERROR;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\Uid\Uuid;
 
 /**
  * OIDC Registration §2
  */
 final class ConsentPresentationTest extends BrowserTestCase
 {
-    private const string TOKEN = 'a-value-the-tenant-handed-out';
-
     private const string REDIRECT_URI = 'https://rp.test/callback';
 
     private const string LOGO_URI = 'https://rp.test/logo.png';
@@ -43,7 +35,7 @@ final class ConsentPresentationTest extends BrowserTestCase
     public function theConsentPageShowsWhatTheClientRegisteredAboutItself(array $registered, array $shown, string $name): void
     {
         // Given
-        $clientId = $this->registerClient($registered);
+        $clientId = $this->registerClient(self::REDIRECT_URI, $registered);
 
         // When
         $crawler = $this->consentPageOf($clientId);
@@ -129,7 +121,7 @@ final class ConsentPresentationTest extends BrowserTestCase
     public function theLogoIsLoadedFromTheClientWithNoReferrer(): void
     {
         // Given
-        $clientId = $this->registerClient([
+        $clientId = $this->registerClient(self::REDIRECT_URI, [
             'client_name' => 'An application of the ecosystem',
             'logo_uri' => self::LOGO_URI,
         ]);
@@ -147,7 +139,7 @@ final class ConsentPresentationTest extends BrowserTestCase
     public function theNameOfTheClientIsSetApartInEverySentenceThatCarriesIt(): void
     {
         // Given
-        $clientId = $this->registerClient([
+        $clientId = $this->registerClient(self::REDIRECT_URI, [
             'client_name' => 'An application of the ecosystem',
             'policy_uri' => self::POLICY_URI,
         ]);
@@ -163,7 +155,7 @@ final class ConsentPresentationTest extends BrowserTestCase
     public function thePagesOfTheClientAreLinksThatCarryNothingBack(): void
     {
         // Given
-        $clientId = $this->registerClient([
+        $clientId = $this->registerClient(self::REDIRECT_URI, [
             'policy_uri' => self::POLICY_URI,
             'tos_uri' => self::TOS_URI,
             'client_uri' => self::CLIENT_URI,
@@ -182,7 +174,7 @@ final class ConsentPresentationTest extends BrowserTestCase
     public function thePageOfAClientThatRegisteredALogoCarriesThePolicyOfItsDeployment(): void
     {
         // Given
-        $clientId = $this->registerClient([
+        $clientId = $this->registerClient(self::REDIRECT_URI, [
             'logo_uri' => self::LOGO_URI,
             'policy_uri' => self::POLICY_URI,
             'client_uri' => self::CLIENT_URI,
@@ -202,7 +194,7 @@ final class ConsentPresentationTest extends BrowserTestCase
     public function whatTheClientRegisteredIsSaidInTheLanguageOfTheInteraction(): void
     {
         // Given
-        $clientId = $this->registerClient([
+        $clientId = $this->registerClient(self::REDIRECT_URI, [
             'client_name' => 'Une application de l’écosystème',
             'policy_uri' => self::POLICY_URI,
             'tos_uri' => self::TOS_URI,
@@ -224,42 +216,41 @@ final class ConsentPresentationTest extends BrowserTestCase
     }
 
     /**
-     * @param array<string, string> $members
+     * RFC 7591 §2.2
      */
-    private function registerClient(array $members): string
+    #[Test]
+    public function theConsentPageNamesTheClientInTheLanguageOfTheInteraction(): void
     {
-        $issuedAt = self::currentSecond();
-        self::service('test.beffroi.initial_access_tokens', InitialAccessTokenRepositoryInterface::class)
-            ->save(new InitialAccessToken(
-                Uuid::v7(),
-                self::tenant(),
-                DrawnSecret::digestOf(self::TOKEN),
-                'The team that integrates',
-                1,
-                $issuedAt,
-                $issuedAt->modify('+1 day'),
-            ));
-        self::reload();
-        $this->browser->request(
-            'POST',
-            '/register',
-            server: [
-                'CONTENT_TYPE' => 'application/json',
-                'HTTP_AUTHORIZATION' => 'Bearer ' . self::TOKEN,
-            ],
-            content: json_encode(
-                $members
-                + [
-                    'redirect_uris' => [self::REDIRECT_URI],
-                    'scope' => 'openid profile',
-                ],
-                JSON_THROW_ON_ERROR,
-            ),
-        );
-        $response = $this->browser->getResponse();
-        static::assertSame(Response::HTTP_CREATED, $response->getStatusCode(), self::string($response->getContent()));
+        // Given
+        $clientId = $this->registerClient(self::REDIRECT_URI, [
+            'client_name' => 'Invoices',
+            'client_name#fr' => 'Factures',
+        ]);
 
-        return self::string(self::json($response)['client_id']);
+        // When
+        $names = $this->consentPageOf($clientId, 'fr')->filter('main b[data-client-name]');
+
+        // Then
+        static::assertSame(['Factures'], $names->extract(['_text']));
+    }
+
+    /**
+     * RFC 7591 §2.2
+     */
+    #[Test]
+    public function theConsentPageShowsThePageTheClientRegisteredInTheLanguageOfTheInteraction(): void
+    {
+        // Given
+        $clientId = $this->registerClient(self::REDIRECT_URI, [
+            'policy_uri' => self::POLICY_URI,
+            'policy_uri#fr' => 'https://rp.test/fr/confidentialite',
+        ]);
+
+        // When
+        $links = $this->consentPageOf($clientId, 'fr')->filter('a[data-client]');
+
+        // Then
+        static::assertSame(['https://rp.test/fr/confidentialite'], $links->extract(['href']));
     }
 
     /**

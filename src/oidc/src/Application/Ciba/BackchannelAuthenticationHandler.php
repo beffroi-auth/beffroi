@@ -164,6 +164,7 @@ final readonly class BackchannelAuthenticationHandler
                 $bindingMessage,
                 $expiresAt,
                 $endpoints->backchannelApproval,
+                $registration->presentation->names,
             ));
         }
 

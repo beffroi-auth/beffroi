@@ -22,6 +22,8 @@ final readonly class ClientConfigurationDeleteController
 {
     public const string ROUTE = 'beffroi_protocol_client_configuration_delete';
 
+    public const string METHOD = Request::METHOD_DELETE;
+
     public function __construct(
         private TenantProvider $tenants,
         private ClientConfigurationRemoval $removal,
@@ -29,7 +31,7 @@ final readonly class ClientConfigurationDeleteController
     ) {
     }
 
-    #[Route(ClientConfigurationReadController::PATH, name: self::ROUTE, methods: ['DELETE'])]
+    #[Route(ClientConfigurationReadController::PATH, name: self::ROUTE, methods: [self::METHOD])]
     public function __invoke(Request $request, string $client_id): Response
     {
         try {

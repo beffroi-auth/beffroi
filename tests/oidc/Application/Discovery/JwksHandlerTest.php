@@ -157,7 +157,9 @@ final class JwksHandlerTest extends TestCase
         ]);
 
         // When
-        $verified = new JWSVerifier(new AlgorithmManager([new RS256()]))->verifyWithKeySet(new CompactSerializer()->unserialize($token->value), $keys, 0);
+        $verified = new JWSVerifier(new AlgorithmManager([new RS256()]))
+            ->verify(new CompactSerializer()->unserialize($token->value), $keys, 0)
+            ->isVerified();
 
         // Then
         static::assertTrue($verified);

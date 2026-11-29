@@ -66,8 +66,13 @@ final readonly class RegistrationUnderThePolicy
     }
 
     /**
+     * RFC 7591 §3.1.1, §3.2.1
+     *
+     * A software statement is kept only as the one the registration was read with: a statement nobody read is ignored.
+     *
      * @param list<ClientMetadataSourceInterface> $inFront
      * @param array<string, mixed> $members
+     * @param string|null $statement the one the registration was read with
      *
      * @throws UnreadableClientMetadataException
      */
@@ -80,15 +85,18 @@ final readonly class RegistrationUnderThePolicy
         ?ClientSecretInterface $kept = null,
         ?GrantedMembers $granted = null,
         bool $administration = false,
+        ?string $statement = null,
     ): KeptRegistration {
+        $carried = $members[SoftwareStatementAuthorization::MEMBER] ?? null;
+        unset($members[SoftwareStatementAuthorization::MEMBER]);
         $sent = [...$inFront, new RegisteredMembers($members)];
         $ignored = $this->reader->unknownIn(new ClientMetadata($sent));
-        // A source of another kind keeps what it carries, and the reader refuses what it does not understand.
-        $understood = static fn (ClientMetadataSourceInterface $source): ClientMetadataSourceInterface => $source instanceof SentMembersInterface
-            ? $source->without($ignored)
-            : $source;
-        $inFront = array_map($understood, $inFront);
-        $sent = array_map($understood, $sent);
+        $overridden = $this->reader->overriddenIn(new ClientMetadata($sent));
+        $leftOut = [...$ignored, ...$overridden];
+        $inFront = self::without($inFront, $leftOut);
+        $sent = self::without($sent, $leftOut);
+        $unshown = $this->reader->unshownPagesIn($clientId, new ClientMetadata($sent));
+        $sent = self::without($sent, $unshown);
 
         $registered = new ClientMetadata([...$sent, new SpecifiedDefaults()]);
         $method = $this->reader->authenticationMethodOf($clientId, $registered);
@@ -108,24 +116,77 @@ final readonly class RegistrationUnderThePolicy
             }
         }
 
-        $registration = $this->reader->read($clientId, $metadata, $secret !== null);
+        $read = $this->reader->readWithWhatItProvisions($clientId, $metadata, $secret !== null);
+        $registration = $read->registration;
         $this->tenantOffer->assertHolds($tenant, $registration, $metadata);
         $this->tenantKeys->assertHolds($tenant, $registration, $metadata);
         $this->sector->assertHolds($registration, $metadata);
-        if ($ignored !== []) {
-            $this->logger->notice('The client "{client_id}" sent members this provider does not understand, left out of its registration (RFC 7591 section 2): {members}', [
+        $this->leftOut(
+            'The client "{client_id}" sent members this provider does not understand, left out of its registration (RFC 7591 section 2): {members}',
+            $clientId,
+            $ignored,
+        );
+        $this->leftOut(
+            'The client "{client_id}" sent its own variants of members an authority signed for it, left out of its registration (decision 0009, RFC 7591 sections 2 and 3.2.1): {members}',
+            $clientId,
+            $overridden,
+        );
+        if ($carried !== null && $carried !== $statement) {
+            $this->logger->notice('The client "{client_id}" sent a software_statement nobody read, left out of its registration (RFC 7591 section 3.1.1).', [
                 'client_id' => $clientId,
-                'members' => implode(', ', array_map(static fn (string $member): string => '"' . $member . '"', $ignored)),
             ]);
+        }
+        $this->leftOut(
+            'The client "{client_id}" registered pages off the hosts of its redirect URIs, left out of its registration (RFC 7591 section 5): {members}',
+            $clientId,
+            $unshown,
+        );
+        $keptMetadata = self::described($sent);
+        if ($statement !== null) {
+            // Written last, so that no source in front answers another statement than the one the registration was read with.
+            $keptMetadata[SoftwareStatementAuthorization::MEMBER] = $statement;
         }
 
         return new KeptRegistration(
-            self::described($sent),
+            $keptMetadata,
             $assigned->members(),
             $inFront === [] ? null : self::described($inFront),
             $secret,
             $drawn,
+            $read->provisioned,
         );
+    }
+
+    /**
+     * A source of another kind keeps what it carries, and the reader refuses what it does not understand.
+     *
+     * @param list<ClientMetadataSourceInterface> $sources
+     * @param list<string> $members
+     *
+     * @return ($sources is non-empty-list ? non-empty-list<ClientMetadataSourceInterface> : list<ClientMetadataSourceInterface>)
+     */
+    private static function without(array $sources, array $members): array
+    {
+        return array_map(
+            static fn (ClientMetadataSourceInterface $source): ClientMetadataSourceInterface => $source instanceof SentMembersInterface
+                ? $source->without($members)
+                : $source,
+            $sources,
+        );
+    }
+
+    /**
+     * @param list<string> $members
+     */
+    private function leftOut(string $message, string $clientId, array $members): void
+    {
+        if ($members === []) {
+            return;
+        }
+        $this->logger->notice($message, [
+            'client_id' => $clientId,
+            'members' => implode(', ', array_map(static fn (string $member): string => '"' . $member . '"', $members)),
+        ]);
     }
 
     /**

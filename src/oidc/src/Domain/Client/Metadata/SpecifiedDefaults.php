@@ -7,7 +7,7 @@ namespace Beffroi\Oidc\Domain\Client\Metadata;
 /**
  * RFC 7591 §2
  */
-final readonly class SpecifiedDefaults implements ClientMetadataSourceInterface
+final readonly class SpecifiedDefaults implements ProvisionedMembersInterface
 {
     public function source(): string
     {

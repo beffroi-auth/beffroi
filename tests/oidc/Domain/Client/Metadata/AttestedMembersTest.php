@@ -18,6 +18,22 @@ use function sprintf;
 final class AttestedMembersTest extends TestCase
 {
     /**
+     * RFC 7591 §3.2.1
+     */
+    #[Test]
+    public function aStatementAttestsNoStatement(): void
+    {
+        // Given
+        $members = new AttestedMembers([
+            'client_name' => 'Invoice reader, attested',
+            'software_statement' => 'a-statement-the-statement-carries',
+        ]);
+
+        // When / Then
+        static::assertSame(['client_name' => 'Invoice reader, attested'], $members->members());
+    }
+
+    /**
      * RFC 7591 §2, §2.3
      */
     #[Test]

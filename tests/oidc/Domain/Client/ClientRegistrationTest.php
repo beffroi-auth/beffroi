@@ -12,6 +12,7 @@ use Beffroi\Oidc\Domain\Client\Certificate\CertificateIdentityInterface;
 use Beffroi\Oidc\Domain\Client\Certificate\SubjectDistinguishedName;
 use Beffroi\Oidc\Domain\AuthorizationDetails\AuthorizationDetail;
 use Beffroi\Oidc\Domain\AuthorizationDetails\AuthorizationDetails;
+use Beffroi\Oidc\Domain\Client\ApplicationType\NativeApplication;
 use Beffroi\Oidc\Domain\Client\ClientPresentation;
 use Beffroi\Oidc\Domain\Client\ClientRegistration;
 use Beffroi\Oidc\Domain\Resource\ResourceIndicator;
@@ -22,14 +23,17 @@ use Beffroi\Oidc\Domain\Client\ClientJwks;
 use Beffroi\Oidc\Domain\Client\ClientUri;
 use Beffroi\Oidc\Domain\Client\RedirectUri;
 use Beffroi\Oidc\Domain\Client\ResponseFormat;
-use Beffroi\Oidc\Domain\Client\RequestUri;
 use Beffroi\Oidc\Domain\Client\SecretBearingMethodInterface;
+use Beffroi\Oidc\Domain\Client\RequestUri;
+use Beffroi\Oidc\Domain\Ciba\PollDelivery;
 use Beffroi\Oidc\Domain\Client\RequestObject\AnyRegisteredAlgorithm;
 use Beffroi\Oidc\Domain\Client\RequestObject\OneRegisteredAlgorithm;
 use Beffroi\Oidc\Domain\Client\RequestObject\RequestObjectSigningInterface;
 use Beffroi\Oidc\Domain\Client\RequestObject\UnsignedRequestObjects;
 use Beffroi\Oidc\Domain\Scope\Scope;
 use Beffroi\Oidc\Exception\InvalidArgumentException;
+use Beffroi\Oidc\Exception\InvalidClientMetadataException;
+use Beffroi\Oidc\Exception\InvalidRedirectUriException;
 use Beffroi\Oidc\Tests\Fixture\ClientAssertions;
 use Beffroi\Oidc\Tests\Fixture\AuthorizationDetailTypes;
 use Beffroi\Oidc\Tests\Fixture\Certificates;
@@ -452,7 +456,7 @@ final class ClientRegistrationTest extends TestCase
     public function aPublicClientInPlainHttpNamesTheLoopbackLiteral(string $value): void
     {
         // Then
-        $this->expectException(InvalidArgumentException::class);
+        $this->expectException(InvalidRedirectUriException::class);
         $this->expectExceptionMessageIsOrContains('never by a name (RFC 8252 section 8.3)');
 
         // When
@@ -470,19 +474,278 @@ final class ClientRegistrationTest extends TestCase
         yield 'another address of the loopback block' => ['http://127.0.0.2/callback'];
     }
 
+    /**
+     * RFC 8252 §8.3, RFC 7591 §3.2.2
+     */
     #[Test]
     public function aPublicClientInPlainHttpNamesTheLoopbackLiteralAtTheEndOfASessionToo(): void
     {
+        // When
+        try {
+            Clients::public(
+                Fixtures::tenant(),
+                redirectUris: [new RedirectUri(Clients::LOOPBACK_REDIRECT_URI)],
+                postLogoutRedirectUris: [new RedirectUri('http://localhost/after-logout')],
+            );
+            static::fail('The registration was built.');
+        } catch (InvalidRedirectUriException $exception) {
+            // Then
+            static::assertSame('post_logout_redirect_uris', $exception->member);
+            static::assertStringContainsString('never by a name (RFC 8252 section 8.3)', $exception->getMessage());
+        }
+    }
+
+    /**
+     * OIDC Registration §2
+     */
+    #[Test]
+    #[DataProvider('provideRedirectUrisANativeClientRegisters')]
+    public function aNativeClientIsSentBackInPlainHttpToTheLoopbackInterface(string $redirectUri): void
+    {
+        // When
+        $registration = self::native($redirectUri);
+
         // Then
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessageIsOrContains('never by a name (RFC 8252 section 8.3)');
+        static::assertTrue($registration->hasRedirectUri($redirectUri));
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideRedirectUrisANativeClientRegisters(): iterable
+    {
+        yield 'localhost' => ['http://localhost:53127/callback'];
+        yield 'the IPv4 literal' => ['http://127.0.0.1:53127/callback'];
+        yield 'the IPv6 literal' => ['http://[::1]:53127/callback'];
+        yield 'a private-use scheme (RFC 8252 section 7.1)' => ['com.example.app:/oauth2redirect/example-provider'];
+    }
+
+    /**
+     * OIDC Registration §2
+     */
+    #[Test]
+    #[DataProvider('provideRedirectUrisANativeClientDoesNotRegister')]
+    public function aNativeClientIsNeverSentBackElsewhere(string $redirectUri): void
+    {
+        // Then
+        $this->expectException(InvalidRedirectUriException::class);
+        $this->expectExceptionMessageIs(sprintf(
+            'The client "native-app" is a native application and registers "%s": a native client is sent back to a URI of a private-use scheme, or in plain HTTP to localhost, 127.0.0.1 or [::1] (OIDC Registration section 2).',
+            $redirectUri,
+        ));
 
         // When
-        Clients::public(
-            Fixtures::tenant(),
-            redirectUris: [new RedirectUri(Clients::LOOPBACK_REDIRECT_URI)],
-            postLogoutRedirectUris: [new RedirectUri('http://localhost/after-logout')],
+        self::native($redirectUri);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideRedirectUrisANativeClientDoesNotRegister(): iterable
+    {
+        yield 'a host of its own over HTTPS' => ['https://app.example/callback'];
+        yield 'the loopback interface over HTTPS' => ['https://127.0.0.1/callback'];
+        yield 'localhost over HTTPS' => ['https://localhost/callback'];
+        yield 'a name under localhost' => ['http://app.localhost/callback'];
+        yield 'another address of the loopback block' => ['http://127.0.0.2/callback'];
+    }
+
+    /**
+     * OIDC Registration §2
+     */
+    #[Test]
+    public function aNativeClientIsRefusedARedirectUriItMayNotRegisterBesideOneItMay(): void
+    {
+        // Then
+        $this->expectException(InvalidRedirectUriException::class);
+        $this->expectExceptionMessageIs('The client "native-app" is a native application and registers "https://app.example/callback": a native client is sent back to a URI of a private-use scheme, or in plain HTTP to localhost, 127.0.0.1 or [::1] (OIDC Registration section 2).');
+
+        // When
+        new ClientRegistration(
+            'native-app',
+            new ClientPresentation('Native application'),
+            Methods::clientSecretBasic(),
+            true,
+            [new RedirectUri('http://127.0.0.1/callback'), new RedirectUri('https://app.example/callback')],
+            Shapes::jwt(),
+            applicationType: new NativeApplication(),
         );
+    }
+
+    /**
+     * OIDC Registration §2, RFC 8252 §7.3
+     */
+    #[Test]
+    public function aPublicNativeClientIsSentBackToALoopbackLiteralOnAnyPort(): void
+    {
+        // Given
+        $registration = new ClientRegistration(
+            'native-app',
+            new ClientPresentation('Native application'),
+            Methods::none(),
+            false,
+            [new RedirectUri('http://127.0.0.1/callback')],
+            Shapes::jwt(),
+            applicationType: new NativeApplication(),
+        );
+
+        // When / Then
+        static::assertTrue($registration->hasRedirectUri('http://127.0.0.1:53127/callback'));
+    }
+
+    /**
+     * OIDC Registration §2, RFC 8252 §7.1
+     */
+    #[Test]
+    public function aPublicNativeClientIsSentBackToAPrivateUseScheme(): void
+    {
+        // Given
+        $registration = new ClientRegistration(
+            'native-app',
+            new ClientPresentation('Native application'),
+            Methods::none(),
+            false,
+            [new RedirectUri('com.example.app:/oauth2redirect/example-provider')],
+            Shapes::jwt(),
+            applicationType: new NativeApplication(),
+        );
+
+        // When / Then
+        static::assertTrue($registration->hasRedirectUri('com.example.app:/oauth2redirect/example-provider'));
+    }
+
+    /**
+     * RFC 8252 §7.1, OIDC Registration §2
+     */
+    #[Test]
+    public function aWebClientMayBeSentBackToAPrivateUseScheme(): void
+    {
+        // Given
+        $registration = new ClientRegistration(
+            'web-app',
+            new ClientPresentation('Web application'),
+            Methods::clientSecretBasic(),
+            true,
+            [new RedirectUri('com.example.app:/oauth2redirect/example-provider')],
+            Shapes::jwt(),
+        );
+
+        // When / Then
+        static::assertTrue($registration->hasRedirectUri('com.example.app:/oauth2redirect/example-provider'));
+    }
+
+    /**
+     * RFC 8252 §8.3, OIDC Registration §2, RFC 7591 §3.2.2
+     */
+    #[Test]
+    public function aPublicNativeClientNamesTheLoopbackLiteralRatherThanLocalhost(): void
+    {
+        // When
+        try {
+            new ClientRegistration(
+                'native-app',
+                new ClientPresentation('Native application'),
+                Methods::none(),
+                false,
+                [new RedirectUri('http://localhost/callback')],
+                Shapes::jwt(),
+                applicationType: new NativeApplication(),
+            );
+            static::fail('The registration was built.');
+        } catch (InvalidRedirectUriException $exception) {
+            // Then
+            static::assertSame('redirect_uris', $exception->member);
+            static::assertSame(
+                'The client "native-app" is public and sends its browser back to "http://localhost/callback" in plain HTTP: a public client registers the loopback interface by its IP literal, 127.0.0.1 or [::1], and never by a name (RFC 8252 section 8.3).',
+                $exception->getMessage(),
+            );
+        }
+    }
+
+    /**
+     * OIDC Registration §2
+     */
+    #[Test]
+    public function aNativeClientMayEndASessionOnAPageOfItsOwn(): void
+    {
+        // When
+        $registration = new ClientRegistration(
+            'native-app',
+            new ClientPresentation('Native application'),
+            Methods::clientSecretBasic(),
+            true,
+            [new RedirectUri('http://127.0.0.1/callback')],
+            Shapes::jwt(),
+            postLogoutRedirectUris: [new RedirectUri('https://app.example/signed-out')],
+            applicationType: new NativeApplication(),
+        );
+
+        // Then
+        static::assertTrue($registration->hasPostLogoutRedirectUri('https://app.example/signed-out'));
+    }
+
+    /**
+     * OIDC Registration §2
+     */
+    #[Test]
+    public function aClientNeverRegistersUnsignedAssertions(): void
+    {
+        // Then
+        $this->expectException(InvalidClientMetadataException::class);
+        $this->expectExceptionMessageIs('The client "assertions" registers "none" as its token_endpoint_auth_signing_alg, which OIDC Registration section 2 forbids.');
+
+        // When
+        self::signingItsAssertions(Methods::clientSecretBasic(), 'none');
+    }
+
+    /**
+     * OIDC Registration §2
+     *
+     * @param non-empty-string $algorithm
+     */
+    #[Test]
+    #[DataProvider('provideAlgorithmsAMethodDoesNotVerify')]
+    public function aClientSignsItsAssertionsWithAnAlgorithmItsMethodVerifies(
+        ClientAuthenticationMethodInterface $method,
+        string $algorithm,
+        string $message,
+    ): void {
+        // Then
+        $this->expectException(InvalidClientMetadataException::class);
+        $this->expectExceptionMessageIs($message);
+
+        // When
+        self::signingItsAssertions($method, $algorithm);
+    }
+
+    /**
+     * @return iterable<string, array{ClientAuthenticationMethodInterface, non-empty-string, string}>
+     */
+    public static function provideAlgorithmsAMethodDoesNotVerify(): iterable
+    {
+        yield 'a shared secret for a key' => [
+            Methods::privateKeyJwt(),
+            'HS256',
+            'The client "assertions" authenticates with private_key_jwt, which verifies an assertion signed with RS256, PS256, ES256, EdDSA, and registers "HS256" as its token_endpoint_auth_signing_alg (OIDC Registration section 2).',
+        ];
+        yield 'a key for a shared secret' => [
+            Methods::clientSecretJwt(),
+            'RS256',
+            'The client "assertions" authenticates with client_secret_jwt, which verifies an assertion signed with HS256, and registers "RS256" as its token_endpoint_auth_signing_alg (OIDC Registration section 2).',
+        ];
+    }
+
+    /**
+     * OIDC Registration §2
+     */
+    #[Test]
+    public function aClientWhoseMethodSignsNoAssertionKeepsTheAlgorithmItRegistered(): void
+    {
+        // When
+        $registration = self::signingItsAssertions(Methods::clientSecretBasic(), 'ES256');
+
+        // Then
+        static::assertSame('ES256', $registration->assertionSigningAlgorithm);
     }
 
     /**
@@ -1220,6 +1483,79 @@ final class ClientRegistrationTest extends TestCase
     }
 
     /**
+     * CIBA Core §4
+     */
+    #[Test]
+    public function aClientThatSignsBackchannelRequestsRegistersAModeTheyAreAnsweredIn(): void
+    {
+        // Then
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs('The client "jar-client" registers a backchannel_authentication_request_signing_alg and no backchannel token delivery mode, and so makes no backchannel authentication request to sign (CIBA Core section 4).');
+
+        // When
+        new ClientRegistration(
+            'jar-client',
+            new ClientPresentation('Client that signs its requests'),
+            Methods::clientSecretBasic(),
+            true,
+            [new RedirectUri('https://jar.example/callback')],
+            Shapes::jwt(),
+            jwks: ClientAssertions::publishedKeys(),
+            backchannelAuthenticationRequestSigning: Algorithms::es256(),
+        );
+    }
+
+    /**
+     * CIBA Core §4, §7.1.1
+     */
+    #[Test]
+    public function aClientThatSignsItsBackchannelRequestsPublishesItsKeys(): void
+    {
+        // Then
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs('The client "payment-terminal" registers a backchannel_authentication_request_signing_alg, whose signature is verified against a key of the client, and therefore publishes its keys in "jwks" or behind a "jwks_uri" (CIBA Core section 4).');
+
+        // When
+        new ClientRegistration(
+            'payment-terminal',
+            new ClientPresentation('Payment terminal at the counter'),
+            Methods::clientSecretBasic(),
+            true,
+            [],
+            Shapes::jwt(),
+            grantTypes: [Grants::ciba()],
+            backchannelTokenDeliveryMode: new PollDelivery(),
+            backchannelAuthenticationRequestSigning: Algorithms::es256(),
+        );
+    }
+
+    /**
+     * CIBA Core §7.1.1, OIDC Registration §2
+     */
+    #[Test]
+    public function aClientSignsItsBackchannelRequestsWithAnAlgorithmItsRequestObjectsAreReadWith(): void
+    {
+        // Then
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs('The client "payment-terminal" signs its backchannel authentication requests with "ES256", which its request_object_signing_alg does not accept: a backchannel authentication request is read as a request object, under both (CIBA Core section 7.1.1, OIDC Registration section 2).');
+
+        // When
+        new ClientRegistration(
+            'payment-terminal',
+            new ClientPresentation('Payment terminal at the counter'),
+            Methods::clientSecretBasic(),
+            true,
+            [],
+            Shapes::jwt(),
+            grantTypes: [Grants::ciba()],
+            jwks: ClientAssertions::publishedKeys(),
+            requestObjectSigning: new OneRegisteredAlgorithm(Algorithms::rs256()),
+            backchannelTokenDeliveryMode: new PollDelivery(),
+            backchannelAuthenticationRequestSigning: Algorithms::es256(),
+        );
+    }
+
+    /**
      * Decision 0006
      */
     #[Test]
@@ -1294,6 +1630,36 @@ final class ClientRegistrationTest extends TestCase
     {
         yield 'no algorithm, any the provider verifies' => [new AnyRegisteredAlgorithm()];
         yield 'one algorithm' => [new OneRegisteredAlgorithm(Algorithms::es256())];
+    }
+
+    /**
+     * @param non-empty-string $algorithm
+     */
+    private static function signingItsAssertions(ClientAuthenticationMethodInterface $method, string $algorithm): ClientRegistration
+    {
+        return new ClientRegistration(
+            'assertions',
+            new ClientPresentation('A client that signs its assertions'),
+            $method,
+            $method instanceof SecretBearingMethodInterface,
+            [new RedirectUri('https://assertions.example/callback')],
+            Shapes::jwt(),
+            jwks: ClientAssertions::publishedKeys(),
+            assertionSigningAlgorithm: $algorithm,
+        );
+    }
+
+    private static function native(string $redirectUri): ClientRegistration
+    {
+        return new ClientRegistration(
+            'native-app',
+            new ClientPresentation('Native application'),
+            Methods::clientSecretBasic(),
+            true,
+            [new RedirectUri($redirectUri)],
+            Shapes::jwt(),
+            applicationType: new NativeApplication(),
+        );
     }
 
     /**

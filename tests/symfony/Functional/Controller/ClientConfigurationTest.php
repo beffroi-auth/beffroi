@@ -9,6 +9,7 @@ use Beffroi\Oidc\Domain\Secret\DrawnSecret;
 use Beffroi\Oidc\Port\ClientRepositoryInterface;
 use Beffroi\Oidc\Port\InitialAccessTokenRepositoryInterface;
 use function json_encode;
+use function ksort;
 use const JSON_THROW_ON_ERROR;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -65,6 +66,104 @@ final class ClientConfigurationTest extends BrowserTestCase
         $read = self::json($response);
         static::assertSame($this->registered['client_id'], $read['client_id']);
         static::assertSame([self::REDIRECT_URI], $read['redirect_uris']);
+    }
+
+    /**
+     * RFC 7592 §3, RFC 7591 §3.2.1
+     */
+    #[Test]
+    public function aReadAnswersWhatTheRegistrationAnswered(): void
+    {
+        // When
+        $this->send('GET');
+
+        // Then
+        $response = $this->browser->getResponse();
+        static::assertSame(Response::HTTP_OK, $response->getStatusCode(), self::string($response->getContent()));
+        static::assertSame(self::answeredMembers($this->registered), self::answeredMembers(self::json($response)));
+    }
+
+    /**
+     * RFC 7592 §2.1, §3
+     */
+    #[Test]
+    public function aReadAnswersATokenThatReadsTheClientNext(): void
+    {
+        // Given
+        $this->send('GET');
+        $renewed = self::string(self::json($this->browser->getResponse())['registration_access_token']);
+
+        // When
+        $this->browser->request('GET', self::string($this->registered['registration_client_uri']), server: $this->headers($renewed));
+
+        // Then
+        static::assertSame(Response::HTTP_OK, $this->browser->getResponse()->getStatusCode());
+    }
+
+    /**
+     * RFC 7592 §2.1, Decision 0006
+     */
+    #[Test]
+    public function theTokenARenewalReplacedIsRefusedAsAnyOther(): void
+    {
+        // Given
+        $this->send('GET');
+
+        // When
+        $this->send('GET');
+
+        // Then
+        $response = $this->browser->getResponse();
+        static::assertSame(Response::HTTP_UNAUTHORIZED, $response->getStatusCode(), self::string($response->getContent()));
+        static::assertSame('invalid_token', self::json($response)['error']);
+        static::assertStringStartsWith('Bearer error="invalid_token"', self::string($response->headers->get('WWW-Authenticate')));
+    }
+
+    /**
+     * RFC 7592 §2.2, §3
+     */
+    #[Test]
+    public function aReplacementAnswersATokenThatReadsTheClientNext(): void
+    {
+        // Given
+        $this->send('PUT', [
+            'client_id' => $this->registered['client_id'],
+            'redirect_uris' => [self::REDIRECT_URI],
+            'token_endpoint_auth_method' => 'client_secret_basic',
+            'scope' => 'openid profile',
+        ]);
+        $renewed = self::string(self::json($this->browser->getResponse())['registration_access_token']);
+
+        // When
+        $this->browser->request('GET', self::string($this->registered['registration_client_uri']), server: $this->headers($renewed));
+
+        // Then
+        static::assertSame(Response::HTTP_OK, $this->browser->getResponse()->getStatusCode());
+    }
+
+    /**
+     * RFC 7592 §2.2, RFC 7591 §3.2.1
+     */
+    #[Test]
+    public function aClientThatSendsBackWhatItWasAnsweredIsAnsweredTheSame(): void
+    {
+        // Given
+        self::signingKey();
+        $sentBack = $this->registered;
+        unset(
+            $sentBack['registration_access_token'],
+            $sentBack['registration_client_uri'],
+            $sentBack['client_secret_expires_at'],
+            $sentBack['client_id_issued_at'],
+        );
+
+        // When
+        $this->send('PUT', $sentBack);
+
+        // Then
+        $response = $this->browser->getResponse();
+        static::assertSame(Response::HTTP_OK, $response->getStatusCode(), self::string($response->getContent()));
+        static::assertSame(self::answeredMembers($this->registered), self::answeredMembers(self::json($response)));
     }
 
     #[Test]
@@ -137,7 +236,7 @@ final class ClientConfigurationTest extends BrowserTestCase
         // Then
         $response = $this->browser->getResponse();
         static::assertSame(Response::HTTP_OK, $response->getStatusCode(), self::string($response->getContent()));
-        static::assertArrayNotHasKey('client_name', self::json($response));
+        static::assertSame($clientId, self::json($response)['client_name'] ?? null);
         self::reload();
         $client = self::service('test.beffroi.clients', ClientRepositoryInterface::class)->findByClientId(self::tenant(), $clientId);
         static::assertSame($clientId, $client?->registration->presentation->name);
@@ -355,6 +454,60 @@ final class ClientConfigurationTest extends BrowserTestCase
 
         // Then
         static::assertSame(Response::HTTP_METHOD_NOT_ALLOWED, $this->browser->getResponse()->getStatusCode());
+    }
+
+    /**
+     * RFC 7592 §2, RFC 9110 §9.3.2
+     */
+    #[Test]
+    public function aHeadRequestIsAnsweredThatTheEndpointDoesNotServeIt(): void
+    {
+        // When
+        $this->browser->request(
+            'HEAD',
+            self::string($this->registered['registration_client_uri']),
+            server: $this->headers(self::string($this->registered['registration_access_token'])),
+        );
+
+        // Then
+        $response = $this->browser->getResponse();
+        static::assertSame(Response::HTTP_METHOD_NOT_ALLOWED, $response->getStatusCode());
+        static::assertSame('DELETE, GET, PUT', $response->headers->get('Allow'));
+    }
+
+    /**
+     * RFC 7592 §2.1
+     */
+    #[Test]
+    public function aHeadRequestRenewsNothing(): void
+    {
+        // Given
+        $this->browser->request(
+            'HEAD',
+            self::string($this->registered['registration_client_uri']),
+            server: $this->headers(self::string($this->registered['registration_access_token'])),
+        );
+
+        // When
+        $this->send('GET');
+
+        // Then
+        static::assertSame(Response::HTTP_OK, $this->browser->getResponse()->getStatusCode());
+    }
+
+    /**
+     * What a registration answers of the client, without what is drawn or dated for one answer only.
+     *
+     * @param array<string, mixed> $answered
+     *
+     * @return array<string, mixed>
+     */
+    private static function answeredMembers(array $answered): array
+    {
+        unset($answered['client_secret'], $answered['client_secret_expires_at'], $answered['registration_access_token']);
+        ksort($answered);
+
+        return $answered;
     }
 
     private function anotherClient(): string

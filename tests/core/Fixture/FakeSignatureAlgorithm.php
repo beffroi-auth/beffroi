@@ -47,7 +47,7 @@ final readonly class FakeSignatureAlgorithm implements JoseSignatureAlgorithmInt
 
     public function generateKey(): JWK
     {
-        return JWKFactory::createECKey('P-256', [
+        return new JWKFactory()->ec('P-256', [
             'alg' => $this->name,
             'use' => $this->keyUse()->value,
         ]);

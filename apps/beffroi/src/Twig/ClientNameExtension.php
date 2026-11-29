@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Twig;
 
+use Beffroi\Oidc\Domain\Client\ClientPresentation;
 use Symfony\Contracts\Translation\TranslatorInterface;
 use Twig\Attribute\AsTwigFilter;
 use function array_map;
@@ -33,11 +34,23 @@ final readonly class ClientNameExtension
     }
 
     /**
+     * The name of a client in the language of the page (RFC 7591 §2.2).
+     */
+    #[AsTwigFilter(name: 'client_name')]
+    public function name(ClientPresentation $presentation): string
+    {
+        return $presentation->in($this->translator->getLocale())->name;
+    }
+
+    /**
      * @param array<string, string|int> $parameters
      */
     #[AsTwigFilter(name: 'trans_with_client', isSafe: ['html'])]
-    public function translate(string $message, string $client, array $parameters = []): string
+    public function translate(string $message, string|ClientPresentation $client, array $parameters = []): string
     {
+        if ($client instanceof ClientPresentation) {
+            $client = $this->name($client);
+        }
         $parameters = array_map(
             static fn (string|int $value): string|int => is_string($value) ? str_replace(self::NAME, '', $value) : $value,
             $parameters,

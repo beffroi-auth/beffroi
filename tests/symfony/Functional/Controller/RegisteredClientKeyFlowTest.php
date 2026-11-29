@@ -93,6 +93,37 @@ final class RegisteredClientKeyFlowTest extends BrowserTestCase
     }
 
     /**
+     * OIDC Registration §2
+     */
+    #[Test]
+    public function anAssertionSignedWithAnotherAlgorithmThanTheOneTheClientRegisteredIsRefused(): void
+    {
+        // Given
+        self::signingKey();
+        $clientId = $this->register([
+            'jwks' => [
+                'keys' => [
+                    ...ClientAssertions::publishedKeys(Algorithms::rs256())->keys,
+                    [
+                        ...ClientAssertions::privateKey(Algorithms::es256())->toPublic()->all(),
+                        'kid' => 'ec-key',
+                    ],
+                ],
+            ],
+            'token_endpoint_auth_signing_alg' => 'ES256',
+        ]);
+        $code = $this->codeAllowedByAlice($clientId);
+
+        // When
+        $this->exchange($clientId, $code, self::tenant()->issuer->value);
+
+        // Then
+        $response = $this->browser->getResponse();
+        static::assertSame(Response::HTTP_UNAUTHORIZED, $response->getStatusCode());
+        static::assertSame('invalid_client', self::json($response)['error']);
+    }
+
+    /**
      * @param array<string, mixed> $published
      */
     private function register(array $published): string

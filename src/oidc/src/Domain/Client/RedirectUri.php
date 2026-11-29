@@ -74,6 +74,22 @@ final readonly class RedirectUri implements Stringable
     }
 
     /**
+     * RFC 8252 §7.1
+     */
+    public function isOfAPrivateUseScheme(): bool
+    {
+        return PrivateUseUri::isOutsideTheWeb($this->value);
+    }
+
+    /**
+     * OIDC Registration §2
+     */
+    public function isLoopbackOrLocalhost(): bool
+    {
+        return $this->isLoopback() || $this->uri->scheme === 'http' && $this->uri->host === 'localhost';
+    }
+
+    /**
      * RFC 8252 §8.3
      */
     public function isPlainHttpOnAName(): bool

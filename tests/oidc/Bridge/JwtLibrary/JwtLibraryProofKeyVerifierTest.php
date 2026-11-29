@@ -111,7 +111,7 @@ final class JwtLibraryProofKeyVerifierTest extends TestCase
     public function aProofSignedByAnRsaKeyOf2048BitsIsVerified(): void
     {
         // Given
-        $key = JWKFactory::createRSAKey(2048);
+        $key = new JWKFactory()->rsa(2048);
         $proof = new JwtLibraryCompactJwtReader()->read(self::rs256Proof($key));
 
         // When
@@ -128,7 +128,7 @@ final class JwtLibraryProofKeyVerifierTest extends TestCase
     public function aProofSignedByAnRsaKeyOfLessThan2048BitsIsRefused(): void
     {
         // Given
-        $proof = new JwtLibraryCompactJwtReader()->read(self::rs256Proof(JWKFactory::createRSAKey(1024)));
+        $proof = new JwtLibraryCompactJwtReader()->read(self::rs256Proof(new JWKFactory()->rsa(1024)));
 
         // Then
         $this->expectException(InvalidJwtException::class);
@@ -141,7 +141,6 @@ final class JwtLibraryProofKeyVerifierTest extends TestCase
     private static function rs256Proof(JWK $key): string
     {
         $jws = new JWSBuilder(new AlgorithmManager([Algorithms::rs256()->joseAlgorithm()]))
-            ->create()
             ->withPayload(json_encode([
                 'jti' => 'proof',
                 'htm' => 'POST',

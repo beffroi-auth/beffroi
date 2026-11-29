@@ -10,9 +10,9 @@
 {% block title %}{{ 'login.title'|trans }}{% endblock %}
 
 {% block content %}
-    <p>{{ client is null ? 'login.prompt_alone'|trans : 'login.prompt'|trans_with_client(client.registration.presentation.name) }}</p>
+    <p>{{ client is null ? 'login.prompt_alone'|trans : 'login.prompt'|trans_with_client(client.registration.presentation) }}</p>
     {% if step_up is not null %}
-        <p data-requirement="{{ requirement.value }}" data-acr="{{ step_up.classes|join(' ') }}">{{ client is null ? 'login.step_up_alone'|trans : 'login.step_up'|trans_with_client(client.registration.presentation.name) }}</p>
+        <p data-requirement="{{ requirement.value }}" data-acr="{{ step_up.classes|join(' ') }}">{{ client is null ? 'login.step_up_alone'|trans : 'login.step_up'|trans_with_client(client.registration.presentation) }}</p>
     {% elseif requirement is not null and requirement.value != 'no_session' %}
         <p data-requirement="{{ requirement.value }}">{{ 'login.reauthentication'|trans }}</p>
     {% endif %}

@@ -413,7 +413,6 @@ final class RequestObjectTest extends BrowserTestCase
     private function signedPayload(string $payload, ?JWK $key = null): string
     {
         $jws = new JWSBuilder(new AlgorithmManager([Algorithms::es256()->joseAlgorithm()]))
-            ->create()
             ->withPayload($payload)
             ->addSignature($key ?? new JWK(self::PRIVATE_KEY), [
                 'alg' => 'ES256',

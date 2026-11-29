@@ -17,6 +17,7 @@ use Beffroi\Oidc\Domain\Authorization\AuthenticationContextRequest;
 use Beffroi\Oidc\Domain\Authorization\AuthenticationSnapshot;
 use Beffroi\Oidc\Domain\Client\Client;
 use Beffroi\Oidc\Domain\Client\ResolvesItsClientInterface;
+use Beffroi\Oidc\Domain\Grant\ApprovableRequestInterface;
 use Beffroi\Oidc\Domain\Grant\GrantRecord;
 use Beffroi\Oidc\Domain\Resource\ResourceIndicators;
 use Beffroi\Oidc\Domain\Scope\Scopes;
@@ -33,7 +34,7 @@ use function sprintf;
  * A hint that names nobody makes a record with no user, which expires unanswered: a client that names a stranger
  * learns no more than one whose user never answers (§13 "unknown_user_id").
  */
-final class BackchannelAuthenticationRecord extends GrantRecord implements ResolvesItsClientInterface
+final class BackchannelAuthenticationRecord extends GrantRecord implements ResolvesItsClientInterface, ApprovableRequestInterface
 {
     /**
      * CIBA Core §7.3
@@ -137,7 +138,7 @@ final class BackchannelAuthenticationRecord extends GrantRecord implements Resol
      */
     public function requestedAuthenticationContext(): AuthenticationContextRequest
     {
-        return new AuthenticationContextRequest($this->acrValues);
+        return AuthenticationContextRequest::voluntary($this->acrValues, $this->client->registration);
     }
 
     /**

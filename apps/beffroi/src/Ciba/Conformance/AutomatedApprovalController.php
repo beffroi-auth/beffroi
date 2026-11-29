@@ -83,10 +83,14 @@ final readonly class AutomatedApprovalController
         if ($answer === self::ANSWER_DENY) {
             $this->approval->deny($record, $context);
         } else {
+            // The password was proven in this request, so the person signed in again since it began.
+            if ($this->approval->asksToAuthenticateAgain($record, $session, $context->receivedAt)) {
+                return self::refused(sprintf('The client asks for a sign-in of "%s" more recent than the one just made.', $username));
+            }
             if ($this->approval->stepUpFor($record, $session) !== null) {
                 return self::refused(sprintf('The request asks for a class the password of "%s" does not prove.', $username));
             }
-            $this->approval->approve($record, $session, $context);
+            $this->approval->approve($record, $session, $context, $context->receivedAt);
         }
 
         return new JsonResponse([

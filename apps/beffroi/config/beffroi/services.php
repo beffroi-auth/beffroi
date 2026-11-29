@@ -461,6 +461,8 @@ use Beffroi\Core\Bridge\JwtLibrary\Algorithm\Ps256;
 use Beffroi\Core\Bridge\JwtLibrary\Algorithm\Rs256;
 use Beffroi\Core\Bridge\JwtLibrary\Algorithm\RsaKeyBits;
 use Beffroi\Core\Bridge\JwtLibrary\Algorithm\RsaOaep256;
+use Jose\Component\KeyManagement\JWKFactory;
+use Jose\Component\KeyManagement\JWKFactoryInterface;
 use Beffroi\Core\Bridge\JwtLibrary\JoseContentEncryptionAlgorithms;
 use Beffroi\Core\Bridge\JwtLibrary\JoseEncryptionAlgorithms;
 use Beffroi\Core\Bridge\JwtLibrary\JoseKeyAlgorithms;
@@ -836,6 +838,7 @@ use Beffroi\Oidc\Port\ConfirmationReaderInterface;
 use Beffroi\Oidc\Port\ServedTokenSchemesInterface;
 use Beffroi\Oidc\Port\RegisteredResourcesInterface;
 use Beffroi\Oidc\Port\ClientStoreInterface;
+use Beffroi\Oidc\Port\RenewedRegistrationStoreInterface;
 use Beffroi\Oidc\Application\Client\Registration\ClientConfigurationAccess;
 use Beffroi\Oidc\Application\Client\Registration\ClientUseRecording;
 use Beffroi\Oidc\Application\Client\ClientInventory;
@@ -846,6 +849,7 @@ use Beffroi\Oidc\Application\Client\Registration\UnusedClientRemoval;
 use Beffroi\Oidc\Application\Client\Registration\ClientConfigurationReader;
 use Beffroi\Oidc\Application\Client\Registration\ClientConfigurationRemoval;
 use Beffroi\Oidc\Application\Client\Registration\ClientConfigurationReplacement;
+use Beffroi\Oidc\Application\Client\Registration\RegistrationAccessTokenRenewal;
 use Beffroi\Oidc\Application\Client\Registration\ClientRegistrationHandler;
 use Beffroi\Oidc\Application\Client\Registration\RegistrationUnderThePolicy;
 use Beffroi\Oidc\Port\ClientConfigurationEndpointInterface;
@@ -1655,6 +1659,7 @@ return static function (ContainerConfigurator $container): void {
             service(DataKeysOfTheTenant::class),
         ]),
     ]);
+    $services->set(JWKFactoryInterface::class, JWKFactory::class);
     // The first one tagged is the default; RS256 stays because OIDC Core §15.1 makes it mandatory.
     $services->set(RsaKeyBits::class);
     $services
@@ -1926,6 +1931,7 @@ return static function (ContainerConfigurator $container): void {
     $services->set(ClientInventory::class)->args([tagged_iterator('beffroi.oidc.client_inventory')]);
     $services->alias(ClientInventoryInterface::class, ClientInventory::class);
     $services->alias(ClientStoreInterface::class, DoctrineClientRepository::class);
+    $services->alias(RenewedRegistrationStoreInterface::class, ClientStoreInterface::class);
     $services->set(ClientIdentifierDrawer::class);
     $services->set(ConfigurationClientRegistrationPolicy::class);
     $services->alias(ClientRegistrationPolicyInterface::class, ConfigurationClientRegistrationPolicy::class);
@@ -1954,8 +1960,12 @@ return static function (ContainerConfigurator $container): void {
     $services->set(RegistrationUnderThePolicy::class);
     $services->set(ClientRegistrationHandler::class);
     $services->set(ClientConfigurationAccess::class);
-    $services->set(ClientConfigurationReader::class);
-    $services->set(ClientConfigurationReplacement::class);
+    $services->set(RegistrationAccessTokenRenewal::class);
+    $services->set(ClientConfigurationReader::class)->args([
+        '$renewal' => service(RegistrationAccessTokenRenewal::class),
+        '$reader' => service(ClientMetadataReader::class),
+    ]);
+    $services->set(ClientConfigurationReplacement::class)->arg('$renewal', service(RegistrationAccessTokenRenewal::class));
     $services->set(ClientConfigurationRemoval::class);
     $services->set(RegisteredClientRemoval::class);
     $services->set(ClientUseRecording::class);
@@ -2127,7 +2137,7 @@ return static function (ContainerConfigurator $container): void {
     $services->alias(RequestObjectFetcherInterface::class, RequestObjectFetcher::class);
     $services->set(PushedAuthorizationHandler::class);
     $services->set(DeviceAuthorizationHandler::class);
-    $services->set(DeviceApproval::class);
+    $services->set(DeviceApproval::class)->arg('$authentication', service(ApprovalAuthenticationRequirement::class));
     $services->set(PollDelivery::class)->tag('beffroi.oidc.ciba_delivery_mode');
     $services->set(PingDelivery::class)->tag('beffroi.oidc.ciba_delivery_mode');
     $services->set(ServedDeliveryModes::class)->args([tagged_iterator('beffroi.oidc.ciba_delivery_mode')]);

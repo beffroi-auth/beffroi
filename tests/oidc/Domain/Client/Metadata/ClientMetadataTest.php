@@ -113,6 +113,24 @@ final class ClientMetadataTest extends TestCase
         static::assertSame(['grant_types', 'invented', 'token_endpoint_auth_method'], $metadata->members());
     }
 
+    /**
+     * RFC 7591 §3.2.1
+     */
+    #[Test]
+    public function aMemberOnlyAProvisioningSourceCarriesIsProvisioned(): void
+    {
+        // Given
+        $metadata = new ClientMetadata([
+            new RegisteredMembers([
+                'grant_types' => ['client_credentials'],
+            ]),
+            new SpecifiedDefaults(),
+        ]);
+
+        // When / Then
+        static::assertSame(['token_endpoint_auth_method' => 'client_secret_basic'], $metadata->provisioned());
+    }
+
     #[Test]
     public function aMemberNamedByDigitsIsNamedAsAString(): void
     {

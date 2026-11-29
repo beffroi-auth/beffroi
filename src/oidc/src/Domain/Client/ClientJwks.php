@@ -12,6 +12,7 @@ use function hash_equals;
 use Beffroi\Core\Domain\Key\KeyEncryptionAlgorithmInterface;
 use Beffroi\Core\Domain\Key\KeyUse;
 use Beffroi\Core\Domain\Key\RsaModulus;
+use Beffroi\Core\Domain\Key\SignatureAlgorithmInterface;
 use Beffroi\Oidc\Domain\Client\Certificate\ClientCertificate;
 use Beffroi\Oidc\Exception\InvalidArgumentException;
 use function is_array;
@@ -147,6 +148,23 @@ final readonly class ClientJwks
         }
 
         return $named ?? $forEncryption ?? $unmarked;
+    }
+
+    /**
+     * RFC 7517 §4.2, §4.4
+     *
+     * Whether one of its keys may have signed under the algorithm, as the verifier of a signature selects them.
+     */
+    public function verifiesUnder(SignatureAlgorithmInterface $algorithm): bool
+    {
+        return array_any(
+            $this->keys,
+            static fn (array $key): bool => (
+                ($key['kty'] ?? null) === $algorithm->keyType()
+                && ($key['use'] ?? KeyUse::Signature->value) === KeyUse::Signature->value
+                && ($key['alg'] ?? $algorithm->name()) === $algorithm->name()
+            ),
+        );
     }
 
     /**

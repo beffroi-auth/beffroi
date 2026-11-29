@@ -53,7 +53,6 @@ final readonly class TrustedIssuerSigner
             'jti' => rtrim(strtr(base64_encode(random_bytes(16)), '+/', '-_'), '='),
         ];
         $jws = $this->jws
-            ->create()
             ->withPayload(json_encode($claims, JSON_THROW_ON_ERROR))
             ->addSignature($this->key, [
                 'alg' => self::ALGORITHM,

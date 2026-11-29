@@ -8,16 +8,20 @@ use Beffroi\Core\Bridge\JwtLibrary\JwtLibraryJweDecrypter;
 use Beffroi\Core\Domain\Key\TenantKey;
 use Beffroi\Core\Domain\Tenant\Tenant;
 use Beffroi\Core\Tests\Fixture\Algorithms;
+use Beffroi\Core\Tests\Fixture\FakePasswordHasher;
 use Beffroi\Core\Tests\Fixture\Fixtures;
 use Beffroi\Core\Tests\Fixture\Keys;
 use Beffroi\Oidc\Application\Authorization\RequestObjectResolver;
 use Beffroi\Oidc\Bridge\InMemory\InMemoryClientRepository;
+use Beffroi\Oidc\Domain\Client\Client;
+use Beffroi\Oidc\Domain\Client\HashedClientSecret;
 use Beffroi\Oidc\Domain\Client\RequestObject\UnsignedRequestObjects;
 use Beffroi\Oidc\Domain\Token\JwtPayload;
 use Beffroi\Oidc\Exception\OAuth2Exception;
 use Beffroi\Oidc\Tests\Fixture\ClientAssertions;
 use Beffroi\Oidc\Tests\Fixture\Clients;
 use Beffroi\Oidc\Tests\Fixture\Jwts;
+use Beffroi\Oidc\Tests\Fixture\Registrations;
 use Beffroi\Oidc\Tests\Fixture\RequestObjects;
 use Jose\Component\Core\JWK;
 use PHPUnit\Framework\Attributes\Test;
@@ -29,6 +33,8 @@ use Symfony\Component\Clock\MockClock;
  */
 final class EncryptedRequestObjectTest extends TestCase
 {
+    private const string ENCRYPTING = 'encrypting-client';
+
     private Tenant $tenant;
 
     private MockClock $clock;
@@ -44,6 +50,7 @@ final class EncryptedRequestObjectTest extends TestCase
         $clients = new InMemoryClientRepository();
         $clients->save(Clients::sendingRequestObjects($this->tenant));
         $clients->save(Clients::sendingRequestObjects($this->tenant, new UnsignedRequestObjects(), clientId: 'unsigned-client'));
+        $clients->save(self::encryptingUnder($this->tenant, 'RSA-OAEP-256'));
         $keys = new Jwts($this->tenant);
         $this->encryption = $keys->activate(Algorithms::ecdhEsA256Kw(), Keys::encryptionPair());
         $this->resolver = RequestObjects::resolver($clients, $this->clock, decrypter: new JwtLibraryJweDecrypter($keys->keys, Algorithms::encryption()));
@@ -81,6 +88,54 @@ final class EncryptedRequestObjectTest extends TestCase
             ],
             $parameters,
         );
+    }
+
+    /**
+     * OIDC Registration §2
+     */
+    #[Test]
+    public function anObjectEncryptedOtherwiseThanItsClientRegisteredIsRead(): void
+    {
+        // Given
+        $object = RequestObjects::encryptedTo(
+            $this->encryption->publicJwk,
+            RequestObjects::signed(RequestObjects::claims(self::ENCRYPTING, $this->tenant->issuer->value, $this->clock->now(), [
+                'scope' => 'openid',
+            ])),
+            [
+                'cty' => 'JWT',
+            ],
+        );
+
+        // When
+        $parameters = $this->resolver->resolve($this->tenant, [
+            'client_id' => self::ENCRYPTING,
+            'request' => $object,
+        ])?->parameters;
+
+        // Then
+        static::assertSame('openid', $parameters['scope'] ?? null);
+    }
+
+    /**
+     * OIDC Registration §2
+     */
+    #[Test]
+    public function anObjectInClearFromAClientThatRegisteredAnEncryptionIsRead(): void
+    {
+        // Given
+        $object = RequestObjects::signed(RequestObjects::claims(self::ENCRYPTING, $this->tenant->issuer->value, $this->clock->now(), [
+            'scope' => 'openid',
+        ]));
+
+        // When
+        $parameters = $this->resolver->resolve($this->tenant, [
+            'client_id' => self::ENCRYPTING,
+            'request' => $object,
+        ])?->parameters;
+
+        // Then
+        static::assertSame('openid', $parameters['scope'] ?? null);
     }
 
     /**
@@ -234,6 +289,30 @@ final class EncryptedRequestObjectTest extends TestCase
             ],
             'invalid_request_object',
             'The request object does not open with a key this provider publishes for encryption (RFC 9101 section 6.1).',
+        );
+    }
+
+    /**
+     * A client read as a registration reads it, so that what it declared of its request objects is what the provider
+     * was told.
+     */
+    private static function encryptingUnder(Tenant $tenant, string $algorithm): Client
+    {
+        return new Client(
+            $tenant,
+            Registrations::reader()->read(
+                self::ENCRYPTING,
+                Registrations::registered([
+                    'redirect_uris' => ['https://jar.example/callback'],
+                    'jwks' => [
+                        'keys' => [ClientAssertions::privateKey()->toPublic()->all()],
+                    ],
+                    'request_object_encryption_alg' => $algorithm,
+                    'request_object_encryption_enc' => 'A256GCM',
+                ]),
+                true,
+            ),
+            new HashedClientSecret(new FakePasswordHasher()->hash(Clients::SECRET)),
         );
     }
 

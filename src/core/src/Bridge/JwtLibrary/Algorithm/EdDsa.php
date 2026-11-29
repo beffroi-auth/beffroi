@@ -8,6 +8,7 @@ use Beffroi\Core\Bridge\JwtLibrary\JoseSignatureAlgorithmInterface;
 use Beffroi\Core\Domain\Key\KeyUse;
 use Jose\Component\Core\JWK;
 use Jose\Component\KeyManagement\JWKFactory;
+use Jose\Component\KeyManagement\JWKFactoryInterface;
 use Jose\Component\Signature\Algorithm\EdDSA as JoseEdDsa;
 use Jose\Component\Signature\Algorithm\SignatureAlgorithm as JoseAlgorithm;
 
@@ -19,6 +20,11 @@ use Jose\Component\Signature\Algorithm\SignatureAlgorithm as JoseAlgorithm;
 final readonly class EdDsa implements JoseSignatureAlgorithmInterface
 {
     public const string CURVE = 'Ed25519';
+
+    public function __construct(
+        private JWKFactoryInterface $jwkFactory = new JWKFactory(),
+    ) {
+    }
 
     public function name(): string
     {
@@ -47,7 +53,7 @@ final readonly class EdDsa implements JoseSignatureAlgorithmInterface
 
     public function generateKey(): JWK
     {
-        return JWKFactory::createOKPKey(self::CURVE, [
+        return $this->jwkFactory->okp(self::CURVE, [
             'alg' => $this->name(),
             'use' => $this->keyUse()->value,
         ]);

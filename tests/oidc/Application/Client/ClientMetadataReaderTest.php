@@ -7,14 +7,20 @@ namespace Beffroi\Oidc\Tests\Application\Client;
 use Beffroi\Core\Tests\Fixture\TextsThatAreNotPlain;
 use Beffroi\Core\Tests\Fixture\RsaModuli;
 use Beffroi\Core\Bridge\JwtLibrary\JoseContentEncryptionAlgorithms;
+use Beffroi\Core\Bridge\JwtLibrary\JoseSignatureAlgorithms;
 use Beffroi\Core\Tests\Fixture\A128CbcHs256;
 use Beffroi\Core\Tests\Fixture\Algorithms;
 use Beffroi\Oidc\Domain\Client\ResponseFormat;
+use Beffroi\Oidc\Application\Claims\AssignedSubjectIdentifiers;
 use Beffroi\Oidc\Application\Client\ClientAuthenticationMethods;
 use Beffroi\Oidc\Application\Client\ClientMetadataReader;
+use Beffroi\Core\Tests\Fixture\Fixtures;
+use Beffroi\Oidc\Domain\Client\ClientRecord;
 use Beffroi\Oidc\Domain\Client\ClientUri;
+use Beffroi\Oidc\Domain\Secret\DrawnSecret;
 use Beffroi\Oidc\Domain\Client\Metadata\AttestedMembers;
 use Beffroi\Oidc\Domain\Client\Metadata\ClientMetadata;
+use Beffroi\Oidc\Domain\Client\Metadata\ClientMetadataSourceInterface;
 use Beffroi\Oidc\Domain\Client\Metadata\DeclaredMembers;
 use Beffroi\Oidc\Domain\Client\Metadata\DeploymentDefaults;
 use Beffroi\Oidc\Domain\Client\Metadata\RegisteredMembers;
@@ -33,10 +39,12 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use function array_map;
+use function ksort;
 use function implode;
 use function range;
 use function sprintf;
 use function str_repeat;
+use Symfony\Component\Uid\Uuid;
 
 /**
  * RFC 7591 §2, OIDC Registration §2
@@ -76,6 +84,124 @@ final class ClientMetadataReaderTest extends TestCase
 
         // Then
         static::assertSame(['authorization_code'], array_map(static fn (object $grant): string => (string) $grant, $registration->grantTypes));
+    }
+
+    /**
+     * RFC 8252 §8.3, RFC 7591 §3.2.2
+     */
+    #[Test]
+    public function aPublicClientSentBackToLocalhostInPlainHttpIsRefusedItsRedirectUri(): void
+    {
+        // Given
+        $metadata = self::registered([
+            'redirect_uris' => ['http://localhost/cb'],
+            'token_endpoint_auth_method' => 'none',
+        ]);
+
+        // When
+        try {
+            Registrations::reader()->read('drawn', $metadata);
+            static::fail('The registration was read.');
+        } catch (InvalidRedirectUriException $exception) {
+            // Then
+            static::assertSame('redirect_uris', $exception->member);
+            static::assertSame(
+                'The client "drawn" is public and sends its browser back to "http://localhost/cb" in plain HTTP: a public client registers the loopback interface by its IP literal, 127.0.0.1 or [::1], and never by a name (RFC 8252 section 8.3).',
+                $exception->getMessage(),
+            );
+        }
+    }
+
+    /**
+     * OIDC Registration §2
+     */
+    #[Test]
+    public function aClientThatNamesNoApplicationTypeIsAWebApplication(): void
+    {
+        // When
+        $registration = self::read([
+            'redirect_uris' => ['https://rp.example/cb'],
+        ]);
+
+        // Then
+        static::assertSame('web', $registration->applicationType->name());
+    }
+
+    /**
+     * OIDC Registration §2
+     */
+    #[Test]
+    public function aClientIsTheApplicationTypeItRegisters(): void
+    {
+        // When
+        $registration = self::read([
+            'redirect_uris' => ['http://127.0.0.1/cb'],
+            'application_type' => 'native',
+        ]);
+
+        // Then
+        static::assertSame('native', $registration->applicationType->name());
+    }
+
+    /**
+     * OIDC Registration §2
+     */
+    #[Test]
+    public function aClientWhoseMethodSignsNoAssertionRegistersAnAlgorithmTheTokenEndpointAnnounces(): void
+    {
+        // When
+        $registration = self::read([
+            'redirect_uris' => ['https://rp.example/cb'],
+            'token_endpoint_auth_signing_alg' => 'RS256',
+        ]);
+
+        // Then
+        static::assertSame('RS256', $registration->assertionSigningAlgorithm);
+    }
+
+    /**
+     * OIDC Registration §2
+     *
+     * @param array<string, mixed> $members
+     */
+    #[Test]
+    #[DataProvider('provideAssertionAlgorithmsAMethodVerifies')]
+    public function aClientSignsItsAssertionsWithTheAlgorithmItRegisters(array $members, string $algorithm, bool $secretIsHeld): void
+    {
+        // Given
+        $metadata = self::registered([
+            'redirect_uris' => ['https://rp.example/cb'],
+            ...$members,
+            'token_endpoint_auth_signing_alg' => $algorithm,
+        ]);
+
+        // When
+        $registration = Registrations::reader()->read('drawn', $metadata, $secretIsHeld);
+
+        // Then
+        static::assertSame($algorithm, $registration->assertionSigningAlgorithm);
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>, string, bool}>
+     */
+    public static function provideAssertionAlgorithmsAMethodVerifies(): iterable
+    {
+        yield 'a key' => [
+            [
+                'token_endpoint_auth_method' => 'private_key_jwt',
+                'jwks' => self::JWKS,
+            ],
+            'ES256',
+            false,
+        ];
+        yield 'a shared secret' => [
+            [
+                'token_endpoint_auth_method' => 'client_secret_jwt',
+            ],
+            'HS256',
+            true,
+        ];
     }
 
     /**
@@ -408,6 +534,29 @@ final class ClientMetadataReaderTest extends TestCase
     }
 
     /**
+     * OIDC Registration §2
+     */
+    #[Test]
+    public function anEncryptionOfItsRequestObjectsWithoutItsContentAlgorithmIsReadWhenTheDefaultIsWired(): void
+    {
+        // Given
+        $reader = Registrations::reader(contentEncryption: new JoseContentEncryptionAlgorithms([Algorithms::a256Gcm(), new A128CbcHs256()]));
+
+        // When
+        $registration = $reader->read(
+            'drawn',
+            self::registered([
+                'redirect_uris' => ['https://rp.example/cb'],
+                'request_object_encryption_alg' => 'ECDH-ES+A256KW',
+            ]),
+            true,
+        );
+
+        // Then
+        static::assertSame('drawn', $registration->clientId);
+    }
+
+    /**
      * OIDC Registration §2, JARM §3, RFC 9701 §6
      */
     #[Test]
@@ -488,6 +637,388 @@ final class ClientMetadataReaderTest extends TestCase
     }
 
     /**
+     * RFC 7591 §3.2.1, OIDC Registration §2
+     */
+    #[Test]
+    public function itSaysWhatItProvisionedForWhatTheClientDidNotRegister(): void
+    {
+        // Given
+        $metadata = self::registered([
+            'redirect_uris' => ['https://rp.example/cb'],
+        ]);
+
+        // When
+        $provisioned = Registrations::reader()->readWithWhatItProvisions('drawn', $metadata, true)->provisioned;
+
+        // Then
+        ksort($provisioned);
+        static::assertSame(
+            [
+                'application_type' => 'web',
+                'authorization_signed_response_alg' => 'RS256',
+                'client_name' => 'drawn',
+                'grant_types' => ['authorization_code'],
+                'id_token_signed_response_alg' => 'RS256',
+                'response_types' => ['code'],
+                'scope' => 'openid',
+                'subject_type' => 'public',
+                'token_endpoint_auth_method' => 'client_secret_basic',
+            ],
+            $provisioned,
+        );
+    }
+
+    /**
+     * RFC 7591 §2.2, §3.2.1, decision 0009
+     *
+     * @param list<ClientMetadataSourceInterface> $sources
+     */
+    #[Test]
+    #[DataProvider('provideNamesInALanguageOnly')]
+    public function itProvisionsNoNameForAClientNamedInALanguageOnly(array $sources): void
+    {
+        // Given
+        $metadata = new ClientMetadata([
+            ...$sources,
+            new RegisteredMembers([
+                'redirect_uris' => ['https://rp.example/cb'],
+            ]),
+            new SpecifiedDefaults(),
+        ]);
+
+        // When
+        $provisioned = Registrations::reader()->readWithWhatItProvisions('drawn', $metadata, true)->provisioned;
+
+        // Then
+        static::assertArrayNotHasKey('client_name', $provisioned);
+    }
+
+    /**
+     * @return iterable<string, array{list<ClientMetadataSourceInterface>}>
+     */
+    public static function provideNamesInALanguageOnly(): iterable
+    {
+        yield 'signed by an authority in French' => [[new AttestedMembers(['client_name#fr' => 'Lecteur de factures'])]];
+
+        yield 'sent by the client in French' => [[new RegisteredMembers(['client_name#fr' => 'Lecteur de factures'])]];
+    }
+
+    /**
+     * RFC 7591 §3.2.1, OIDC Core §8
+     */
+    #[Test]
+    public function itProvisionsTheFirstKindOfSubjectTheProviderAssigns(): void
+    {
+        // Given
+        $reader = Registrations::reader(subjects: new AssignedSubjectIdentifiers([Subjects::pairwiseKind(), Subjects::publicKind()]));
+        $metadata = self::registered([
+            'redirect_uris' => ['https://rp.example/cb'],
+        ]);
+
+        // When
+        $provisioned = $reader->readWithWhatItProvisions('drawn', $metadata, true)->provisioned;
+
+        // Then
+        static::assertSame('pairwise', $provisioned['subject_type'] ?? null);
+    }
+
+    /**
+     * RFC 7591 §3.2.1
+     */
+    #[Test]
+    public function itProvisionsNothingTheClientRegistered(): void
+    {
+        // Given
+        $metadata = self::registered([
+            'redirect_uris' => ['https://rp.example/cb'],
+            'application_type' => 'web',
+            'authorization_signed_response_alg' => 'PS256',
+            'client_name' => 'Invoice reader',
+            'grant_types' => ['authorization_code'],
+            'id_token_signed_response_alg' => 'PS256',
+            'response_types' => ['code'],
+            'scope' => 'openid profile',
+            'subject_type' => 'public',
+            'token_endpoint_auth_method' => 'client_secret_post',
+        ]);
+
+        // When
+        $provisioned = Registrations::reader()->readWithWhatItProvisions('drawn', $metadata, true)->provisioned;
+
+        // Then
+        static::assertSame([], $provisioned);
+    }
+
+    /**
+     * RFC 7591 §3.2.1, OIDC Registration §2
+     */
+    #[Test]
+    public function itProvisionsTheContentEncryptionItTakesForAnAlgorithmAlone(): void
+    {
+        // Given
+        $reader = Registrations::reader(contentEncryption: new JoseContentEncryptionAlgorithms([Algorithms::a256Gcm(), new A128CbcHs256()]));
+        $metadata = self::registered([
+            'redirect_uris' => ['https://rp.example/cb'],
+            'id_token_encrypted_response_alg' => 'ECDH-ES+A256KW',
+            'jwks_uri' => 'https://rp.example/jwks.json',
+        ]);
+
+        // When
+        $provisioned = $reader->readWithWhatItProvisions('drawn', $metadata, true)->provisioned;
+
+        // Then
+        static::assertSame('A128CBC-HS256', $provisioned['id_token_encrypted_response_enc'] ?? null);
+    }
+
+    /**
+     * RFC 7591 §3.2.1, OIDC Registration §2, JARM §3
+     */
+    #[Test]
+    #[DataProvider('provideDocumentsSignedByDefault')]
+    public function itProvisionsTheAlgorithmItSignsADocumentWithByDefault(string $member): void
+    {
+        // Given
+        $reader = Registrations::reader(algorithms: new JoseSignatureAlgorithms([Algorithms::es256(), Algorithms::rs256()]));
+        $metadata = self::registered([
+            'redirect_uris' => ['https://rp.example/cb'],
+        ]);
+
+        // When
+        $provisioned = $reader->readWithWhatItProvisions('drawn', $metadata, true)->provisioned;
+
+        // Then
+        static::assertSame('ES256', $provisioned[$member] ?? null);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideDocumentsSignedByDefault(): iterable
+    {
+        yield 'an ID token' => ['id_token_signed_response_alg'];
+
+        yield 'an authorization response' => ['authorization_signed_response_alg'];
+    }
+
+    /**
+     * RFC 7591 §3.2.1, RFC 9701 §6, OIDC Registration §2
+     */
+    #[Test]
+    #[DataProvider('provideDocumentsSignedWithNoFixedAlgorithm')]
+    public function itProvisionsNoAlgorithmForADocumentWithoutAFixedOne(string $member): void
+    {
+        // Given
+        $metadata = self::registered([
+            'redirect_uris' => ['https://rp.example/cb'],
+        ]);
+
+        // When
+        $provisioned = Registrations::reader()->readWithWhatItProvisions('drawn', $metadata, true)->provisioned;
+
+        // Then
+        static::assertArrayNotHasKey($member, $provisioned);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideDocumentsSignedWithNoFixedAlgorithm(): iterable
+    {
+        yield 'an introspection response, signed under a key the tenant holds when it is signed' => ['introspection_signed_response_alg'];
+
+        yield 'a UserInfo response, unsigned' => ['userinfo_signed_response_alg'];
+    }
+
+    /**
+     * RFC 7591 §2, OIDC Registration §2
+     */
+    #[Test]
+    public function itProvisionsNoResponseTypeForAClientTheUserIsNeverSentBackTo(): void
+    {
+        // Given
+        $metadata = self::registered([
+            'grant_types' => ['client_credentials'],
+        ]);
+
+        // When
+        $provisioned = Registrations::reader(Grants::servedWithClientCredentials())->readWithWhatItProvisions('drawn', $metadata, true)->provisioned;
+
+        // Then
+        static::assertArrayNotHasKey('response_types', $provisioned);
+    }
+
+    /**
+     * RFC 7591 §3.2.1, RFC 8705 §3.4
+     *
+     * @param array<string, mixed> $members
+     */
+    #[Test]
+    #[DataProvider('provideMethodsThatBindTheCertificate')]
+    public function itProvisionsCertificateBoundTokensForAMethodThatBindsTheCertificate(array $members): void
+    {
+        // Given
+        $metadata = self::registered(
+            $members
+            + [
+                'redirect_uris' => ['https://rp.example/cb'],
+            ],
+        );
+
+        // When
+        $provisioned = Registrations::reader()->readWithWhatItProvisions('drawn', $metadata)->provisioned;
+
+        // Then
+        static::assertTrue($provisioned['tls_client_certificate_bound_access_tokens'] ?? null);
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>}>
+     */
+    public static function provideMethodsThatBindTheCertificate(): iterable
+    {
+        yield 'tls_client_auth' => [[
+            'token_endpoint_auth_method' => 'tls_client_auth',
+            'tls_client_auth_subject_dn' => 'C=FR,O=Beffroi Test,CN=beffroi mtls client',
+        ]];
+
+        yield 'self_signed_tls_client_auth' => [[
+            'token_endpoint_auth_method' => 'self_signed_tls_client_auth',
+            'jwks_uri' => 'https://rp.example/jwks.json',
+        ]];
+    }
+
+    /**
+     * RFC 7591 §3.2.1, RFC 8705 §3.4
+     */
+    #[Test]
+    public function itProvisionsCertificateBoundTokensOverAFalseAMethodThatBindsTheCertificateIsSentWith(): void
+    {
+        // Given
+        $metadata = self::registered([
+            'redirect_uris' => ['https://rp.example/cb'],
+            'token_endpoint_auth_method' => 'tls_client_auth',
+            'tls_client_auth_subject_dn' => 'C=FR,O=Beffroi Test,CN=beffroi mtls client',
+            'tls_client_certificate_bound_access_tokens' => false,
+        ]);
+
+        // When
+        $provisioned = Registrations::reader()->readWithWhatItProvisions('drawn', $metadata)->provisioned;
+
+        // Then
+        static::assertTrue($provisioned['tls_client_certificate_bound_access_tokens'] ?? null);
+    }
+
+    /**
+     * RFC 7591 §3.2.1, RFC 8705 §3.4
+     */
+    #[Test]
+    public function itProvisionsNoCertificateBindingTheClientRegistered(): void
+    {
+        // Given
+        $metadata = self::registered([
+            'redirect_uris' => ['https://rp.example/cb'],
+            'token_endpoint_auth_method' => 'tls_client_auth',
+            'tls_client_auth_subject_dn' => 'C=FR,O=Beffroi Test,CN=beffroi mtls client',
+            'tls_client_certificate_bound_access_tokens' => true,
+        ]);
+
+        // When
+        $provisioned = Registrations::reader()->readWithWhatItProvisions('drawn', $metadata)->provisioned;
+
+        // Then
+        static::assertArrayNotHasKey('tls_client_certificate_bound_access_tokens', $provisioned);
+    }
+
+    /**
+     * RFC 7591 §3.2.1, decision 0043
+     */
+    #[Test]
+    public function itProvisionsNoMemberOfTheProvider(): void
+    {
+        // Given
+        $metadata = self::registered([
+            'redirect_uris' => ['https://rp.example/cb'],
+        ]);
+
+        // When
+        $provisioned = Registrations::reader()->readWithWhatItProvisions('drawn', $metadata, true)->provisioned;
+
+        // Then
+        static::assertArrayNotHasKey('access_token_format', $provisioned);
+    }
+
+    /**
+     * RFC 7591 §5
+     *
+     * @param array<string, mixed> $members
+     * @param list<string> $unshown
+     */
+    #[Test]
+    #[DataProvider('providePagesShownOrNot')]
+    public function itNamesThePagesAClientRegistersItselfThatItDoesNotShow(array $members, array $unshown): void
+    {
+        // When
+        $named = Registrations::reader()->unshownPagesIn('drawn', self::registered([
+            'redirect_uris' => ['https://rp.example/cb'],
+            ...$members,
+        ]));
+
+        // Then
+        static::assertSame($unshown, $named);
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>, list<string>}>
+     */
+    public static function providePagesShownOrNot(): iterable
+    {
+        yield 'a logo on another host' => [['logo_uri' => 'https://cdn.example/logo.png'], ['logo_uri']];
+        yield 'a policy on the host of a redirect URI' => [['policy_uri' => 'https://rp.example/policy'], []];
+        yield 'two pages off, one on' => [
+            [
+                'client_uri' => 'https://elsewhere.example/',
+                'tos_uri' => 'https://rp.example/tos',
+                'policy_uri' => 'https://elsewhere.example/policy',
+            ],
+            ['client_uri', 'policy_uri'],
+        ];
+        yield 'no page' => [[], []];
+
+        yield 'a logo in French on another host' => [['logo_uri#fr' => 'https://cdn.example/logo-fr.png'], ['logo_uri#fr']];
+
+        yield 'terms in German on the host of a redirect URI' => [['tos_uri#de' => 'https://rp.example/agb'], []];
+
+        yield 'a page and its translation, both off' => [
+            [
+                'policy_uri' => 'https://elsewhere.example/policy',
+                'policy_uri#fr' => 'https://elsewhere.example/politique',
+            ],
+            ['policy_uri', 'policy_uri#fr'],
+        ];
+    }
+
+    /**
+     * RFC 7591 §2.3, §5
+     */
+    #[Test]
+    public function aPageAnAuthorityAttestsOffTheHostsIsNotNamed(): void
+    {
+        // Given
+        $metadata = new ClientMetadata([
+            new AttestedMembers([
+                'logo_uri' => 'https://cdn.example/logo.png',
+            ]),
+            new RegisteredMembers([
+                'redirect_uris' => ['https://rp.example/cb'],
+            ]),
+            new SpecifiedDefaults(),
+        ]);
+
+        // When / Then
+        static::assertSame([], Registrations::reader()->unshownPagesIn('drawn', $metadata));
+    }
+
+    /**
      * RFC 7591 §2
      */
     #[Test]
@@ -504,6 +1035,43 @@ final class ClientMetadataReaderTest extends TestCase
 
         // Then
         static::assertSame(['a_member_of_a_later_specification'], $unknown);
+    }
+
+    /**
+     * CIBA Core §4
+     */
+    #[Test]
+    public function itReadsTheAlgorithmAClientSignsItsBackchannelRequestsWith(): void
+    {
+        // When
+        $registration = Registrations::reader(grants: Grants::servedWithCiba())->read(
+            'drawn',
+            self::registered([
+                'grant_types' => ['urn:openid:params:grant-type:ciba'],
+                'backchannel_token_delivery_mode' => 'poll',
+                'jwks' => self::JWKS,
+                'backchannel_authentication_request_signing_alg' => 'ES256',
+            ]),
+            true,
+        );
+
+        // Then
+        static::assertSame('ES256', $registration->backchannelAuthenticationRequestSigning?->name());
+    }
+
+    /**
+     * CIBA Core §4
+     */
+    #[Test]
+    public function aClientThatRegistersNoBackchannelSigningAlgorithmHasNone(): void
+    {
+        // When
+        $registration = self::read([
+            'redirect_uris' => ['https://rp.example/cb'],
+        ]);
+
+        // Then
+        static::assertNull($registration->backchannelAuthenticationRequestSigning);
     }
 
     /**
@@ -626,6 +1194,281 @@ final class ClientMetadataReaderTest extends TestCase
             InvalidClientMetadataException::class,
             'jwks',
             'holds no EC key that is not reserved for signing',
+        ];
+        yield 'an application type OIDC Registration section 2 does not define' => [
+            [
+                'redirect_uris' => ['https://rp.example/cb'],
+                'application_type' => 'desktop',
+            ],
+            InvalidClientMetadataException::class,
+            'application_type',
+            'The application_type option of the client "drawn" must be one of: web, native.',
+        ];
+        yield 'a native application sent back over HTTPS' => [
+            [
+                'redirect_uris' => ['https://rp.example/cb'],
+                'application_type' => 'native',
+            ],
+            InvalidRedirectUriException::class,
+            'redirect_uris',
+            'The client "drawn" is a native application and registers "https://rp.example/cb": a native client is sent back to a URI of a private-use scheme, or in plain HTTP to localhost, 127.0.0.1 or [::1] (OIDC Registration section 2).',
+        ];
+        yield 'no signature on the assertions of a method that signs none yet' => [
+            [
+                'redirect_uris' => ['https://rp.example/cb'],
+                'token_endpoint_auth_signing_alg' => 'none',
+            ],
+            InvalidClientMetadataException::class,
+            'token_endpoint_auth_signing_alg',
+            'The token_endpoint_auth_signing_alg option of the client "drawn" must be one of: RS256, PS256, ES256, EdDSA, HS256.',
+        ];
+        yield 'an assertion algorithm the token endpoint does not announce' => [
+            [
+                'redirect_uris' => ['https://rp.example/cb'],
+                'token_endpoint_auth_signing_alg' => 'ES512',
+            ],
+            InvalidClientMetadataException::class,
+            'token_endpoint_auth_signing_alg',
+            'The token_endpoint_auth_signing_alg option of the client "drawn" must be one of: RS256, PS256, ES256, EdDSA, HS256.',
+        ];
+        yield 'a key signing the assertions of a shared secret' => [
+            [
+                'redirect_uris' => ['https://rp.example/cb'],
+                'token_endpoint_auth_method' => 'client_secret_jwt',
+                'token_endpoint_auth_signing_alg' => 'ES256',
+            ],
+            InvalidClientMetadataException::class,
+            'token_endpoint_auth_signing_alg',
+            'The client "drawn" authenticates with client_secret_jwt, which verifies an assertion signed with HS256, and registers "ES256" as its token_endpoint_auth_signing_alg (OIDC Registration section 2).',
+        ];
+        yield 'a default max age that is no integer' => [
+            [
+                'redirect_uris' => ['https://rp.example/cb'],
+                'default_max_age' => '3600',
+            ],
+            InvalidClientMetadataException::class,
+            'default_max_age',
+            'must be a number of seconds, an integer from 0 to 999999999999999999',
+        ];
+        yield 'a default max age with a fraction' => [
+            [
+                'redirect_uris' => ['https://rp.example/cb'],
+                'default_max_age' => 3600.5,
+            ],
+            InvalidClientMetadataException::class,
+            'default_max_age',
+            'must be a number of seconds',
+        ];
+        yield 'a negative default max age' => [
+            [
+                'redirect_uris' => ['https://rp.example/cb'],
+                'default_max_age' => -1,
+            ],
+            InvalidClientMetadataException::class,
+            'default_max_age',
+            'must be a number of seconds',
+        ];
+        yield 'a default max age longer than a max_age is read' => [
+            [
+                'redirect_uris' => ['https://rp.example/cb'],
+                'default_max_age' => 1_000_000_000_000_000_000,
+            ],
+            InvalidClientMetadataException::class,
+            'default_max_age',
+            'must be a number of seconds',
+        ];
+        yield 'default acr values that are no list' => [
+            [
+                'redirect_uris' => ['https://rp.example/cb'],
+                'default_acr_values' => 'phr',
+            ],
+            InvalidClientMetadataException::class,
+            'default_acr_values',
+            'must be a list of strings',
+        ];
+        yield 'an empty default acr value' => [
+            [
+                'redirect_uris' => ['https://rp.example/cb'],
+                'default_acr_values' => ['phr', ''],
+            ],
+            InvalidClientMetadataException::class,
+            'default_acr_values',
+            'The default_acr_values option of the client "drawn" names no empty acr value (OIDC Registration section 2).',
+        ];
+        yield 'a require_auth_time that is no boolean' => [
+            [
+                'redirect_uris' => ['https://rp.example/cb'],
+                'require_auth_time' => 'true',
+            ],
+            InvalidClientMetadataException::class,
+            'require_auth_time',
+            'must be a boolean',
+        ];
+        yield 'a content encryption of its request objects without a key encryption (OIDC Registration §2)' => [
+            [
+                'redirect_uris' => ['https://rp.example/cb'],
+                'request_object_encryption_enc' => 'A256GCM',
+            ],
+            InvalidClientMetadataException::class,
+            'request_object_encryption_alg',
+            'registers request_object_encryption_enc without request_object_encryption_alg',
+        ];
+        yield 'a key encryption of its request objects without a content encryption the provider serves by default (OIDC Registration §2)' => [
+            [
+                'redirect_uris' => ['https://rp.example/cb'],
+                'request_object_encryption_alg' => 'RSA-OAEP-256',
+            ],
+            InvalidClientMetadataException::class,
+            'request_object_encryption_enc',
+            'registers request_object_encryption_alg without request_object_encryption_enc',
+        ];
+        yield 'a key encryption of its request objects the provider is not wired with' => [
+            [
+                'redirect_uris' => ['https://rp.example/cb'],
+                'request_object_encryption_alg' => 'RSA1_5',
+                'request_object_encryption_enc' => 'A256GCM',
+            ],
+            InvalidClientMetadataException::class,
+            'request_object_encryption_alg',
+            'The request_object_encryption_alg option of the client "drawn" must be one of: ECDH-ES+A256KW, RSA-OAEP-256.',
+        ];
+        yield 'a key encryption of its request objects derived from a secret, which the provider does not open' => [
+            [
+                'redirect_uris' => ['https://rp.example/cb'],
+                'request_object_encryption_alg' => 'dir',
+                'request_object_encryption_enc' => 'A256GCM',
+            ],
+            InvalidClientMetadataException::class,
+            'request_object_encryption_alg',
+            'The request_object_encryption_alg option of the client "drawn" must be one of: ECDH-ES+A256KW, RSA-OAEP-256.',
+        ];
+        yield 'a content encryption of its request objects the provider is not wired with' => [
+            [
+                'redirect_uris' => ['https://rp.example/cb'],
+                'request_object_encryption_alg' => 'ECDH-ES+A256KW',
+                'request_object_encryption_enc' => 'A128CBC-HS256',
+            ],
+            InvalidClientMetadataException::class,
+            'request_object_encryption_enc',
+            'The request_object_encryption_enc option of the client "drawn" must be one of: A256GCM.',
+        ];
+        yield 'a key encryption of its request objects that is no string' => [
+            [
+                'redirect_uris' => ['https://rp.example/cb'],
+                'request_object_encryption_alg' => ['ECDH-ES+A256KW'],
+                'request_object_encryption_enc' => 'A256GCM',
+            ],
+            InvalidClientMetadataException::class,
+            'request_object_encryption_alg',
+            'must be a string',
+        ];
+        yield 'a backchannel request signed with none (CIBA Core §4)' => [
+            [
+                'redirect_uris' => ['https://rp.example/cb'],
+                'jwks' => self::JWKS,
+                'backchannel_authentication_request_signing_alg' => 'none',
+            ],
+            InvalidClientMetadataException::class,
+            'backchannel_authentication_request_signing_alg',
+            'The backchannel_authentication_request_signing_alg option of the client "drawn" must be one of: ',
+        ];
+        yield 'a backchannel request signed with an algorithm the provider does not announce (CIBA Core §4)' => [
+            [
+                'redirect_uris' => ['https://rp.example/cb'],
+                'jwks' => self::JWKS,
+                'backchannel_authentication_request_signing_alg' => 'HS256',
+            ],
+            InvalidClientMetadataException::class,
+            'backchannel_authentication_request_signing_alg',
+            'The backchannel_authentication_request_signing_alg option of the client "drawn" must be one of: ',
+        ];
+        yield 'a backchannel signing algorithm that is no string' => [
+            [
+                'redirect_uris' => ['https://rp.example/cb'],
+                'jwks' => self::JWKS,
+                'backchannel_authentication_request_signing_alg' => ['ES256'],
+            ],
+            InvalidClientMetadataException::class,
+            'backchannel_authentication_request_signing_alg',
+            'must be a string',
+        ];
+        yield 'a backchannel signing algorithm and no backchannel delivery mode (CIBA Core §4)' => [
+            [
+                'redirect_uris' => ['https://rp.example/cb'],
+                'jwks' => self::JWKS,
+                'backchannel_authentication_request_signing_alg' => 'ES256',
+            ],
+            InvalidClientMetadataException::class,
+            'backchannel_authentication_request_signing_alg',
+            'and no backchannel token delivery mode',
+        ];
+        yield 'a backchannel signing algorithm and no key to verify it with (CIBA Core §4)' => [
+            [
+                'redirect_uris' => ['https://rp.example/cb'],
+                'backchannel_token_delivery_mode' => 'poll',
+                'backchannel_authentication_request_signing_alg' => 'ES256',
+            ],
+            InvalidClientMetadataException::class,
+            'backchannel_authentication_request_signing_alg',
+            'therefore publishes its keys',
+        ];
+        yield 'a backchannel signing algorithm its request_object_signing_alg does not read (CIBA Core §7.1.1)' => [
+            [
+                'redirect_uris' => ['https://rp.example/cb'],
+                'backchannel_token_delivery_mode' => 'poll',
+                'jwks' => self::JWKS,
+                'request_object_signing_alg' => 'RS256',
+                'backchannel_authentication_request_signing_alg' => 'ES256',
+            ],
+            InvalidClientMetadataException::class,
+            'backchannel_authentication_request_signing_alg',
+            'which its request_object_signing_alg does not accept',
+        ];
+        yield 'a support of user_code that is no boolean (CIBA Core §4)' => [
+            [
+                'redirect_uris' => ['https://rp.example/cb'],
+                'backchannel_user_code_parameter' => 'true',
+            ],
+            InvalidClientMetadataException::class,
+            'backchannel_user_code_parameter',
+            'must be a boolean',
+        ];
+        yield 'a name in a language that is no plain text' => [
+            [
+                'redirect_uris' => ['https://rp.example/cb'],
+                'client_name#fr' => "Fact\u{202E}ures",
+            ],
+            InvalidClientMetadataException::class,
+            'client_name#fr',
+            'must be plain text of at most 100 characters',
+        ];
+        yield 'an empty name in a language' => [
+            [
+                'redirect_uris' => ['https://rp.example/cb'],
+                'client_name#fr' => '',
+            ],
+            InvalidClientMetadataException::class,
+            'client_name#fr',
+            'The client_name#fr option of the client "drawn" is a name, and no name is empty.',
+        ];
+        yield 'a page in a language that is no URI' => [
+            [
+                'redirect_uris' => ['https://rp.example/cb'],
+                'logo_uri#fr' => 'logo.png',
+            ],
+            InvalidClientMetadataException::class,
+            'logo_uri#fr',
+            'is not an absolute URI',
+        ];
+        yield 'a language named twice' => [
+            [
+                'redirect_uris' => ['https://rp.example/cb'],
+                'client_name#fr' => 'Factures',
+                'client_name#FR' => 'Des factures',
+            ],
+            InvalidClientMetadataException::class,
+            'client_name#FR',
+            'registers its client_name in the language "fr" twice',
         ];
         yield 'a redirect URI with a fragment (oidcc-registration-regfrag)' => [
             [
@@ -750,6 +1593,71 @@ final class ClientMetadataReaderTest extends TestCase
             InvalidClientMetadataException::class,
             'initiate_login_uri',
             'must use HTTPS, on a loopback host as anywhere else',
+        ];
+    }
+
+    /**
+     * OIDC Registration §2
+     *
+     * @param array<string, mixed> $members
+     */
+    #[Test]
+    #[DataProvider('provideRefusedRegistrationsOfAKey')]
+    public function aRegistrationOfAKeyThatDoesNotHoldTogetherIsRefused(array $members, string $member, string $message): void
+    {
+        // Given
+        $metadata = self::registered([
+            'redirect_uris' => ['https://rp.example/cb'],
+            'token_endpoint_auth_method' => 'private_key_jwt',
+            ...$members,
+        ]);
+
+        // When
+        try {
+            Registrations::reader()->read('drawn', $metadata);
+            static::fail('The registration was read.');
+        } catch (InvalidClientMetadataException $exception) {
+            // Then
+            static::assertSame($member, $exception->member);
+            static::assertSame($message, $exception->getMessage());
+        }
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>, string, string}>
+     */
+    public static function provideRefusedRegistrationsOfAKey(): iterable
+    {
+        yield 'no signature on the assertions of a key' => [
+            [
+                'jwks' => self::JWKS,
+                'token_endpoint_auth_signing_alg' => 'none',
+            ],
+            'token_endpoint_auth_signing_alg',
+            'The token_endpoint_auth_signing_alg option of the client "drawn" must be one of: RS256, PS256, ES256, EdDSA, HS256.',
+        ];
+        yield 'a shared secret signing the assertions of a key' => [
+            [
+                'jwks' => self::JWKS,
+                'token_endpoint_auth_signing_alg' => 'HS256',
+            ],
+            'token_endpoint_auth_signing_alg',
+            'The client "drawn" authenticates with private_key_jwt, which verifies an assertion signed with RS256, PS256, ES256, EdDSA, and registers "HS256" as its token_endpoint_auth_signing_alg (OIDC Registration section 2).',
+        ];
+        yield 'RSA keys alone for assertions under ES256' => [
+            [
+                'jwks' => [
+                    'keys' => [[
+                        'kty' => 'RSA',
+                        'kid' => 'rsa',
+                        'n' => RsaModuli::ofBits(2048),
+                        'e' => 'AQAB',
+                    ]],
+                ],
+                'token_endpoint_auth_signing_alg' => 'ES256',
+            ],
+            'jwks',
+            'The client "drawn" signs its assertions under "ES256" and publishes no key that verifies one: its "jwks" holds no EC key that is not reserved for encryption or for another algorithm (OIDC Registration section 2).',
         ];
     }
 
@@ -1174,9 +2082,321 @@ final class ClientMetadataReaderTest extends TestCase
         yield 'its terms' => ['tos_uri'];
     }
 
-    private static function pageOf(ClientRegistration $registration, string $member): ?ClientUri
+    /**
+     * RFC 7591 §2.2
+     */
+    #[Test]
+    public function aNameTheClientRegistersInALanguageIsItsNameInThatLanguage(): void
     {
-        $presentation = $registration->presentation;
+        // When
+        $registration = self::read([
+            'redirect_uris' => ['https://rp.example/cb'],
+            'client_name' => 'Invoices',
+            'client_name#fr' => 'Factures',
+        ]);
+
+        // Then
+        static::assertSame('Factures', $registration->presentation->in('fr')->name);
+    }
+
+    /**
+     * RFC 7591 §2.2
+     */
+    #[Test]
+    #[DataProvider('providePages')]
+    public function aPageTheClientRegistersInALanguageIsItsPageInThatLanguage(string $member): void
+    {
+        // When
+        $registration = self::read([
+            'redirect_uris' => ['https://rp.example/cb'],
+            $member . '#fr' => 'https://rp.example/fr/' . $member,
+        ]);
+
+        // Then
+        static::assertSame('https://rp.example/fr/' . $member, (string) self::pageOf($registration, $member, 'fr'));
+    }
+
+    /**
+     * RFC 7591 §2.2, §5
+     */
+    #[Test]
+    #[DataProvider('providePages')]
+    public function aPageTheClientRegistersInALanguageOnAnotherHostLeavesTheOneWithoutATag(string $member): void
+    {
+        // When
+        $registration = self::read([
+            'redirect_uris' => ['https://rp.example/cb'],
+            $member => 'https://rp.example/' . $member,
+            $member . '#fr' => 'https://cdn.rp.example/fr/' . $member,
+        ]);
+
+        // Then
+        static::assertSame('https://rp.example/' . $member, (string) self::pageOf($registration, $member, 'fr'));
+    }
+
+    /**
+     * RFC 7591 §2.2
+     */
+    #[Test]
+    #[DataProvider('provideMembersInALanguageUnderstood')]
+    public function aMemberInALanguageIsUnderstoodForAHumanReadableMember(string $member): void
+    {
+        // Given
+        $metadata = self::registered([
+            'redirect_uris' => ['https://rp.example/cb'],
+            $member => 'https://rp.example/page',
+        ]);
+
+        // When / Then
+        static::assertSame([], Registrations::reader()->unknownIn($metadata));
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideMembersInALanguageUnderstood(): iterable
+    {
+        yield 'its name' => ['client_name#fr'];
+        yield 'its home page' => ['client_uri#fr-CA'];
+        yield 'its logo' => ['logo_uri#ja-Jpan-JP'];
+        yield 'its policy' => ['policy_uri#es-419'];
+        yield 'its terms' => ['tos_uri#DE'];
+    }
+
+    /**
+     * RFC 7591 §2.2
+     */
+    #[Test]
+    #[DataProvider('provideMembersInALanguageNotUnderstood')]
+    public function aMemberInALanguageIsNotUnderstoodForAnyOtherMemberOrAnyOtherTag(string $member): void
+    {
+        // Given
+        $metadata = self::registered([
+            'redirect_uris' => ['https://rp.example/cb'],
+            $member => 'anything',
+        ]);
+
+        // When / Then
+        static::assertSame([$member], Registrations::reader()->unknownIn($metadata));
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideMembersInALanguageNotUnderstood(): iterable
+    {
+        yield 'a member that is not read by a person' => ['scope#fr'];
+        yield 'a member nobody reads' => ['a_member_of_a_later_specification#fr'];
+        yield 'a tag written as Symfony writes a locale' => ['client_name#fr_CA'];
+        yield 'no tag' => ['client_name#'];
+        yield 'two tags' => ['client_name#fr#CA'];
+    }
+
+    /**
+     * RFC 7591 §2, §2.2, §3.2.1, Decision 0009
+     */
+    #[Test]
+    public function aNameTheClientSendsInALanguageGivesWayToTheNameAnAuthoritySigned(): void
+    {
+        // When
+        $registration = self::attested(
+            [
+                'client_name' => 'Acme Budget',
+            ],
+            [
+                'client_name#fr' => 'Budget de confiance',
+            ],
+        );
+
+        // Then
+        static::assertSame('Acme Budget', $registration->presentation->in('fr')->name);
+    }
+
+    /**
+     * RFC 7591 §2, §2.2, §3.2.1, Decision 0009
+     */
+    #[Test]
+    #[DataProvider('providePages')]
+    public function aPageTheClientSendsInALanguageGivesWayToThePageAnAuthoritySigned(string $member): void
+    {
+        // When
+        $registration = self::attested(
+            [
+                $member => 'https://cdn.rp.example/' . $member,
+            ],
+            [
+                $member . '#fr' => 'https://rp.example/fr/' . $member,
+            ],
+        );
+
+        // Then
+        static::assertSame('https://cdn.rp.example/' . $member, (string) self::pageOf($registration, $member, 'fr'));
+    }
+
+    /**
+     * RFC 7591 §2, §2.2, §3.2.1, Decision 0009
+     */
+    #[Test]
+    public function aNameTheClientSendsGivesWayToTheNameAnAuthoritySignedInALanguage(): void
+    {
+        // When
+        $registration = self::attested(
+            [
+                'client_name#fr' => 'Budget de confiance',
+            ],
+            [
+                'client_name' => 'A name the client chose',
+            ],
+        );
+
+        // Then
+        static::assertSame('attested', $registration->presentation->name);
+    }
+
+    /**
+     * RFC 7591 §2, §2.2, §3.2.1, Decision 0009
+     */
+    #[Test]
+    public function aTagTheClientSendsInAnotherCaseThanASignedOneGivesWayRatherThanBeingRefused(): void
+    {
+        // When
+        $registration = self::attested(
+            [
+                'client_name#fr' => 'Budget de confiance',
+            ],
+            [
+                'client_name#FR' => 'Un autre budget',
+            ],
+        );
+
+        // Then
+        static::assertSame('Budget de confiance', $registration->presentation->in('fr')->name);
+    }
+
+    /**
+     * RFC 7591 §2, §3.2.1, Decision 0009
+     */
+    #[Test]
+    public function itNamesTheVariantsTheClientSentOfAMemberAnAuthoritySigned(): void
+    {
+        // Given
+        $metadata = new ClientMetadata([
+            new AttestedMembers([
+                'client_name' => 'Acme Budget',
+            ]),
+            new RegisteredMembers([
+                'redirect_uris' => ['https://rp.example/cb'],
+                'client_name' => 'A name the client chose',
+                'client_name#de' => 'Acme Haushalt',
+                'logo_uri#de' => 'https://rp.example/de/logo.png',
+            ]),
+        ]);
+
+        // When / Then
+        static::assertSame(['client_name#de'], Registrations::reader()->overriddenIn($metadata));
+    }
+
+    /**
+     * RFC 7591 §2.2, §2.3
+     */
+    #[Test]
+    public function aClientReadBackKeepsTheNameItsStatementSignedInEveryLanguage(): void
+    {
+        // Given
+        $record = new ClientRecord(
+            Uuid::v7(),
+            Fixtures::tenant(),
+            'attested',
+            [
+                'redirect_uris' => ['https://rp.example/cb'],
+                'client_name' => 'Acme Budget',
+                'client_name#fr' => 'Budget de confiance',
+            ],
+            [],
+            null,
+            DrawnSecret::digestOf('a-registration-access-token'),
+            Fixtures::now(),
+            attested: [
+                'client_name' => 'Acme Budget',
+            ],
+        );
+
+        // When
+        $registration = Registrations::reader()->read('attested', $record->asRegistered(), true);
+
+        // Then
+        static::assertSame('Acme Budget', $registration->presentation->in('fr')->name);
+    }
+
+    /**
+     * RFC 7591 §2.2, decision 0061
+     */
+    #[Test]
+    public function theLanguagesOfAMemberAreCountedBeforeAnyIsRead(): void
+    {
+        // Given
+        $members = [
+            'redirect_uris' => ['https://rp.example/cb'],
+            'client_name#x-0' => "Not\u{202E}plain",
+        ];
+        foreach (range(1, ClientMetadataReader::MOST_VALUES) as $language) {
+            $members['client_name#x-' . $language] = 'A name';
+        }
+
+        // Then
+        $this->expectException(InvalidClientMetadataException::class);
+        $this->expectExceptionMessageIs('The client "drawn" registers its client_name in 100 languages at most.');
+
+        // When
+        self::read($members);
+    }
+
+    /**
+     * RFC 7591 §2.2, decision 0061
+     */
+    #[Test]
+    public function aNameInAsManyLanguagesAsAListHoldsIsRead(): void
+    {
+        // Given
+        $members = [
+            'redirect_uris' => ['https://rp.example/cb'],
+        ];
+        foreach (range(1, ClientMetadataReader::MOST_VALUES) as $language) {
+            $members['client_name#x-' . $language] = 'A name ' . $language;
+        }
+
+        // When
+        $registration = self::read($members);
+
+        // Then
+        static::assertCount(ClientMetadataReader::MOST_VALUES, $registration->presentation->names->tagged);
+    }
+
+    /**
+     * RFC 7591 §2.2, decision 0061
+     */
+    #[Test]
+    public function aNameInMoreLanguagesThanAListHoldsIsRefused(): void
+    {
+        // Given
+        $members = [
+            'redirect_uris' => ['https://rp.example/cb'],
+        ];
+        foreach (range(1, ClientMetadataReader::MOST_VALUES + 1) as $language) {
+            $members['client_name#x-' . $language] = 'A name';
+        }
+
+        // Then
+        $this->expectException(InvalidClientMetadataException::class);
+        $this->expectExceptionMessageIs('The client "drawn" registers its client_name in 100 languages at most.');
+
+        // When
+        self::read($members);
+    }
+
+    private static function pageOf(ClientRegistration $registration, string $member, ?string $locale = null): ?ClientUri
+    {
+        $presentation = $locale === null ? $registration->presentation : $registration->presentation->in($locale);
 
         return match ($member) {
             'logo_uri' => $presentation->logoUri,
@@ -1202,6 +2422,26 @@ final class ClientMetadataReaderTest extends TestCase
     private static function uris(int $count): array
     {
         return array_map(static fn (int $index): string => 'https://rp.example/cb/' . $index, range(1, $count));
+    }
+
+    /**
+     * @param array<string, mixed> $signed
+     * @param array<string, mixed> $sent
+     */
+    private static function attested(array $signed, array $sent): ClientRegistration
+    {
+        return Registrations::reader()->read(
+            'attested',
+            new ClientMetadata([
+                new AttestedMembers($signed),
+                new RegisteredMembers([
+                    'redirect_uris' => ['https://rp.example/cb'],
+                    ...$sent,
+                ]),
+                new SpecifiedDefaults(),
+            ]),
+            true,
+        );
     }
 
     /**
@@ -1293,5 +2533,86 @@ final class ClientMetadataReaderTest extends TestCase
         // Then
         static::assertSame('4NRB1-0XZABZI9E6-5SM3R', $registration->softwareId);
         static::assertSame('2.1 (build 2026-11-23)', $registration->softwareVersion);
+    }
+
+    /**
+     * OIDC Registration §2
+     */
+    #[Test]
+    #[DataProvider('provideDefaultMaxAges')]
+    public function theDefaultMaxAgeOfAClientIsReadAsItWrote(int $seconds): void
+    {
+        // When
+        $registration = self::read([
+            'redirect_uris' => ['https://rp.example/cb'],
+            'default_max_age' => $seconds,
+        ]);
+
+        // Then
+        static::assertSame($seconds, $registration->defaultMaxAge);
+    }
+
+    /**
+     * @return iterable<string, array{int}>
+     */
+    public static function provideDefaultMaxAges(): iterable
+    {
+        yield 'none at all' => [0];
+        yield 'an hour' => [3600];
+        yield 'the longest a max_age is read' => [999_999_999_999_999_999];
+    }
+
+    /**
+     * OIDC Registration §2, RFC 7591 §3.2.2
+     */
+    #[Test]
+    public function aRefusedDefaultMaxAgeNamesWhereItWasRead(): void
+    {
+        // Given
+        $metadata = self::registered([
+            'redirect_uris' => ['https://rp.example/cb'],
+            'default_max_age' => -1,
+        ]);
+
+        // When
+        try {
+            Registrations::reader()->read('drawn', $metadata, true);
+            static::fail('The registration was read.');
+        } catch (UnreadableClientMetadataException $exception) {
+            // Then
+            static::assertSame('default_max_age', $exception->member);
+            static::assertSame('the registration the client sent', $exception->source);
+        }
+    }
+
+    /**
+     * OIDC Registration §2
+     */
+    #[Test]
+    public function aClientThatRegistersNoDefaultMaxAgeHasNone(): void
+    {
+        // When
+        $registration = self::read([
+            'redirect_uris' => ['https://rp.example/cb'],
+        ]);
+
+        // Then
+        static::assertNull($registration->defaultMaxAge);
+    }
+
+    /**
+     * OIDC Registration §2
+     */
+    #[Test]
+    public function theDefaultAcrValuesOfAClientAreReadInItsOrder(): void
+    {
+        // When
+        $registration = self::read([
+            'redirect_uris' => ['https://rp.example/cb'],
+            'default_acr_values' => ['phr', '1', 'phr'],
+        ]);
+
+        // Then
+        static::assertSame(['phr', '1'], $registration->defaultAcrValues);
     }
 }
