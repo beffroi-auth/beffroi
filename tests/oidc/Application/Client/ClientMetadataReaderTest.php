@@ -526,6 +526,29 @@ final class ClientMetadataReaderTest extends TestCase
     }
 
     /**
+     * OIDC Registration §2
+     */
+    #[Test]
+    public function anEncryptionOfItsRequestObjectsWithoutItsContentAlgorithmIsReadWhenTheDefaultIsWired(): void
+    {
+        // Given
+        $reader = Registrations::reader(contentEncryption: new JoseContentEncryptionAlgorithms([Algorithms::a256Gcm(), new A128CbcHs256()]));
+
+        // When
+        $registration = $reader->read(
+            'drawn',
+            self::registered([
+                'redirect_uris' => ['https://rp.example/cb'],
+                'request_object_encryption_alg' => 'ECDH-ES+A256KW',
+            ]),
+            true,
+        );
+
+        // Then
+        static::assertSame('drawn', $registration->clientId);
+    }
+
+    /**
      * OIDC Registration §2, JARM §3, RFC 9701 §6
      */
     #[Test]
@@ -853,6 +876,64 @@ final class ClientMetadataReaderTest extends TestCase
             InvalidClientMetadataException::class,
             'require_auth_time',
             'must be a boolean',
+        ];
+        yield 'a content encryption of its request objects without a key encryption (OIDC Registration §2)' => [
+            [
+                'redirect_uris' => ['https://rp.example/cb'],
+                'request_object_encryption_enc' => 'A256GCM',
+            ],
+            InvalidClientMetadataException::class,
+            'request_object_encryption_alg',
+            'registers request_object_encryption_enc without request_object_encryption_alg',
+        ];
+        yield 'a key encryption of its request objects without a content encryption the provider serves by default (OIDC Registration §2)' => [
+            [
+                'redirect_uris' => ['https://rp.example/cb'],
+                'request_object_encryption_alg' => 'RSA-OAEP-256',
+            ],
+            InvalidClientMetadataException::class,
+            'request_object_encryption_enc',
+            'registers request_object_encryption_alg without request_object_encryption_enc',
+        ];
+        yield 'a key encryption of its request objects the provider is not wired with' => [
+            [
+                'redirect_uris' => ['https://rp.example/cb'],
+                'request_object_encryption_alg' => 'RSA1_5',
+                'request_object_encryption_enc' => 'A256GCM',
+            ],
+            InvalidClientMetadataException::class,
+            'request_object_encryption_alg',
+            'The request_object_encryption_alg option of the client "drawn" must be one of: ECDH-ES+A256KW, RSA-OAEP-256.',
+        ];
+        yield 'a key encryption of its request objects derived from a secret, which the provider does not open' => [
+            [
+                'redirect_uris' => ['https://rp.example/cb'],
+                'request_object_encryption_alg' => 'dir',
+                'request_object_encryption_enc' => 'A256GCM',
+            ],
+            InvalidClientMetadataException::class,
+            'request_object_encryption_alg',
+            'The request_object_encryption_alg option of the client "drawn" must be one of: ECDH-ES+A256KW, RSA-OAEP-256.',
+        ];
+        yield 'a content encryption of its request objects the provider is not wired with' => [
+            [
+                'redirect_uris' => ['https://rp.example/cb'],
+                'request_object_encryption_alg' => 'ECDH-ES+A256KW',
+                'request_object_encryption_enc' => 'A128CBC-HS256',
+            ],
+            InvalidClientMetadataException::class,
+            'request_object_encryption_enc',
+            'The request_object_encryption_enc option of the client "drawn" must be one of: A256GCM.',
+        ];
+        yield 'a key encryption of its request objects that is no string' => [
+            [
+                'redirect_uris' => ['https://rp.example/cb'],
+                'request_object_encryption_alg' => ['ECDH-ES+A256KW'],
+                'request_object_encryption_enc' => 'A256GCM',
+            ],
+            InvalidClientMetadataException::class,
+            'request_object_encryption_alg',
+            'must be a string',
         ];
         yield 'a redirect URI with a fragment (oidcc-registration-regfrag)' => [
             [
