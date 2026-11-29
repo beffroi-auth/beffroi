@@ -13,10 +13,9 @@ use Beffroi\Oidc\Exception\InvalidClientMetadataException;
 use function sprintf;
 
 /**
- * Refuses a registration that names, for its ID tokens, its authorization responses or its UserInfo responses, a
- * signature algorithm its tenant holds no active key for: the first of them would fail when it is issued, long after
- * the registration was accepted. An algorithm left unnamed is the default one, which is the deployment's to hold a key
- * for and never the client's.
+ * Refuses a registration that names, for a document it receives signed (SignedDocument), a signature algorithm its
+ * tenant holds no active key for: the first of them would fail when it is issued, long after the registration was
+ * accepted. An algorithm left unnamed is the deployment's to hold a key for, never the client's.
  */
 final readonly class RegistrationSignedWithHeldKeys
 {

@@ -21,6 +21,7 @@ use Beffroi\Oidc\Domain\Client\ClientAuthenticationMethodInterface;
 use Beffroi\Oidc\Domain\Client\ClientJwks;
 use Beffroi\Oidc\Domain\Client\ClientUri;
 use Beffroi\Oidc\Domain\Client\RedirectUri;
+use Beffroi\Oidc\Domain\Client\ResponseFormat;
 use Beffroi\Oidc\Domain\Client\RequestUri;
 use Beffroi\Oidc\Domain\Client\SecretBearingMethodInterface;
 use Beffroi\Oidc\Domain\Client\RequestObject\AnyRegisteredAlgorithm;
@@ -32,6 +33,7 @@ use Beffroi\Oidc\Exception\InvalidArgumentException;
 use Beffroi\Oidc\Tests\Fixture\ClientAssertions;
 use Beffroi\Oidc\Tests\Fixture\AuthorizationDetailTypes;
 use Beffroi\Oidc\Tests\Fixture\Certificates;
+use Beffroi\Oidc\Tests\Fixture\ClientEncryption;
 use Beffroi\Oidc\Tests\Fixture\Clients;
 use Beffroi\Oidc\Tests\Fixture\Grants;
 use Beffroi\Oidc\Tests\Fixture\Methods;
@@ -713,6 +715,19 @@ final class ClientRegistrationTest extends TestCase
         yield 'empty name' => [
             static fn (): ClientRegistration => new ClientRegistration('demo', new ClientPresentation(''), Methods::none(), false, $uris, Shapes::jwt()),
             'has a name',
+        ];
+        yield 'an introspection response left unsigned (RFC 9701 §5)' => [
+            static fn (): ClientRegistration => new ClientRegistration(
+                'demo',
+                new ClientPresentation('Name'),
+                Methods::none(),
+                false,
+                $uris,
+                Shapes::jwt(),
+                jwks: ClientEncryption::publishedKeys(),
+                introspectionResponse: ResponseFormat::unsigned(ClientEncryption::registration()),
+            ),
+            'signs every introspection response it answers in a JWT',
         ];
         yield 'client_secret_basic without a secret' => [
             static fn (): ClientRegistration => new ClientRegistration(

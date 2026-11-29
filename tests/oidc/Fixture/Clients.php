@@ -588,6 +588,7 @@ final class Clients
         ?ClientUri $jwksUri = null,
         ?ClientUri $backChannelLogoutUri = null,
         ?ClientJwks $jwks = null,
+        ?ResponseFormat $introspectionResponse = null,
     ): Client {
         return new Client(
             $tenant,
@@ -607,6 +608,7 @@ final class Clients
                 idToken: $idToken,
                 authorizationResponse: $authorizationResponse,
                 userInfo: $userInfo,
+                introspectionResponse: $introspectionResponse,
             ),
             new HashedClientSecret(new FakePasswordHasher()->hash(self::SECRET)),
         );

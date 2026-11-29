@@ -16,7 +16,7 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 /**
- * OIDC Registration §2, RFC 7591 §3.2.2
+ * OIDC Registration §2, RFC 9701 §6, RFC 7591 §3.2.2
  */
 final class RegistrationSignedWithHeldKeysTest extends TestCase
 {
@@ -56,6 +56,11 @@ final class RegistrationSignedWithHeldKeysTest extends TestCase
             ['userinfo_signed_response_alg' => 'EdDSA'],
             'userinfo_signed_response_alg',
             'The client "drawn-identifier" would receive its UserInfo responses signed with EdDSA, which this tenant holds no active key for.',
+        ];
+        yield 'introspection responses' => [
+            ['introspection_signed_response_alg' => 'ES256'],
+            'introspection_signed_response_alg',
+            'The client "drawn-identifier" would receive its introspection responses signed with ES256, which this tenant holds no active key for.',
         ];
     }
 
