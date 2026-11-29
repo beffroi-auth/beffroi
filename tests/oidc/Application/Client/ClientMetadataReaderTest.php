@@ -19,6 +19,7 @@ use Beffroi\Oidc\Domain\Client\ClientRegistration;
 use Beffroi\Oidc\Exception\InvalidClientMetadataException;
 use Beffroi\Oidc\Exception\InvalidRedirectUriException;
 use Beffroi\Oidc\Exception\UnreadableClientMetadataException;
+use Beffroi\Oidc\Tests\Fixture\ClientEncryption;
 use Beffroi\Oidc\Tests\Fixture\Grants;
 use Beffroi\Oidc\Tests\Fixture\Methods;
 use Beffroi\Oidc\Tests\Fixture\Registrations;
@@ -336,6 +337,60 @@ final class ClientMetadataReaderTest extends TestCase
     }
 
     /**
+     * RFC 9701 §6
+     */
+    #[Test]
+    public function aClientThatRegistersNoIntrospectionAlgorithmHasItsResponsesSignedWithTheDefaultOne(): void
+    {
+        // When
+        $registration = self::read([
+            'redirect_uris' => ['https://rp.example/cb'],
+        ]);
+
+        // Then
+        static::assertSame('RS256', $registration->introspectionResponse->signature?->name());
+        static::assertFalse($registration->introspectionResponse->isEncrypted());
+    }
+
+    /**
+     * RFC 9701 §6
+     */
+    #[Test]
+    public function itReadsTheAlgorithmAClientRegistersForItsIntrospectionResponses(): void
+    {
+        // When
+        $registration = self::read([
+            'redirect_uris' => ['https://rp.example/cb'],
+            'introspection_signed_response_alg' => 'ES256',
+        ]);
+
+        // Then
+        static::assertSame('ES256', $registration->introspectionResponse->signature?->name());
+    }
+
+    /**
+     * RFC 9701 §6
+     */
+    #[Test]
+    public function itReadsTheEncryptionAClientRegistersForItsIntrospectionResponses(): void
+    {
+        // When
+        $registration = self::read([
+            'redirect_uris' => ['https://rp.example/cb'],
+            'introspection_encrypted_response_alg' => 'ECDH-ES+A256KW',
+            'introspection_encrypted_response_enc' => 'A256GCM',
+            'jwks' => [
+                'keys' => [ClientEncryption::privateKey()->toPublic()->all()],
+            ],
+        ]);
+
+        // Then
+        static::assertSame('ECDH-ES+A256KW', $registration->introspectionResponse->encryption?->algorithm->name());
+        static::assertSame('A256GCM', $registration->introspectionResponse->encryption->method->name());
+        static::assertTrue($registration->introspectionResponse->isSigned);
+    }
+
+    /**
      * RFC 7591 §2
      */
     #[Test]
@@ -396,6 +451,56 @@ final class ClientMetadataReaderTest extends TestCase
             InvalidClientMetadataException::class,
             'dpop_bound_access_tokens',
             'must be a boolean',
+        ];
+        yield 'an introspection algorithm the provider is not wired with' => [
+            [
+                'redirect_uris' => ['https://rp.example/cb'],
+                'introspection_signed_response_alg' => 'HS256',
+            ],
+            InvalidClientMetadataException::class,
+            'introspection_signed_response_alg',
+            'The introspection_signed_response_alg option of the client "drawn" must be one of: RS256, PS256, ES256, EdDSA.',
+        ];
+        yield 'an introspection encryption without its algorithm' => [
+            [
+                'redirect_uris' => ['https://rp.example/cb'],
+                'introspection_encrypted_response_enc' => 'A256GCM',
+            ],
+            InvalidClientMetadataException::class,
+            'introspection_encrypted_response_alg',
+            'registers introspection_encrypted_response_enc without introspection_encrypted_response_alg',
+        ];
+        yield 'an introspection encryption without its content encryption' => [
+            [
+                'redirect_uris' => ['https://rp.example/cb'],
+                'introspection_encrypted_response_alg' => 'ECDH-ES+A256KW',
+            ],
+            InvalidClientMetadataException::class,
+            'introspection_encrypted_response_enc',
+            'registers introspection_encrypted_response_alg without introspection_encrypted_response_enc',
+        ];
+        yield 'an introspection response encrypted to a client that publishes no key' => [
+            [
+                'redirect_uris' => ['https://rp.example/cb'],
+                'introspection_encrypted_response_alg' => 'ECDH-ES+A256KW',
+                'introspection_encrypted_response_enc' => 'A256GCM',
+            ],
+            InvalidClientMetadataException::class,
+            null,
+            'registers an encrypted response, which is addressed to a key of the client',
+        ];
+        yield 'an introspection response encrypted to a key reserved for signing' => [
+            [
+                'redirect_uris' => ['https://rp.example/cb'],
+                'introspection_encrypted_response_alg' => 'ECDH-ES+A256KW',
+                'introspection_encrypted_response_enc' => 'A256GCM',
+                'jwks' => [
+                    'keys' => [[...ClientEncryption::privateKey()->toPublic()->all(), 'use' => 'sig']],
+                ],
+            ],
+            InvalidClientMetadataException::class,
+            'jwks',
+            'holds no EC key that is not reserved for signing',
         ];
         yield 'a redirect URI with a fragment (oidcc-registration-regfrag)' => [
             [

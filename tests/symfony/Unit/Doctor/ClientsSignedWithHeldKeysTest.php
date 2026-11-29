@@ -57,7 +57,8 @@ final class ClientsSignedWithHeldKeysTest extends TestCase
     }
 
     /**
-     * OIDC Registration §2: an ID token is signed by default, with the algorithm the provider signs with.
+     * OIDC Registration §2, RFC 9701 §6: an ID token and an introspection response are signed by default, with the
+     * algorithm the provider signs with.
      */
     #[Test]
     public function theDefaultAlgorithmOfAClientThatNamesNoneNeedsItsKey(): void
@@ -74,6 +75,7 @@ final class ClientsSignedWithHeldKeysTest extends TestCase
             [
                 'The client "rp" receives its ID tokens signed with RS256, which the tenant "acme" holds no active key for: the first one it asks for fails with a server error.',
                 'The client "rp" receives its authorization responses signed with RS256, which the tenant "acme" holds no active key for: the first one it asks for fails with a server error.',
+                'The client "rp" receives its introspection responses signed with RS256, which the tenant "acme" holds no active key for: the first one it asks for fails with a server error.',
                 ClientsSignedWithHeldKeys::WHAT_TO_DO,
             ],
             $finding->lines,

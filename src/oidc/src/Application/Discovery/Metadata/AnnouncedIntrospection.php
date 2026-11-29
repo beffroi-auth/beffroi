@@ -40,7 +40,8 @@ final readonly class AnnouncedIntrospection implements MetadataContributorInterf
             'introspection_endpoint' => $this->endpoints->locate($tenant)->introspection,
             'introspection_endpoint_auth_methods_supported' => MethodNames::of($methods),
             'introspection_endpoint_auth_signing_alg_values_supported' => $this->algorithms->assertionSigning($methods),
-            'introspection_signing_alg_values_supported' => AlgorithmNames::of($this->held->defaultOf($tenant)),
+            'introspection_signing_alg_values_supported' => AlgorithmNames::of($this->held->of($tenant)),
+            ...$this->algorithms->encryptionOf('introspection_encryption'),
         ];
     }
 }

@@ -114,6 +114,9 @@ final readonly class ClientMetadataReader
         'authorization_signed_response_alg',
         'authorization_encrypted_response_alg',
         'authorization_encrypted_response_enc',
+        'introspection_signed_response_alg',
+        'introspection_encrypted_response_alg',
+        'introspection_encrypted_response_enc',
         'requires_pkce',
         'require_pushed_authorization_requests',
         'require_sender_constrained_tokens',
@@ -209,6 +212,10 @@ final readonly class ClientMetadataReader
         $userInfo = $metadata->has('userinfo_signed_response_alg')
             ? ResponseFormat::signed($this->algorithm($clientId, 'userinfo_signed_response_alg', $metadata), $userInfoEncryption)
             : ResponseFormat::unsigned($userInfoEncryption);
+        $introspectionResponse = ResponseFormat::signed(
+            $this->algorithm($clientId, 'introspection_signed_response_alg', $metadata),
+            $this->encryption($clientId, 'introspection', $metadata),
+        );
 
         $jwks = $this->jwks($clientId, $metadata);
 
@@ -253,6 +260,7 @@ final readonly class ClientMetadataReader
                 $this->plainText($clientId, 'software_id', $metadata, PlainText::MAX_LENGTH),
                 $this->plainText($clientId, 'software_version', $metadata, PlainText::MAX_LENGTH),
                 $this->flag($clientId, 'dpop_bound_access_tokens', $metadata),
+                $introspectionResponse,
             );
         } catch (InvalidArgumentException $exception) {
             throw $exception instanceof UnreadableClientMetadataException
@@ -260,7 +268,7 @@ final readonly class ClientMetadataReader
                 : self::keeping($exception);
         }
 
-        foreach ([$idToken, $userInfo, $authorizationResponse] as $format) {
+        foreach ([$idToken, $userInfo, $authorizationResponse, $introspectionResponse] as $format) {
             $this->assertAddressable($clientId, $format, $jwks);
         }
         $this->subjects->assertAssignable($registration);
@@ -364,9 +372,9 @@ final readonly class ClientMetadataReader
     }
 
     /**
-     * OIDC Registration §2, JARM §3
+     * OIDC Registration §2, JARM §3, RFC 9701 §6
      *
-     * Both or neither: §2 defaults "enc" to A128CBC-HS256, which is not wired and would fail the first document.
+     * Both or neither: each defaults "enc" to A128CBC-HS256, which is not wired and would fail the first document.
      */
     private function encryption(string $clientId, string $prefix, ClientMetadata $metadata): ?ResponseEncryption
     {

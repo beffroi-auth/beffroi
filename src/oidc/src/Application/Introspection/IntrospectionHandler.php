@@ -6,9 +6,10 @@ namespace Beffroi\Oidc\Application\Introspection;
 
 use Beffroi\Core\Domain\Session\RequestContext;
 use Beffroi\Core\Domain\Tenant\Tenant;
-use Beffroi\Core\Port\JwsSignerInterface;
-use Beffroi\Core\Port\SignatureAlgorithmsInterface;
+use Beffroi\Core\Exception\KeyNotFoundException;
+use Beffroi\Core\Exception\KmsUnavailableException;
 use Beffroi\Oidc\Application\Client\ClientAuthenticator;
+use Beffroi\Oidc\Application\Client\ClientDocumentIssuer;
 use Beffroi\Oidc\Application\Request\RequestParameters;
 use Beffroi\Oidc\Application\Token\AccessTokenInspector;
 use Beffroi\Oidc\Domain\Client\Certificate\ClientCertificate;
@@ -16,7 +17,7 @@ use Beffroi\Oidc\Domain\Client\Client;
 use Beffroi\Oidc\Domain\Event\IntrospectionAnswered;
 use Beffroi\Oidc\Domain\Introspection\IntrospectionResponse;
 use Beffroi\Oidc\Domain\Token\InspectedAccessToken;
-use Beffroi\Oidc\Domain\Token\JwtPayload;
+use Beffroi\Oidc\Exception\ClientKeysUnavailableException;
 use Beffroi\Oidc\Exception\InvalidClientException;
 use Beffroi\Oidc\Exception\InvalidTokenException;
 use Beffroi\Oidc\Exception\OAuth2Exception;
@@ -32,8 +33,7 @@ final readonly class IntrospectionHandler
         private ClientAuthenticator $clients,
         private EndpointLocatorInterface $endpoints,
         private AccessTokenInspector $tokens,
-        private JwsSignerInterface $signer,
-        private SignatureAlgorithmsInterface $algorithms,
+        private ClientDocumentIssuer $documents,
         private EventDispatcherInterface $events,
     ) {
     }
@@ -42,6 +42,9 @@ final readonly class IntrospectionHandler
      * @param array<string, mixed> $parameters
      *
      * @throws OAuth2Exception invalid_client or invalid_request, never for a token that is not active
+     * @throws KeyNotFoundException when a response asked signed is to be signed with an algorithm the tenant holds no key for
+     * @throws KmsUnavailableException
+     * @throws ClientKeysUnavailableException when a response asked signed is to be encrypted to a key the caller does not publish
      */
     public function handle(
         Tenant $tenant,
@@ -98,17 +101,29 @@ final readonly class IntrospectionHandler
         return $inspected->token->client->equals($caller) ? $inspected : null;
     }
 
+    /**
+     * RFC 9701 §5, §6
+     *
+     * @throws KeyNotFoundException
+     * @throws KmsUnavailableException
+     * @throws ClientKeysUnavailableException
+     */
     private function sign(Tenant $tenant, Client $caller, IntrospectionResponse $response, RequestContext $context): IntrospectionResponse
     {
-        $payload = JwtPayload::encode([
+        $claims = [
             'iss' => (string) $tenant->issuer,
             'aud' => $caller->registration->clientId,
             'iat' => $context->receivedAt->getTimestamp(),
             'token_introspection' => $response->members,
-        ]);
+        ];
 
-        return $response->signed($this->signer->sign($tenant, $this->algorithms->defaultAlgorithm(), $payload, [
-            'typ' => IntrospectionResponse::JWT_TYPE,
-        ]));
+        return $response->signed($this->documents->issue(
+            $caller,
+            $this->documents->address($caller, $caller->registration->introspectionResponse),
+            $claims,
+            [
+                'typ' => IntrospectionResponse::JWT_TYPE,
+            ],
+        ));
     }
 }

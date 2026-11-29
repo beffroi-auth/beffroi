@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Beffroi\Oidc\Tests\Application\Client\Registration;
 
 use Beffroi\Oidc\Tests\Fixture\ClientAssertions;
+use Beffroi\Oidc\Tests\Fixture\ClientEncryption;
 use DateInterval;
 use Beffroi\Core\Domain\Tenant\Tenant;
 use Beffroi\Core\Tests\Fixture\Algorithms;
@@ -206,6 +207,33 @@ final class ClientRegistrationHandlerTest extends TestCase
 
         // Then
         static::assertSame($members, $this->store->records[0]->metadata);
+    }
+
+    /**
+     * RFC 9701 §6, RFC 7591 §3.2.1
+     */
+    #[Test]
+    public function aClientIsAnsweredHowItsIntrospectionResponsesAreSecured(): void
+    {
+        // Given
+        $this->issue();
+
+        // When
+        $response = $this->handle(self::request([
+            'redirect_uris' => ['https://rp.example/cb'],
+            'introspection_signed_response_alg' => 'ES256',
+            'introspection_encrypted_response_alg' => 'ECDH-ES+A256KW',
+            'introspection_encrypted_response_enc' => 'A256GCM',
+            'jwks' => [
+                'keys' => [ClientEncryption::privateKey()->toPublic()->all()],
+            ],
+        ]));
+
+        // Then
+        $parameters = $response->parameters();
+        static::assertSame('ES256', $parameters['introspection_signed_response_alg']);
+        static::assertSame('ECDH-ES+A256KW', $parameters['introspection_encrypted_response_alg']);
+        static::assertSame('A256GCM', $parameters['introspection_encrypted_response_enc']);
     }
 
     /**

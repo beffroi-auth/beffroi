@@ -74,6 +74,11 @@ final readonly class ClientRegistration
     public ResponseFormat $authorizationResponse;
 
     /**
+     * RFC 9701 §5, §6: signed, then encrypted as well when the client registered it.
+     */
+    public ResponseFormat $introspectionResponse;
+
+    /**
      * @param list<RedirectUri> $redirectUris
      * @param list<RedirectUri> $postLogoutRedirectUris
      * @param list<GrantTypeName> $grantTypes at least one
@@ -124,11 +129,13 @@ final readonly class ClientRegistration
         public ?string $softwareId = null,
         public ?string $softwareVersion = null,
         public bool $requiresDpopBoundTokens = false,
+        ?ResponseFormat $introspectionResponse = null,
     ) {
         $this->allowedScopes = $allowedScopes ?? new Scopes([Scope::openid()]);
         $this->idToken = $idToken ?? ResponseFormat::signed();
         $this->authorizationResponse = $authorizationResponse ?? ResponseFormat::signed();
         $this->userInfo = $userInfo ?? ResponseFormat::unsigned();
+        $this->introspectionResponse = $introspectionResponse ?? ResponseFormat::signed();
 
         $this->redirectUris = self::unique($redirectUris);
         $this->postLogoutRedirectUris = self::unique($postLogoutRedirectUris);
@@ -226,7 +233,12 @@ final readonly class ClientRegistration
 
     public function registersAnEncryption(): bool
     {
-        return $this->idToken->isEncrypted() || $this->authorizationResponse->isEncrypted() || $this->userInfo->isEncrypted();
+        return (
+            $this->idToken->isEncrypted()
+            || $this->authorizationResponse->isEncrypted()
+            || $this->userInfo->isEncrypted()
+            || $this->introspectionResponse->isEncrypted()
+        );
     }
 
     public function publishesKeys(): bool
@@ -310,6 +322,12 @@ final readonly class ClientRegistration
         if ($this->requiresSignedRequestObject && $this->requestObjectSigning->acceptsUnsigned()) {
             throw new InvalidArgumentException(sprintf(
                 'The client "%s" has its requests read only from a request object it signed (require_signed_request_object), and therefore registers no request_object_signing_alg under which an unsigned one is read (RFC 9101 section 10.5).',
+                $this->clientId,
+            ));
+        }
+        if (! $this->introspectionResponse->isSigned) {
+            throw new InvalidArgumentException(sprintf(
+                'The client "%s" registers an introspection response that is not signed, and the provider signs every introspection response it answers in a JWT (RFC 9701 section 5).',
                 $this->clientId,
             ));
         }
