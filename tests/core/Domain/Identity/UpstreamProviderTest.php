@@ -30,7 +30,7 @@ final class UpstreamProviderTest extends TestCase
         $provider = new UpstreamProvider(self::PROVIDER, [new EmailDomain('Acme.Example'), new EmailDomain('acme.test'), new EmailDomain('ACME.EXAMPLE')]);
 
         // Then
-        static::assertEquals([new EmailDomain('acme.example'), new EmailDomain('acme.test')], $provider->domains);
+        static::assertEquals([new EmailDomain('acme.example'), new EmailDomain('acme.test')], $provider->domains->all);
     }
 
     #[Test]

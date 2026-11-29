@@ -62,7 +62,11 @@ final readonly class UserCreationController
         } catch (UserAlreadyExistsException) {
             return AdministrationAnswer::refusal(Response::HTTP_CONFLICT, 'conflict', 'The tenant has a person of this username already.');
         } catch (AddressAlreadyHeldException) {
-            return AdministrationAnswer::refusal(Response::HTTP_CONFLICT, 'conflict', 'A person a directory created holds this address.');
+            return AdministrationAnswer::refusal(
+                Response::HTTP_CONFLICT,
+                'conflict',
+                'A person a directory or an upstream provider created holds this address.',
+            );
         }
 
         return AdministrationAnswer::of($this->documents->of($user, [], []), Response::HTTP_CREATED);

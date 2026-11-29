@@ -147,7 +147,8 @@ final class PersonCreationTest extends TestCase
      * Decision 0063
      */
     #[Test]
-    public function anAddressAPersonOfADirectoryHoldsCreatesNobodyAndWritesNoAct(): void
+    #[DataProvider('provideSourcesThatHoldAnAddressAlone')]
+    public function anAddressAPersonOfAProviderOrOfADirectoryHoldsCreatesNobodyAndWritesNoAct(UserSource $source): void
     {
         // Given
         $this->users->save(User::create(
@@ -158,7 +159,7 @@ final class PersonCreationTest extends TestCase
             $this->clock->now(),
             new EmailAddress('bob@acme.example'),
             true,
-            UserSource::directory('Entra ID', ['email']),
+            $source,
         ));
 
         // When
@@ -169,6 +170,15 @@ final class PersonCreationTest extends TestCase
 
         // Then
         static::assertSame([null, []], [$this->users->findByUsername($this->tenant, 'bobby'), $this->events->events]);
+    }
+
+    /**
+     * @return iterable<string, array{UserSource}>
+     */
+    public static function provideSourcesThatHoldAnAddressAlone(): iterable
+    {
+        yield 'a directory' => [UserSource::directory('Entra ID', ['email'])];
+        yield 'an upstream provider' => [UserSource::upstream('https://idp.acme.example/saml', ['email'])];
     }
 
     /**

@@ -4,9 +4,7 @@ declare(strict_types=1);
 
 namespace Beffroi\Core\Domain\Identity;
 
-use function array_any;
 use function array_key_exists;
-use function array_values;
 use Beffroi\Core\Exception\InvalidArgumentException;
 use function in_array;
 use function sprintf;
@@ -20,10 +18,7 @@ final readonly class UpstreamProvider
 
     public const string PHONE_NUMBER = 'phone_number';
 
-    /**
-     * @var list<EmailDomain>
-     */
-    public array $domains;
+    public EmailDomains $domains;
 
     /**
      * @var list<string> OIDC Core §5.1 names
@@ -44,10 +39,6 @@ final readonly class UpstreamProvider
         if ($name === '') {
             throw new InvalidArgumentException('An upstream provider is named.');
         }
-        $folded = [];
-        foreach ($domains as $domain) {
-            $folded[$domain->value] ??= $domain;
-        }
         $profile = Profile::empty()->claims();
         $filled = [];
         foreach ($claims as $claim) {
@@ -58,13 +49,13 @@ final readonly class UpstreamProvider
                 $filled[] = $claim;
             }
         }
-        $this->domains = array_values($folded);
+        $this->domains = new EmailDomains($domains);
         $this->claims = $filled;
     }
 
     public function answersFor(EmailDomain $domain): bool
     {
-        return array_any($this->domains, static fn (EmailDomain $declared): bool => $declared->equals($domain));
+        return $this->domains->answerFor($domain);
     }
 
     /**

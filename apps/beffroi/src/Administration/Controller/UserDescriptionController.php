@@ -72,7 +72,11 @@ final readonly class UserDescriptionController
         } catch (UserAlreadyExistsException) {
             return AdministrationAnswer::refusal(Response::HTTP_CONFLICT, 'conflict', 'The tenant has a person of this username already.');
         } catch (AddressAlreadyHeldException) {
-            return AdministrationAnswer::refusal(Response::HTTP_CONFLICT, 'conflict', 'A person a directory created holds this address.');
+            return AdministrationAnswer::refusal(
+                Response::HTTP_CONFLICT,
+                'conflict',
+                'A person a directory or an upstream provider created holds this address.',
+            );
         }
         if ($user === null) {
             return AdministrationAnswer::refusal(Response::HTTP_NOT_FOUND, 'not_found', 'The tenant has no person of this identifier.');

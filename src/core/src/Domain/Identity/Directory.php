@@ -4,17 +4,15 @@ declare(strict_types=1);
 
 namespace Beffroi\Core\Domain\Identity;
 
-use function array_any;
-use function array_keys;
-use function array_values;
+use function array_key_exists;
 use Beffroi\Core\Domain\Author\ADirectory;
 use Beffroi\Core\Exception\InvalidArgumentException;
+use function sprintf;
 
 /**
  * Decision 0063, spec/scim.md P-10
  *
- * A directory the deployment declares, by its name and the domains it answers for, compared whole: a subdomain is not
- * its parent.
+ * A directory the deployment declares, by its name and the domains it answers for.
  */
 final readonly class Directory
 {
@@ -26,10 +24,7 @@ final readonly class Directory
 
     public ADirectory $author;
 
-    /**
-     * @var list<EmailDomain>
-     */
-    public array $domains;
+    public EmailDomains $domains;
 
     /**
      * @param list<EmailDomain> $domains
@@ -41,16 +36,7 @@ final readonly class Directory
         array $domains,
     ) {
         $this->author = new ADirectory($name);
-        $folded = [];
-        foreach ($domains as $domain) {
-            $folded[$domain->value] ??= $domain;
-        }
-        $this->domains = array_values($folded);
-    }
-
-    public function answersFor(EmailDomain $domain): bool
-    {
-        return array_any($this->domains, static fn (EmailDomain $declared): bool => $declared->equals($domain));
+        $this->domains = new EmailDomains($domains);
     }
 
     /**
@@ -59,7 +45,7 @@ final readonly class Directory
     public function verifies(EmailAddress $email): bool
     {
         try {
-            return $this->answersFor(EmailDomain::ofAddress($email->value));
+            return $this->domains->answerFor(EmailDomain::ofAddress($email->value));
         } catch (InvalidArgumentException) {
             return false;
         }
@@ -71,13 +57,23 @@ final readonly class Directory
     }
 
     /**
-     * It holds the address of every person it creates, and with it their username, as an upstream provider does.
+     * It holds the address of every person it creates, and with it their username, as an upstream provider does, and
+     * what it says of the profile.
      *
      * @param array<string, string> $said by OIDC Core §5.1 name
+     *
+     * @throws InvalidArgumentException when it says what is no claim of the profile
      */
     public function source(array $said, bool $saidAPhoneNumber = false, bool $saidAnAddress = false): UserSource
     {
-        $held = [self::EMAIL, ...array_keys($said)];
+        $profile = Profile::empty()->claims();
+        $held = [self::EMAIL];
+        foreach ($said as $claim => $value) {
+            if (! array_key_exists($claim, $profile)) {
+                throw new InvalidArgumentException(sprintf('The directory "%s" says "%s", which is no claim of the profile.', $this->name, $claim));
+            }
+            $held[] = $claim;
+        }
         if ($saidAPhoneNumber) {
             $held[] = self::PHONE_NUMBER;
         }

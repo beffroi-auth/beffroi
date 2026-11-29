@@ -14,6 +14,6 @@ final class AddressAlreadyHeldException extends RuntimeException implements Exce
 {
     public function __construct()
     {
-        parent::__construct('A person a directory created holds this address, which no other person of the tenant holds.');
+        parent::__construct('A person a directory or an upstream provider created holds this address, which no other person of the tenant holds.');
     }
 }

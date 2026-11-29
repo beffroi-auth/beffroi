@@ -15,8 +15,9 @@ use Closure;
 /**
  * Decisions 0063 and 0064, spec/scim.md P-2, P-14
  *
- * An address a person of a directory holds is held by no other person, of that directory or of any source; outside it,
- * two local persons may share one. A write that gives an address through it waits for any other such write.
+ * An address a person of a directory or of an upstream provider holds is held by no other person, of that source or of
+ * any other: two local persons alone may share one. A write that gives an address through it waits for any other such
+ * write.
  */
 final readonly class HeldAddresses
 {

@@ -12,7 +12,7 @@ use DateTimeImmutable;
 
 /**
  * OIDC Core §5.1: a new address is unverified until the administrator says it was verified, and never one a person of a
- * directory holds (decision 0063).
+ * directory or of an upstream provider holds (decision 0063).
  */
 final readonly class EmailMember implements MemberInterface
 {

@@ -508,7 +508,8 @@ final class ProvisioningTest extends ConsoleTestCase
      * Decision 0063
      */
     #[Test]
-    public function aPersonIsNotCreatedWithAnAddressAPersonOfADirectoryHolds(): void
+    #[DataProvider('provideSourcesThatHoldAnAddressAlone')]
+    public function aPersonIsNotCreatedWithAnAddressAPersonOfAProviderOrOfADirectoryHolds(UserSource $source): void
     {
         // Given
         self::service('test.beffroi.users', UserRepositoryInterface::class)
@@ -520,7 +521,7 @@ final class ProvisioningTest extends ConsoleTestCase
                 self::now(),
                 new EmailAddress('bob@acme.example'),
                 true,
-                UserSource::directory('Entra ID', ['email']),
+                $source,
             ));
 
         // When
@@ -532,6 +533,15 @@ final class ProvisioningTest extends ConsoleTestCase
         // Then
         static::assertSame(Command::FAILURE, $tester->getStatusCode(), $tester->getDisplay());
         static::assertNull(self::service('test.beffroi.users', UserRepositoryInterface::class)->findByUsername(self::tenant(), 'bobby'));
+    }
+
+    /**
+     * @return iterable<string, array{UserSource}>
+     */
+    public static function provideSourcesThatHoldAnAddressAlone(): iterable
+    {
+        yield 'a directory' => [UserSource::directory('Entra ID', ['email'])];
+        yield 'an upstream provider' => [UserSource::upstream('https://idp.acme.example/saml', ['email'])];
     }
 
     /**

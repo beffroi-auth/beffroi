@@ -62,7 +62,7 @@ final readonly class PersonDescription
      *
      * @throws InvalidArgumentException    when a member is not one an administrator says, a value is not one it holds, or it changes what the source of the person holds
      * @throws UserAlreadyExistsException  when another person of the tenant has the username said
-     * @throws AddressAlreadyHeldException when a person of a directory holds the address said
+     * @throws AddressAlreadyHeldException when a person of a directory or of an upstream provider holds the address said
      *
      * @return list<string> the names of what changed, none when every value was said as it is
      */

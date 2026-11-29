@@ -12,6 +12,7 @@ use Beffroi\Core\Tests\Fixture\Fixtures;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use function array_map;
 
 /**
  * Decision 0063: the directories a deployment declares for the tenant it declares.
@@ -36,15 +37,12 @@ final class ConfigurationDirectoriesTest extends TestCase
     }
 
     #[Test]
-    public function theDirectoriesAreTheOnesOfTheTenantTheDeploymentDeclares(): void
+    public function theDirectoryIsTheOneOfTheTenantTheDeploymentDeclares(): void
     {
         // Given
         $directories = new ConfigurationDirectories('acme', [
             'Entra ID' => [
                 'domains' => ['acme.example'],
-            ],
-            'Okta' => [
-                'domains' => ['acme.test'],
             ],
         ]);
 
@@ -52,7 +50,42 @@ final class ConfigurationDirectoriesTest extends TestCase
         $declared = $directories->of(Fixtures::tenant('acme'));
 
         // Then
-        static::assertSame(['Entra ID', 'Okta'], [$declared[0]->name ?? null, $declared[1]->name ?? null]);
+        static::assertSame(['Entra ID'], array_map(static fn (Directory $directory): string => $directory->name, $declared));
+    }
+
+    /**
+     * Decision 0063
+     */
+    #[Test]
+    public function aSecondDirectoryOfTheTenantRefusesTheConstruction(): void
+    {
+        // Then
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs('The tenant "acme" declares 2 directories, and a tenant has one at most: the directory of another product replaces it, and its persons move to it with their "sub".');
+
+        // When
+        new ConfigurationDirectories('acme', [
+            'Entra ID' => [
+                'domains' => ['acme.example'],
+            ],
+            'Okta' => [
+                'domains' => ['acme.test'],
+            ],
+        ]);
+    }
+
+    #[Test]
+    public function aNameMadeOfDigitsIsANameLikeAnyOther(): void
+    {
+        // Given
+        $directories = new ConfigurationDirectories('acme', [
+            2024 => [
+                'domains' => ['acme.example'],
+            ],
+        ]);
+
+        // When / Then
+        static::assertSame('2024', $directories->named(Fixtures::tenant('acme'), '2024')?->name);
     }
 
     #[Test]
@@ -105,21 +138,13 @@ final class ConfigurationDirectoriesTest extends TestCase
      */
     public static function provideDeclarationsThatDoNotHoldTogether(): iterable
     {
-        yield 'a directory without a name, in a list' => [
-            [
-                [
-                    'domains' => ['acme.example'],
-                ],
-            ],
-            'A directory of the tenant "acme" is declared under its name, the key of its entry, and not under the position 0 of a list.',
-        ];
         yield 'a blank name' => [
             [
                 ' ' => [
                     'domains' => ['acme.example'],
                 ],
             ],
-            'A directory of the tenant "acme" is declared under a name that is refused: A directory is named by the name the deployment declares it under',
+            'A directory of the tenant "acme" is declared under a name that is refused: plain text of at most 255 characters, never blank, which its acts name it by.',
         ];
         yield 'a name that reorders the page it is shown on' => [
             [
@@ -127,7 +152,7 @@ final class ConfigurationDirectoriesTest extends TestCase
                     'domains' => ['acme.example'],
                 ],
             ],
-            'A directory of the tenant "acme" is declared under a name that is refused: A directory is named by the name the deployment declares it under',
+            'A directory of the tenant "acme" is declared under a name that is refused: plain text of at most 255 characters, never blank, which its acts name it by.',
         ];
         yield 'a domain of one label' => [
             [

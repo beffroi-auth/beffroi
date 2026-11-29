@@ -421,6 +421,17 @@ final class ListsFromTheEnvironmentTest extends KernelTestCase
             ],
             'Invalid configuration for path "beffroi.directories": The directory "Entra ID" declares a domain that is refused',
         ];
+        yield 'a second directory' => [
+            [
+                'Entra ID' => [
+                    'domains' => ['acme.example'],
+                ],
+                'Okta' => [
+                    'domains' => ['acme.test'],
+                ],
+            ],
+            'Invalid configuration for path "beffroi.directories": The tenant "default" declares 2 directories, and a tenant has one at most',
+        ];
         yield 'without a domain' => [
             [
                 'Entra ID' => [

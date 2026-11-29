@@ -4,12 +4,10 @@ declare(strict_types=1);
 
 namespace Beffroi\Core\Domain\Identity;
 
-use Beffroi\Core\Domain\Encoding\Document;
 use Beffroi\Core\Exception\InvalidArgumentException;
 use function array_values;
 use function implode;
 use function in_array;
-use function is_string;
 use function sprintf;
 
 final readonly class UserSource
@@ -155,7 +153,8 @@ final readonly class UserSource
     }
 
     /**
-     * @return array<string, string|list<string>>|null the name of the creator under its kind, then the claims it holds
+     * @return array<string, string|list<string>>|null the name of the creator under its kind, then the claims it holds,
+     *                                                  which `StoredUserSource` reads back
      */
     public function toDocument(): ?array
     {
@@ -167,32 +166,5 @@ final readonly class UserSource
             $this->creator->kind() => $this->creator->name(),
             self::CLAIMS => $this->claims,
         ];
-    }
-
-    /**
-     * @param array<array-key, mixed>|null $document
-     *
-     * @throws InvalidArgumentException
-     */
-    public static function fromDocument(?array $document): self
-    {
-        if ($document === null) {
-            return self::local();
-        }
-        $read = new Document($document);
-        $upstream = CreatedByAnUpstreamProvider::fromDocument($read);
-        $directory = CreatedByADirectory::fromDocument($read);
-        if (($upstream === null) === ($directory === null)) {
-            throw new InvalidArgumentException('The document of a source names the upstream provider or the directory that created the person, and only one of them.');
-        }
-        $claims = [];
-        foreach ($read->entries(self::CLAIMS) as $claim) {
-            if (! is_string($claim)) {
-                throw new InvalidArgumentException('The claims the source of a person holds are names.');
-            }
-            $claims[] = $claim;
-        }
-
-        return new self($upstream ?? $directory, $claims);
     }
 }

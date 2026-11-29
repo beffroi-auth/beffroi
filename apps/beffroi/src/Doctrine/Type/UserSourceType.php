@@ -4,16 +4,25 @@ declare(strict_types=1);
 
 namespace App\Doctrine\Type;
 
+use Beffroi\Core\Application\Identity\StoredUserSource;
 use Beffroi\Core\Domain\Identity\UserSource;
 use Beffroi\Core\Exception\InvalidArgumentException;
 use Doctrine\DBAL\Platforms\AbstractPlatform;
+use LogicException;
 
 /**
  * @extends JsonObjectType<UserSource>
  */
-final class UserSourceType extends JsonObjectType
+final class UserSourceType extends JsonObjectType implements NeedsStoredUserSourceInterface
 {
     public const string NAME = 'beffroi_user_source';
+
+    private static ?StoredUserSource $sources = null;
+
+    public static function resolveWith(StoredUserSource $sources): void
+    {
+        self::$sources = $sources;
+    }
 
     public function convertToDatabaseValue(mixed $value, AbstractPlatform $platform): ?string
     {
@@ -36,7 +45,9 @@ final class UserSourceType extends JsonObjectType
 
     protected function decode(array $data): object
     {
-        return UserSource::fromDocument($data);
+        $sources = self::$sources ?? throw new LogicException('The kinds of creator have not been handed to the DBAL type; the kernel does it when it boots.');
+
+        return $sources->of($data);
     }
 
     protected function expects(): string

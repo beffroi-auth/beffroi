@@ -92,6 +92,9 @@ use Beffroi\Oidc\Domain\Resource\ResourceIndicators;
 use Beffroi\Oidc\Domain\Scope\Scopes;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use Beffroi\Core\Application\Identity\StoredUserSource;
+use Beffroi\Core\Domain\Identity\DirectoryCreatorKind;
+use Beffroi\Core\Domain\Identity\UpstreamCreatorKind;
 use PHPUnit\Framework\TestCase;
 use function str_repeat;
 
@@ -116,6 +119,7 @@ final class TypesTest extends TestCase
         CodeChallengeType::resolveWith(ChallengeMethods::s256());
         AuthenticationContextPolicyType::resolveWith(Predicates::wired());
         AuthenticationPredicateType::resolveWith(Predicates::wired());
+        UserSourceType::resolveWith(new StoredUserSource([new UpstreamCreatorKind(), new DirectoryCreatorKind()]));
     }
 
     /**

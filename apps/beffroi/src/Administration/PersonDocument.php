@@ -10,6 +10,7 @@ use Beffroi\Core\Domain\Credential\ModelDeclaringCredentialInterface;
 use Beffroi\Core\Domain\Credential\RevocableCredentialInterface;
 use Beffroi\Core\Domain\Group\GroupMembership;
 use Beffroi\Core\Domain\Identity\User;
+use Beffroi\Core\Domain\Identity\UserSource;
 use Beffroi\Core\Domain\Notification\ChosenChannels;
 use function array_filter;
 use function array_map;
@@ -66,11 +67,24 @@ final readonly class PersonDocument
             'username' => $user->username,
             'enabled' => $user->isEnabled(),
             'disabled_at' => AdministrationAnswer::moment($user->disabledAt),
-            'source' => $user->source->creator?->told() ?? 'local',
+            'source' => self::source($user->source),
             'created_at' => AdministrationAnswer::moment($user->createdAt),
             'claims' => (object) self::claims($user),
             'notification_channels' => self::channels($user->notificationChannels),
         ];
+    }
+
+    /**
+     * What created the person by its kind and the name the deployment declares it under (decision 0063), none for a
+     * person of the tenant itself.
+     *
+     * @return array{kind: string, name: string|null}
+     */
+    private static function source(UserSource $source): array
+    {
+        $creator = $source->creator;
+
+        return $creator === null ? ['kind' => 'local', 'name' => null] : ['kind' => $creator->kind(), 'name' => $creator->name()];
     }
 
     /**

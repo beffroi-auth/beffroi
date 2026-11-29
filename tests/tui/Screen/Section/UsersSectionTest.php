@@ -76,6 +76,25 @@ final class UsersSectionTest extends TestCase
         ]);
     }
 
+    /**
+     * Decision 0063
+     */
+    #[Test]
+    public function theSourceOfAPersonIsSaidByItsKindAndItsName(): void
+    {
+        // Given
+        $this->screen = new SignedInScreen(['/users?username=alice' => [...self::alice(), 'source' => ['kind' => 'provider', 'name' => 'workforce']]]);
+        $this->screen->open('section.users');
+        $this->screen->press("\t");
+        $this->screen->type('alice');
+
+        // When
+        $this->screen->press("\r");
+
+        // Then
+        static::assertStringContainsString('identity provider workforce', $this->screen->screen());
+    }
+
     #[Test]
     public function aUsernameThatNamesNobodyIsSaidSo(): void
     {
@@ -1207,7 +1226,7 @@ final class UsersSectionTest extends TestCase
             'subject' => 'subject-of-alice',
             'username' => 'alice',
             'enabled' => true,
-            'source' => 'local',
+            'source' => ['kind' => 'local', 'name' => null],
             'created_at' => '2026-10-01T08:00:00Z',
             'claims' => ['name' => 'Alice Liddell', 'email' => 'alice@example.com'],
             'groups' => [['name' => 'administrators', 'source' => 'local']],
@@ -1247,7 +1266,7 @@ final class UsersSectionTest extends TestCase
             'subject' => 'subject-of-alice',
             'username' => 'alice',
             'enabled' => true,
-            'source' => 'local',
+            'source' => ['kind' => 'local', 'name' => null],
             'created_at' => '2026-10-01T08:00:00Z',
             'claims' => $claims,
         ];
@@ -1281,7 +1300,7 @@ final class UsersSectionTest extends TestCase
             'subject' => 'subject-of-dave',
             'username' => 'dave',
             'enabled' => true,
-            'source' => 'local',
+            'source' => ['kind' => 'local', 'name' => null],
             'created_at' => '2026-11-04T10:00:00Z',
             'claims' => [],
             'groups' => [],

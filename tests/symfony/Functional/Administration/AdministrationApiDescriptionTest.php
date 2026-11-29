@@ -16,6 +16,7 @@ use Beffroi\Core\Domain\Identity\UserSource;
 use Beffroi\Core\Port\UserRepositoryInterface;
 use Beffroi\Core\Port\ChangesOfAPersonInterface;
 use Beffroi\Oidc\Domain\Event\PersonReadByAnAdministrator;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use function sprintf;
 use Symfony\Component\HttpFoundation\Response;
@@ -210,11 +211,12 @@ final class AdministrationApiDescriptionTest extends AdministrationTestCase
      * Decision 0063
      */
     #[Test]
-    public function anAddressAPersonOfADirectoryHoldsIsAConflict(): void
+    #[DataProvider('provideSourcesThatHoldAnAddressAlone')]
+    public function anAddressAPersonOfAProviderOrOfADirectoryHoldsIsAConflict(UserSource $source): void
     {
         // Given
         $bob = self::user('bob', 'bob-subject');
-        self::ofTheDirectory('carol', 'carol@acme.example');
+        self::holding('carol', 'carol@acme.example', $source);
         $token = $this->administratorToken(self::user('alice'));
 
         // When
@@ -224,6 +226,60 @@ final class AdministrationApiDescriptionTest extends AdministrationTestCase
         static::assertSame(
             [Response::HTTP_CONFLICT, 'conflict', null],
             [$response->getStatusCode(), self::members($response, ['error'])[0], self::personAgain($bob)->email],
+        );
+    }
+
+    /**
+     * Decision 0063
+     */
+    #[Test]
+    #[DataProvider('provideSourcesThatHoldAnAddressAlone')]
+    public function aPersonIsNotCreatedWithAnAddressAPersonOfAProviderOrOfADirectoryHolds(UserSource $source): void
+    {
+        // Given
+        self::holding('carol', 'carol@acme.example', $source);
+        $token = $this->administratorToken(self::user('alice'));
+
+        // When
+        $response = $this->api('/users', $token, method: 'POST', content: '{"username": "caroline", "email": "carol@acme.example"}');
+
+        // Then
+        static::assertSame(
+            [Response::HTTP_CONFLICT, 'conflict', null],
+            [
+                $response->getStatusCode(),
+                self::members($response, ['error'])[0],
+                self::service('test.beffroi.users', UserRepositoryInterface::class)->findByUsername(self::tenant(), 'caroline'),
+            ],
+        );
+    }
+
+    /**
+     * @return iterable<string, array{UserSource}>
+     */
+    public static function provideSourcesThatHoldAnAddressAlone(): iterable
+    {
+        yield 'a directory' => [UserSource::directory('Entra ID', ['email'])];
+        yield 'an upstream provider' => [UserSource::upstream('https://idp.acme.example/saml', ['email'])];
+    }
+
+    /**
+     * Decision 0063
+     */
+    #[Test]
+    public function theAccountNamesItsSourceByItsKindAndItsName(): void
+    {
+        // Given
+        $bob = self::ofTheDirectory('bob', 'bob@acme.example');
+        $token = $this->administratorToken(self::user('alice'));
+
+        // When
+        $response = $this->patch($bob, $token, '{"claims": {"nickname": "Bobby"}}');
+
+        // Then
+        static::assertSame(
+            [Response::HTTP_OK, ['kind' => 'directory', 'name' => 'Entra ID']],
+            [$response->getStatusCode(), self::members($response, ['source'])[0]],
         );
     }
 
@@ -247,6 +303,21 @@ final class AdministrationApiDescriptionTest extends AdministrationTestCase
             [Response::HTTP_NOT_FOUND, 'not_found', []],
             [$response->getStatusCode(), self::members($response, ['error'])[0], self::authored(PersonDescribed::NAME)],
         );
+    }
+
+    private static function holding(string $username, string $address, UserSource $source): void
+    {
+        self::service('test.beffroi.users', UserRepositoryInterface::class)
+            ->save(User::create(
+                Uuid::v7(),
+                self::tenant(),
+                new Subject($username . '-subject'),
+                $username,
+                self::now(),
+                new EmailAddress($address),
+                true,
+                $source,
+            ));
     }
 
     private static function ofTheDirectory(string $username, string $address): User

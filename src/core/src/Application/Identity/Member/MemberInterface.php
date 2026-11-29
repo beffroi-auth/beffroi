@@ -36,7 +36,7 @@ interface MemberInterface
      *
      * @throws InvalidArgumentException    when the value is not one the member holds
      * @throws UserAlreadyExistsException  when another person of the tenant has the username said
-     * @throws AddressAlreadyHeldException when a person of a directory holds the address said
+     * @throws AddressAlreadyHeldException when a person of a directory or of an upstream provider holds the address said
      */
     public function say(User $user, mixed $value, DateTimeImmutable $now): void;
 }

@@ -30,7 +30,7 @@ interface CreatorInterface
     public function holdsTheVerification(): bool;
 
     /**
-     * Whether the address of a person it created is held by no other person of the tenant.
+     * Whether the address of a person it created is held by no other person of the tenant (decision 0063).
      */
     public function holdsTheAddressAlone(): bool;
 }

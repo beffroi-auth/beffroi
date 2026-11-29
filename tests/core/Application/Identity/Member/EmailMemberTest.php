@@ -16,6 +16,7 @@ use Beffroi\Core\Domain\Tenant\Tenant;
 use Beffroi\Core\Exception\InvalidArgumentException;
 use Beffroi\Core\Tests\Fixture\AddressesOneAtATime;
 use Beffroi\Core\Tests\Fixture\Fixtures;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Uid\Uuid;
@@ -81,18 +82,28 @@ final class EmailMemberTest extends TestCase
      * Decision 0063
      */
     #[Test]
-    public function anAddressAPersonOfADirectoryHoldsIsRefused(): void
+    #[DataProvider('provideSourcesThatHoldAnAddressAlone')]
+    public function anAddressAPersonOfAProviderOrOfADirectoryHoldsIsRefused(UserSource $source): void
     {
         // Given
-        $this->holding('bob', UserSource::directory('Entra ID', ['email']));
+        $this->holding('bob', $source);
         $alice = Fixtures::user($this->tenant);
 
         // Then
         $this->expectException(AddressAlreadyHeldException::class);
-        $this->expectExceptionMessageIs('A person a directory created holds this address, which no other person of the tenant holds.');
+        $this->expectExceptionMessageIs('A person a directory or an upstream provider created holds this address, which no other person of the tenant holds.');
 
         // When
         $this->member()->say($alice, 'shared@acme.example', Fixtures::now());
+    }
+
+    /**
+     * @return iterable<string, array{UserSource}>
+     */
+    public static function provideSourcesThatHoldAnAddressAlone(): iterable
+    {
+        yield 'a directory' => [UserSource::directory('Entra ID', ['email'])];
+        yield 'an upstream provider' => [UserSource::upstream('https://idp.acme.example/saml', ['email'])];
     }
 
     /**

@@ -11,23 +11,35 @@ All notable changes to this project are documented in this file, in reverse chro
   `DirectoryProvisioning::create()` creates a person who names the directory as source, the act naming it as author,
   the address verified only inside its domains, the phone number never, the `sub` drawn opaque, and a username or an
   address another person holds refused (`DirectoryProvisioningRefusedException`). What writes an address waits for any
-  other write of that address (`ExclusiveAddressesInterface`, `HeldAddresses`).
-- `beffroi/beffroi`: `BEFFROI_DIRECTORIES` declares the directories of the tenant, `beffroi.directories`, keyed by
-  name, each with the domains it answers for, as `{"Entra ID":{"domains":["acme.example"]}}`; a name no author can
-  hold or a domain that is no name of the DNS is refused when the service is built. The page of the account says,
-  beside each field the source of the person holds, the directory or the identity provider that holds it.
+  other write of that address (`ExclusiveAddressesInterface`, `HeldAddresses`): the creation by a directory, a local
+  creation, the description of an address by an administrator, and the first and later sign-ins through an upstream
+  provider (`JustInTimeProvisioning`). The domains a provider or a directory answers for are one value
+  (`EmailDomains`).
+- `beffroi/beffroi`: `BEFFROI_DIRECTORIES` declares the directory of the tenant, `beffroi.directories`, one at most,
+  keyed by its name, with the domains it answers for, as `{"Entra ID":{"domains":["acme.example"]}}`; a second
+  directory, a name no author can hold or a domain that is no name of the DNS is refused when the service is built.
+  The name is the identity of the directory: it never changes. The page of the account says, beside each field the
+  source of the person holds, the directory or the identity provider that holds it.
 
 ### Changed
 
 - `beffroi/core`: `UserSource` names what created the person by a `CreatorInterface`, `CreatedByAnUpstreamProvider` or
-  `CreatedByADirectory`, in place of `$provider`; the document of an upstream source is unchanged. An address a person
-  of a directory holds is refused to any other person, by `PersonCreation::create()` and by `EmailMember`
-  (`AddressAlreadyHeldException`), two local persons still sharing one. A confirmation is offered for an address whose
-  verification the source does not hold (`UserSource::holdsTheVerificationOf()`), which a directory never does.
-- `beffroi/beffroi`: the administration API answers `409 conflict` to an address a person of a directory holds, and
-  names the source of a person with its kind, `upstream provider "…"` or `directory "…"`, in place of the bare name, as
-  `beffroi:user:show` does.
-
+  `CreatedByADirectory`, in place of `$provider`; the document of an upstream source is unchanged, and is read back by
+  `StoredUserSource` from the kinds of creator the wiring holds (`CreatorKindInterface`) in place of
+  `UserSource::fromDocument()`. A quoted local part is read unquoted when two addresses are compared
+  (`EmailAddress::unquoted()`, RFC 5322 §3.2.4), in the core and in the blind index of an address: a deployment that
+  holds an address with a quoted local part runs `beffroi:user:reindex` once after upgrading. A confirmation is offered
+  for an address whose verification the source does not hold (`UserSource::holdsTheVerificationOf()`), which a
+  directory never does.
+- `beffroi/core`, **a change of behaviour**: an address a person of a directory or of an upstream provider holds is
+  held by nobody else (decision 0063), and only two local persons share one. `PersonCreation::create()` and
+  `EmailMember` refuse it (`AddressAlreadyHeldException`): an administrator or the console no longer creates a local
+  person with the address of a person an upstream provider created, nor gives it to one.
+- `beffroi/beffroi`: the administration API answers `409 conflict` to an address a person of a directory or of an
+  upstream provider holds, and writes the source of a person as an object, `{"kind": "directory", "name": "Entra ID"}`,
+  `"provider"` for an upstream provider and `"local"` with no name, where it wrote a string: the TUI 0.2.0 or later
+  reads it, and an older TUI refuses the account of a person. `beffroi:user:show` says the source with its kind,
+  `upstream provider "…"` or `directory "…"`, in place of the bare name.
 - `beffroi/core`: every act of the journal and every change of a claim names its author, of one of seven kinds
   (decision 0066): the person, an administrator of the tenant by the subject of their account, a client by its
   identifier, a directory or an upstream provider by the name the deployment declares it under, an unauthenticated

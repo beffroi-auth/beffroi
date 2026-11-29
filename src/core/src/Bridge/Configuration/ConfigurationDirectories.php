@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Beffroi\Core\Bridge\Configuration;
 
 use function array_values;
+use function count;
 use Beffroi\Core\Domain\Author\ADirectory;
+use Beffroi\Core\Domain\Encoding\PlainText;
 use Beffroi\Core\Domain\Identity\Directory;
 use Beffroi\Core\Domain\Identity\EmailDomain;
 use Beffroi\Core\Domain\Tenant\Tenant;
@@ -18,10 +20,10 @@ use function sprintf;
 /**
  * Decision 0063
  *
- * The directories a deployment declares for its tenant, each under its name, read once, when this service is built: a
- * name the author of what a directory writes cannot hold, or a domain that is no name of the DNS, refuses that
- * construction, so that no act a directory authors is ever left without its author. Asked about another tenant, this
- * answers as a tenant no directory pushes to.
+ * The directory a deployment declares for its tenant, one at most, under its name, read once, when this service is
+ * built: a second directory, a name the author of what a directory writes cannot hold, or a domain that is no name of
+ * the DNS refuses that construction, so that no act a directory authors is ever left without its author. Asked about
+ * another tenant, this answers as a tenant no directory pushes to.
  */
 final readonly class ConfigurationDirectories implements DirectoriesInterface
 {
@@ -33,21 +35,23 @@ final readonly class ConfigurationDirectories implements DirectoriesInterface
     /**
      * @param array<array-key, mixed> $definitions by name, each with the list of its domains
      *
-     * @throws InvalidArgumentException when a directory is declared without a name, under a name no author holds, or with a domain that is no name of the DNS
+     * @throws InvalidArgumentException when more than one directory is declared, or one under a name no author holds or with a domain that is no name of the DNS
      */
     public function __construct(
         private string $tenantSlug,
         array $definitions = [],
     ) {
+        if (count($definitions) > 1) {
+            throw new InvalidArgumentException(sprintf(
+                'The tenant "%s" declares %d directories, and a tenant has one at most: the directory of another product replaces it, and its persons move to it with their "sub".',
+                $this->tenantSlug,
+                count($definitions),
+            ));
+        }
         $directories = [];
-        foreach ($definitions as $name => $definition) {
-            if (! is_string($name)) {
-                throw new InvalidArgumentException(sprintf(
-                    'A directory of the tenant "%s" is declared under its name, the key of its entry, and not under the position %d of a list.',
-                    $this->tenantSlug,
-                    $name,
-                ));
-            }
+        foreach ($definitions as $key => $definition) {
+            // PHP turns a key made of digits into an integer: "2024" is a name like any other.
+            $name = (string) $key;
             $directories[$name] = $this->declared($name, $definition);
         }
         $this->directories = $directories;
@@ -64,7 +68,7 @@ final readonly class ConfigurationDirectories implements DirectoriesInterface
     }
 
     /**
-     * The name is held to the rule of the author first, and only then printed in a refusal.
+     * The name is held to the rule of its author first, and only then printed in a refusal.
      *
      * @throws InvalidArgumentException
      */
@@ -74,7 +78,11 @@ final readonly class ConfigurationDirectories implements DirectoriesInterface
             new ADirectory($name);
         } catch (InvalidArgumentException $refusal) {
             throw new InvalidArgumentException(
-                sprintf('A directory of the tenant "%s" is declared under a name that is refused: %s', $this->tenantSlug, $refusal->getMessage()),
+                sprintf(
+                    'A directory of the tenant "%s" is declared under a name that is refused: plain text of at most %d characters, never blank, which its acts name it by.',
+                    $this->tenantSlug,
+                    PlainText::MAX_LENGTH,
+                ),
                 0,
                 $refusal,
             );

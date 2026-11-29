@@ -16,6 +16,7 @@ use Beffroi\Core\Tests\Fixture\Fixtures;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use function sprintf;
 use function str_repeat;
 use Symfony\Component\Uid\Uuid;
 
@@ -33,7 +34,7 @@ final class DirectoryTest extends TestCase
         $directory = new Directory(self::NAME, [new EmailDomain('Acme.Example'), new EmailDomain('acme.test'), new EmailDomain('ACME.EXAMPLE')]);
 
         // Then
-        static::assertEquals([new EmailDomain('acme.example'), new EmailDomain('acme.test')], $directory->domains);
+        static::assertEquals([new EmailDomain('acme.example'), new EmailDomain('acme.test')], $directory->domains->all);
     }
 
     /**
@@ -165,6 +166,32 @@ final class DirectoryTest extends TestCase
 
         // Then
         static::assertEquals(UserSource::directory(self::NAME, ['email', 'given_name', 'phone_number', 'address']), $source);
+    }
+
+    /**
+     * Decision 0063, OIDC Core §5.1
+     */
+    #[Test]
+    #[DataProvider('provideWhatIsNoClaimOfTheProfile')]
+    public function whatIsNoClaimOfTheProfileIsNeitherHeldNorAccepted(string $said): void
+    {
+        // Then
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs(sprintf('The directory "Entra ID" says "%s", which is no claim of the profile.', $said));
+
+        // When
+        new Directory(self::NAME, [])->source([$said => 'what the directory sent']);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideWhatIsNoClaimOfTheProfile(): iterable
+    {
+        yield 'the address, which is held apart' => ['email'];
+        yield 'the subject, which is drawn' => ['sub'];
+        yield 'the verification of an address' => ['email_verified'];
+        yield 'the groups' => ['groups'];
     }
 
     private static function createdBy(UserSource $source): User

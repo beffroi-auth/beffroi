@@ -27,7 +27,7 @@ final readonly class AdministeredPersonCreation
 
     /**
      * @throws UserAlreadyExistsException
-     * @throws AddressAlreadyHeldException when a person of a directory holds the address
+     * @throws AddressAlreadyHeldException when a person of a directory or of an upstream provider holds the address
      * @throws InvalidArgumentException    when the username is empty or longer than 255 characters
      */
     public function create(

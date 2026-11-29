@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace App\Tests\Symfony\Unit\Doctrine\Type;
 
 use App\Doctrine\Type\UserSourceType;
+use Beffroi\Core\Application\Identity\StoredUserSource;
+use Beffroi\Core\Domain\Identity\DirectoryCreatorKind;
+use Beffroi\Core\Domain\Identity\UpstreamCreatorKind;
 use Beffroi\Core\Domain\Identity\UserSource;
 use Doctrine\DBAL\Platforms\SQLitePlatform;
 use PHPUnit\Framework\Attributes\Test;
@@ -16,6 +19,11 @@ use PHPUnit\Framework\TestCase;
 final class UserSourceTypeTest extends TestCase
 {
     private const string DOCUMENT = '{"provider":"https://idp.acme.example/saml","claims":["email","given_name"]}';
+
+    protected function setUp(): void
+    {
+        UserSourceType::resolveWith(new StoredUserSource([new UpstreamCreatorKind(), new DirectoryCreatorKind()]));
+    }
 
     #[Test]
     public function anUpstreamSourceGoesToTheDatabaseAsItsDocument(): void

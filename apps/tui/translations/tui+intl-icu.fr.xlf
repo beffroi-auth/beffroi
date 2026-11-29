@@ -762,6 +762,18 @@ La réponse revient à {redirect_uri}.</target>
         <source>user.source</source>
         <target>Origine</target>
       </trans-unit>
+      <trans-unit id="3eed665a13" resname="user.source.local">
+        <source>user.source.local</source>
+        <target>locale</target>
+      </trans-unit>
+      <trans-unit id="699c490bfe" resname="user.source.provider">
+        <source>user.source.provider</source>
+        <target>fournisseur d'identité</target>
+      </trans-unit>
+      <trans-unit id="2bceff807a" resname="user.source.directory">
+        <source>user.source.directory</source>
+        <target>annuaire</target>
+      </trans-unit>
       <trans-unit id="5d0d346a3e" resname="user.created_at">
         <source>user.created_at</source>
         <target>Créé le</target>

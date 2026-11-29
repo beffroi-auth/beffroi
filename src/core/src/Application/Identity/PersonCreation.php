@@ -17,7 +17,8 @@ use Psr\EventDispatcher\EventDispatcherInterface;
 
 /**
  * A person the host or an administrator of the tenant creates, the creation an act of their account that names its
- * author (decisions 0022 and 0066), local, and never with an address a person of a directory holds (decision 0063). A
+ * author (decisions 0022 and 0066), local, and never with an address a person of a directory or of an upstream provider
+ * holds (decision 0063). A
  * directory creates its people through `DirectoryProvisioning`; an upstream provider through `JustInTimeProvisioning`,
  * whose act is `person.provisioned`.
  */
@@ -34,7 +35,7 @@ final readonly class PersonCreation
      * @param Subject|null $subject the subject an import brings, drawn when none is given
      *
      * @throws UserAlreadyExistsException
-     * @throws AddressAlreadyHeldException when a person of a directory holds the address
+     * @throws AddressAlreadyHeldException when a person of a directory or of an upstream provider holds the address
      * @throws InvalidArgumentException    when the username is empty or longer than 255 characters
      */
     public function create(

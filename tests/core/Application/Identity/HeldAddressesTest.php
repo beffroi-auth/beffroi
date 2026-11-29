@@ -70,6 +70,12 @@ final class HeldAddressesTest extends TestCase
             self::ADDRESS,
             UserSource::local(),
         ];
+        yield 'a local person, an address a person of an upstream provider holds' => [
+            UserSource::upstream('workforce', ['email']),
+            'alice',
+            self::ADDRESS,
+            UserSource::local(),
+        ];
         yield 'an upstream provider, an address a person of a directory holds' => [
             UserSource::directory('Entra ID', ['email']),
             'alice',
@@ -78,24 +84,17 @@ final class HeldAddressesTest extends TestCase
         ];
     }
 
+    /**
+     * Decisions 0063 and 0064
+     */
     #[Test]
-    #[DataProvider('provideSharedAddresses')]
-    public function anAddressNoDirectoryHoldsIsOneALocalPersonMayShare(UserSource $holder): void
+    public function anAddressAnotherLocalPersonHoldsIsOneALocalPersonMayShare(): void
     {
         // Given
-        $this->holding($holder, 'alice', self::ADDRESS);
+        $this->holding(UserSource::local(), 'alice', self::ADDRESS);
 
         // When / Then
         static::assertTrue($this->addresses->mayHold($this->tenant, new EmailAddress(self::ADDRESS), UserSource::local()));
-    }
-
-    /**
-     * @return iterable<string, array{UserSource}>
-     */
-    public static function provideSharedAddresses(): iterable
-    {
-        yield 'a local person' => [UserSource::local()];
-        yield 'a person of an upstream provider' => [UserSource::upstream('workforce', ['email'])];
     }
 
     #[Test]

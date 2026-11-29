@@ -127,14 +127,14 @@ final class UserSourceTest extends TestCase
     }
 
     #[Test]
-    public function aDirectoryUnderANameNoDirectoryIsDeclaredUnderIsRefused(): void
+    public function anUnnamedDirectoryIsRefused(): void
     {
         // Then
         $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessageIsOrContains('A directory is named by the name the deployment declares it under');
+        $this->expectExceptionMessageIs('A directory that created a person is named.');
 
         // When
-        UserSource::directory(' ', []);
+        UserSource::directory('', []);
     }
 
     #[Test]
@@ -192,7 +192,7 @@ final class UserSourceTest extends TestCase
      */
     #[Test]
     #[DataProvider('provideHoldersOfAnAddress')]
-    public function aSourceHoldsTheAddressAloneWhenADirectoryCreatedThePerson(UserSource $source, bool $alone): void
+    public function aSourceHoldsTheAddressAloneUnlessThePersonIsLocal(UserSource $source, bool $alone): void
     {
         // When / Then
         static::assertSame($alone, $source->holdsTheAddressAlone());
@@ -204,7 +204,7 @@ final class UserSourceTest extends TestCase
     public static function provideHoldersOfAnAddress(): iterable
     {
         yield 'a directory' => [UserSource::directory('Entra ID', ['email']), true];
-        yield 'an upstream provider' => [UserSource::upstream('workforce', ['email']), false];
+        yield 'an upstream provider' => [UserSource::upstream('workforce', ['email']), true];
         yield 'the tenant itself' => [UserSource::local(), false];
     }
 
@@ -233,32 +233,6 @@ final class UserSourceTest extends TestCase
     }
 
     #[Test]
-    public function anUpstreamSourceIsReadBackFromTheDocumentItWrote(): void
-    {
-        // Given
-        $source = UserSource::upstream('https://idp.acme.example/saml', ['email', 'given_name']);
-
-        // When
-        $read = UserSource::fromDocument($source->toDocument());
-
-        // Then
-        static::assertEquals($source, $read);
-    }
-
-    #[Test]
-    public function aDirectorySourceIsReadBackFromTheDocumentItWrote(): void
-    {
-        // Given
-        $source = UserSource::directory('Entra ID', ['email', 'given_name']);
-
-        // When
-        $read = UserSource::fromDocument($source->toDocument());
-
-        // Then
-        static::assertEquals($source, $read);
-    }
-
-    #[Test]
     public function aDirectorySourceIsWrittenUnderTheKindOfItsCreator(): void
     {
         // When / Then
@@ -276,84 +250,6 @@ final class UserSourceTest extends TestCase
     {
         // When / Then
         static::assertNull(UserSource::local()->toDocument());
-    }
-
-    #[Test]
-    public function noDocumentReadsBackAsALocalSource(): void
-    {
-        // When / Then
-        static::assertTrue(UserSource::fromDocument(null)->isLocal());
-    }
-
-    /**
-     * @param array<array-key, mixed> $document
-     */
-    #[Test]
-    #[DataProvider('provideDocumentsThisObjectDidNotWrite')]
-    public function aDocumentThisObjectDidNotWriteIsRefused(array $document, string $message): void
-    {
-        // Then
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessageIs($message);
-
-        // When
-        UserSource::fromDocument($document);
-    }
-
-    /**
-     * @return iterable<string, array{array<array-key, mixed>, string}>
-     */
-    public static function provideDocumentsThisObjectDidNotWrite(): iterable
-    {
-        yield 'no provider' => [
-            [
-                'claims' => ['email'],
-            ],
-            'The document of a source names the upstream provider or the directory that created the person, and only one of them.',
-        ];
-        yield 'a provider and a directory' => [
-            [
-                'provider' => 'workforce',
-                'directory' => 'workforce',
-                'claims' => ['email'],
-            ],
-            'The document of a source names the upstream provider or the directory that created the person, and only one of them.',
-        ];
-        yield 'a provider that is not a string' => [
-            [
-                'provider' => 12,
-                'claims' => [],
-            ],
-            'The member "provider" must be a string or absent.',
-        ];
-        yield 'claims that are not a list' => [
-            [
-                'provider' => 'workforce',
-                'claims' => 'email',
-            ],
-            'The member "claims" must be a JSON list.',
-        ];
-        yield 'a claim that is not a name' => [
-            [
-                'provider' => 'workforce',
-                'claims' => [12],
-            ],
-            'The claims the source of a person holds are names.',
-        ];
-    }
-
-    #[Test]
-    public function aDocumentNamingADirectoryUnderANameNoDirectoryIsDeclaredUnderIsRefused(): void
-    {
-        // Then
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessageIsOrContains('A directory is named by the name the deployment declares it under');
-
-        // When
-        UserSource::fromDocument([
-            'directory' => "Entra\u{202E}DI",
-            'claims' => [],
-        ]);
     }
 
     #[Test]

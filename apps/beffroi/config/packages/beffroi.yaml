@@ -170,7 +170,8 @@ beffroi:
         statement_issuers: '%env(json:BEFFROI_REGISTRATION_STATEMENT_ISSUERS)%'
     # The issuers whose assertions the tenant accepts as an authorization (RFC 7523 §2.1).
     trusted_issuers: '%env(json:BEFFROI_TRUSTED_ISSUERS)%'
-    # The directories that push the persons and the groups of the tenant by SCIM, keyed by their name (decision 0063).
+    # The directory that pushes the persons and the groups of the tenant by SCIM, one at most, keyed by its name (decision
+    # 0063).
     directories: '%env(json:BEFFROI_DIRECTORIES)%'
     # How long the acts of the journal and the changes of a claim are kept, in days (issues #454 and #482).
     journal:
