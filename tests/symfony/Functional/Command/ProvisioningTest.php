@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Tests\Symfony\Functional\Command;
 
+use App\Command\UserReindexCommand;
 use function array_map;
 use function explode;
 use App\Tests\Symfony\Functional\MessageHandler\RecordingEventHandler;
+use Beffroi\Core\Domain\Author\TheHost;
 use Beffroi\Core\Bridge\Password\Algorithm\Argon2id;
 use Beffroi\Core\Domain\Credential\PasswordCredential;
 use Beffroi\Core\Domain\Event\PersonCreated;
@@ -404,10 +406,10 @@ final class ProvisioningTest extends ConsoleTestCase
     }
 
     /**
-     * Decision 0022
+     * Decisions 0022 and 0066
      */
     #[Test]
-    public function theCreationOfAUserIsAnActOfTheirsThatNamesNoAdministrator(): void
+    public function theCreationOfAUserIsAnActOfTheirsThatNamesTheHost(): void
     {
         // When
         self::console('beffroi:user:create', [
@@ -417,8 +419,8 @@ final class ProvisioningTest extends ConsoleTestCase
         // Then
         $user = self::service('test.beffroi.users', UserRepositoryInterface::class)
             ->findByUsername(self::tenant(), 'bob') ?? static::fail('The user is not stored.');
-        static::assertSame([[$user->subject->value, null]], array_map(
-            static fn (JournalEntry $act): array => [$act->subject?->value, $act->author?->value],
+        static::assertEquals([[$user->subject->value, new TheHost()]], array_map(
+            static fn (JournalEntry $act): array => [$act->subject?->value, $act->author],
             self::entityManager()->getRepository(JournalEntry::class)->findBy(['act' => PersonCreated::NAME]),
         ));
     }
@@ -565,6 +567,27 @@ final class ProvisioningTest extends ConsoleTestCase
         // Then
         static::assertSame(Command::FAILURE, $tester->getStatusCode());
         static::assertStringContainsString('No person is created or renamed in the tenant', self::flattened($tester));
+    }
+
+    /**
+     * RFC 8265 §3.3.4, RFC 7644 §5: the name a pair the reindex set aside shares leads to nobody, and nobody takes it.
+     */
+    #[Test]
+    public function theUsernameAPairTheReindexSetAsideSharesIsNotTaken(): void
+    {
+        // Given
+        self::personOf01('alice', 'alice');
+        self::personOf01('Alice', 'other-alice');
+        self::console(UserReindexCommand::NAME);
+
+        // When
+        $tester = self::console('beffroi:user:create', [
+            'username' => 'ALICE',
+        ]);
+
+        // Then
+        static::assertSame(Command::FAILURE, $tester->getStatusCode());
+        static::assertStringContainsString('A user named "ALICE" already exists', self::flattened($tester));
     }
 
     #[Test]

@@ -7,6 +7,8 @@ namespace App\Tests\Symfony\Functional\Administration;
 use App\Administration\Controller\UserDescriptionController;
 use function array_map;
 use App\Doctrine\PersonalData\BlindIndexDerivations;
+use Beffroi\Core\Domain\Author\AnAdministrator;
+use Beffroi\Core\Domain\Identity\Subject;
 use Beffroi\Core\Domain\Event\PersonDescribed;
 use Beffroi\Core\Domain\Identity\ClaimChange;
 use Beffroi\Core\Domain\Identity\User;
@@ -52,10 +54,10 @@ final class AdministrationApiDescriptionTest extends AdministrationTestCase
         $this->patch($bob, $token, '{"claims": {"nickname": "Bobby"}}');
 
         // Then
-        static::assertSame(
-            [['nickname', null, 'Bobby', 'alice-subject']],
+        static::assertEquals(
+            [['nickname', null, 'Bobby', new AnAdministrator(new Subject('alice-subject'))]],
             array_map(
-                static fn (ClaimChange $change): array => [$change->claim, $change->was, $change->became, $change->author?->value],
+                static fn (ClaimChange $change): array => [$change->claim, $change->was, $change->became, $change->author],
                 self::service('test.beffroi.changes', ChangesOfAPersonInterface::class)->lastOf(self::personAgain($bob), 10),
             ),
         );
@@ -194,6 +196,29 @@ final class AdministrationApiDescriptionTest extends AdministrationTestCase
         // Then
         static::assertSame(
             [Response::HTTP_BAD_REQUEST, 'invalid_request', 'bob'],
+            [$response->getStatusCode(), self::members($response, ['error'])[0], self::personAgain($bob)->username],
+        );
+    }
+
+    /**
+     * RFC 8265 §3.3.4, RFC 7644 §5
+     */
+    #[Test]
+    public function aRenameIntoTheUsernameAPairTheReindexSetAsideSharesIsAConflict(): void
+    {
+        // Given
+        $bob = self::user('bob', 'bob-subject');
+        self::personOf01('carol', 'carol');
+        self::personOf01('Carol', 'other-carol');
+        self::reindex();
+        $token = $this->administratorToken(self::user('alice'));
+
+        // When
+        $response = $this->patch($bob, $token, '{"username": "carol"}');
+
+        // Then
+        static::assertSame(
+            [Response::HTTP_CONFLICT, 'conflict', 'bob'],
             [$response->getStatusCode(), self::members($response, ['error'])[0], self::personAgain($bob)->username],
         );
     }
