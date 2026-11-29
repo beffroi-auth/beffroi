@@ -94,6 +94,37 @@ final class ClientRegistrationTest extends BrowserTestCase
         );
     }
 
+    /**
+     * RFC 7591 §3.2.1, RFC 7592 §2.2
+     */
+    #[Test]
+    public function aMemberSentAsNullIsAnsweredWhatTheProviderTakesForIt(): void
+    {
+        // Given
+        $this->issue();
+
+        // When
+        $this->register([
+            'redirect_uris' => [self::REDIRECT_URI],
+            'client_name' => null,
+            'grant_types' => null,
+            'scope' => null,
+            'token_endpoint_auth_method' => null,
+        ]);
+
+        // Then
+        $registered = self::json($this->browser->getResponse());
+        static::assertSame(
+            [$registered['client_id'] ?? null, ['authorization_code'], 'openid', 'client_secret_basic'],
+            [
+                $registered['client_name'] ?? null,
+                $registered['grant_types'] ?? null,
+                $registered['scope'] ?? null,
+                $registered['token_endpoint_auth_method'] ?? null,
+            ],
+        );
+    }
+
     #[Test]
     public function aPublicClientIsHandedNoSecret(): void
     {

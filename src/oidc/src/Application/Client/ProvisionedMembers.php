@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace Beffroi\Oidc\Application\Client;
 
 /**
- * @internal what ClientMetadataReader takes for the members a registration leaves out, while it reads it
+ * @internal what ClientMetadataReader takes for the members a registration leaves out, or applies in place of what it
+ *           sends, while it reads it
  */
 final class ProvisionedMembers
 {

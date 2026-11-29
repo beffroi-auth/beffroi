@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Beffroi\Oidc\Domain\Client\Registration;
 
 use function array_diff_key;
+use function array_filter;
 use function array_flip;
 use DateTimeImmutable;
 use Beffroi\Oidc\Domain\Client\ClientRecord;
@@ -30,7 +31,8 @@ final readonly class ClientInformationResponse
     private const int NEVER = 0;
 
     /**
-     * @param array<string, mixed> $provisioned what the provider took for the members the client left out
+     * @param array<string, mixed> $provisioned what the provider takes for the members the client left out, or applies in
+     *                                          place of what it sent
      * @param list<string> $absent the members of the record the provider reads as absent
      */
     public function __construct(
@@ -47,9 +49,10 @@ final readonly class ClientInformationResponse
     }
 
     /**
-     * What the policy wrote, and what the provider took for the members the client left out, are answered with what the
-     * client registered (RFC 7591 §3.2.1), the members of the provider excepted, which a client would send back to
-     * replace itself and be refused (RFC 7592 §2.2), and the members read as absent (RFC 7591 §5).
+     * What the provider applies in place of what the client registered comes first, then what the client registered,
+     * then what the policy wrote (RFC 7591 §3.2.1), the members of the provider excepted, which a client would send back
+     * to replace itself and be refused (RFC 7592 §2.2). A member read as absent (RFC 7591 §5) or sent as null, which is
+     * one left out (RFC 7592 §2.2), is not answered as registered.
      *
      * @return array<string, mixed>
      */
@@ -72,9 +75,12 @@ final readonly class ClientInformationResponse
 
         return (
             $parameters
-            + array_diff_key($this->record->metadata, array_flip($this->absent))
-            + MembersOfTheDeployment::without($this->record->assigned)
             + MembersOfTheDeployment::without($this->provisioned)
+            + array_filter(
+                array_diff_key($this->record->metadata, array_flip($this->absent)),
+                static fn (mixed $value): bool => $value !== null,
+            )
+            + MembersOfTheDeployment::without($this->record->assigned)
         );
     }
 }

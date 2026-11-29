@@ -142,6 +142,93 @@ final class ClientInformationResponseTest extends TestCase
     }
 
     /**
+     * RFC 7591 §3.2.1, RFC 7592 §2.2
+     *
+     * @param array<string, mixed> $assigned
+     * @param array<string, mixed> $provisioned
+     */
+    #[Test]
+    #[DataProvider('provideWhatTheProviderAppliesToAMemberSentAsNull')]
+    public function aMemberSentAsNullIsAnsweredWhatTheProviderAppliesToIt(array $assigned, array $provisioned, mixed $applied): void
+    {
+        // Given
+        $response = new ClientInformationResponse(
+            ClientInformationResponse::INFORMED,
+            self::record(assigned: $assigned, metadata: [
+                'redirect_uris' => ['https://rp.example/cb'],
+                'scope' => null,
+            ]),
+            self::URI,
+            provisioned: $provisioned,
+        );
+
+        // When
+        $parameters = $response->parameters();
+
+        // Then
+        static::assertSame($applied, $parameters['scope'] ?? null);
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>, array<string, mixed>, mixed}>
+     */
+    public static function provideWhatTheProviderAppliesToAMemberSentAsNull(): iterable
+    {
+        yield 'provisioned' => [[], ['scope' => 'openid'], 'openid'];
+
+        yield 'written by the policy' => [['scope' => 'openid profile'], [], 'openid profile'];
+    }
+
+    /**
+     * RFC 7592 §2.2: a member sent as null is a member left out.
+     */
+    #[Test]
+    public function aMemberSentAsNullIsNotAnsweredAsOne(): void
+    {
+        // Given
+        $response = new ClientInformationResponse(
+            ClientInformationResponse::INFORMED,
+            self::record(metadata: [
+                'redirect_uris' => ['https://rp.example/cb'],
+                'logo_uri' => null,
+            ]),
+            self::URI,
+        );
+
+        // When
+        $parameters = $response->parameters();
+
+        // Then
+        static::assertArrayNotHasKey('logo_uri', $parameters);
+    }
+
+    /**
+     * RFC 7591 §3.2.1
+     */
+    #[Test]
+    public function aValueTheProviderSubstitutesIsAnsweredOverTheOneKept(): void
+    {
+        // Given
+        $response = new ClientInformationResponse(
+            ClientInformationResponse::INFORMED,
+            self::record(metadata: [
+                'redirect_uris' => ['https://rp.example/cb'],
+                'tls_client_certificate_bound_access_tokens' => false,
+            ]),
+            self::URI,
+            provisioned: [
+                'tls_client_certificate_bound_access_tokens' => true,
+            ],
+        );
+
+        // When
+        $parameters = $response->parameters();
+
+        // Then
+        static::assertTrue($parameters['tls_client_certificate_bound_access_tokens'] ?? null);
+    }
+
+    /**
      * RFC 7591 §5, RFC 7592 §3
      */
     #[Test]

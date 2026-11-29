@@ -871,6 +871,27 @@ final class ClientMetadataReaderTest extends TestCase
      * RFC 7591 §3.2.1, RFC 8705 §3.4
      */
     #[Test]
+    public function itProvisionsCertificateBoundTokensOverAFalseAMethodThatBindsTheCertificateIsSentWith(): void
+    {
+        // Given
+        $metadata = self::registered([
+            'redirect_uris' => ['https://rp.example/cb'],
+            'token_endpoint_auth_method' => 'tls_client_auth',
+            'tls_client_auth_subject_dn' => 'C=FR,O=Beffroi Test,CN=beffroi mtls client',
+            'tls_client_certificate_bound_access_tokens' => false,
+        ]);
+
+        // When
+        $provisioned = Registrations::reader()->readWithWhatItProvisions('drawn', $metadata)->provisioned;
+
+        // Then
+        static::assertTrue($provisioned['tls_client_certificate_bound_access_tokens'] ?? null);
+    }
+
+    /**
+     * RFC 7591 §3.2.1, RFC 8705 §3.4
+     */
+    #[Test]
     public function itProvisionsNoCertificateBindingTheClientRegistered(): void
     {
         // Given

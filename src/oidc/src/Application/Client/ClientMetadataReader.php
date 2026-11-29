@@ -1562,7 +1562,8 @@ final readonly class ClientMetadataReader
     /**
      * RFC 8705 §3.4
      *
-     * The tokens of a client that authenticates with mutual TLS are bound to its certificate whatever it registered.
+     * The tokens of a client that authenticates with mutual TLS are bound to its certificate whatever it registered, which
+     * is answered in place of a false it sent (RFC 7591 §3.2.1).
      *
      * @throws UnreadableClientMetadataException
      */
@@ -1574,7 +1575,7 @@ final readonly class ClientMetadataReader
     ): bool {
         $option = 'tls_client_certificate_bound_access_tokens';
         $bound = $this->flag($clientId, $option, $metadata);
-        if (! $metadata->has($option) && $method instanceof CertificateBindingMethodInterface) {
+        if (! $bound && $method instanceof CertificateBindingMethodInterface) {
             $provisioned->record($option, true);
         }
         if ($bound && ! CertificateBinding::servedBy($this->methods->clientAuthenticationMethods())) {
