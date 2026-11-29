@@ -9,6 +9,7 @@ use function array_any;
 use function array_diff;
 use function array_filter;
 use function array_find;
+use function array_key_first;
 use function array_keys;
 use function array_map;
 use function array_search;
@@ -345,16 +346,21 @@ final readonly class ClientMetadataReader
      */
     private function presentation(string $clientId, ClientMetadata $metadata, array $redirectUris): ClientPresentation
     {
+        [$name, $names] = $this->variants($clientId, 'client_name', $metadata, function (string $variant) use ($clientId, $metadata): ?string {
+            $name = $this->plainText($clientId, $variant, $metadata, self::MAX_NAME_LENGTH);
+            if ($name === '' && $variant !== 'client_name') {
+                throw new InvalidClientMetadataException(
+                    $variant,
+                    $metadata->sourceOf($variant),
+                    sprintf('The %s option of the client "%s" is a name, and no name is empty.', $variant, $clientId),
+                );
+            }
+
+            return $name;
+        });
+
         return new ClientPresentation(
-            new LanguageTagged(
-                $this->plainText($clientId, 'client_name', $metadata, self::MAX_NAME_LENGTH) ?? $clientId,
-                $this->tagged(
-                    $clientId,
-                    'client_name',
-                    $metadata,
-                    fn (string $tagged): ?string => $this->plainText($clientId, $tagged, $metadata, self::MAX_NAME_LENGTH),
-                ),
-            ),
+            new LanguageTagged($name ?? $clientId, $names),
             $this->pages($clientId, 'client_uri', $metadata, $redirectUris),
             $this->pages($clientId, 'logo_uri', $metadata, $redirectUris),
             $this->pages($clientId, 'policy_uri', $metadata, $redirectUris),
@@ -372,21 +378,22 @@ final readonly class ClientMetadataReader
      */
     private function pages(string $clientId, string $member, ClientMetadata $metadata, array $redirectUris): LanguageTagged
     {
-        return new LanguageTagged(
-            $this->page($clientId, $member, $metadata, $redirectUris),
-            $this->tagged(
-                $clientId,
-                $member,
-                $metadata,
-                fn (string $tagged): ?ClientUri => $this->page($clientId, $tagged, $metadata, $redirectUris),
-            ),
+        [$page, $pages] = $this->variants(
+            $clientId,
+            $member,
+            $metadata,
+            fn (string $variant): ?ClientUri => $this->page($clientId, $variant, $metadata, $redirectUris),
         );
+
+        return new LanguageTagged($page, $pages);
     }
 
     /**
-     * RFC 7591 §2.2
+     * RFC 7591 §2.2, §3.1.1
      *
-     * Each "<member>#<tag>" read as its member is read; a value read as absent is no value in that language.
+     * The member and each "<member>#<tag>", each read as the member is read, counted before any is read. Once a source
+     * that is not the client's own word carries one of them, every one the client sent itself is ignored, whatever its
+     * tag: a client does not translate what a deployment declared or an authority signed.
      *
      * @template T of string|ClientUri
      *
@@ -394,22 +401,37 @@ final readonly class ClientMetadataReader
      *
      * @throws UnreadableClientMetadataException
      *
-     * @return array<string, T> keyed by tag
+     * @return array{T|null, array<string, T>} the value without a tag, then the values keyed by tag
      */
-    private function tagged(string $clientId, string $member, ClientMetadata $metadata, callable $read): array
+    private function variants(string $clientId, string $member, ClientMetadata $metadata, callable $read): array
     {
-        $values = [];
         $tags = [];
-        foreach ($metadata->members() as $name) {
-            $tagged = self::taggedOf($name);
-            if ($tagged === null || $tagged[0] !== $member || ! $metadata->has($name)) {
-                continue;
+        foreach ($metadata->members() as $variant) {
+            $tagged = self::taggedOf($variant);
+            if ($tagged !== null && $tagged[0] === $member && $metadata->has($variant)) {
+                $tags[$variant] = strtolower($tagged[1]);
             }
-            $tag = strtolower($tagged[1]);
-            if (in_array($tag, $tags, true)) {
+        }
+        if (count($tags) > self::MOST_VALUES) {
+            throw new InvalidClientMetadataException(
+                $member,
+                $metadata->sourceOf(array_key_first($tags)),
+                sprintf('The client "%s" registers its %s in %d languages at most.', $clientId, $member, self::MOST_VALUES),
+            );
+        }
+        $vouched = array_any(
+            [$member, ...array_keys($tags)],
+            static fn (string $variant): bool => $metadata->has($variant) && ! $metadata->isSelfAsserted($variant),
+        );
+        $heard = static fn (string $variant): bool => ! $vouched || ! $metadata->isSelfAsserted($variant);
+
+        $values = [];
+        $seen = [];
+        foreach ($tags as $variant => $tag) {
+            if (in_array($tag, $seen, true)) {
                 throw new InvalidClientMetadataException(
-                    $name,
-                    $metadata->sourceOf($name),
+                    $variant,
+                    $metadata->sourceOf($variant),
                     sprintf(
                         'The client "%s" registers its %s in the language "%s" twice, a tag being compared without case (RFC 7591 section 2.2).',
                         $clientId,
@@ -418,21 +440,14 @@ final readonly class ClientMetadataReader
                     ),
                 );
             }
-            $tags[] = $tag;
-            if (count($tags) > self::MOST_VALUES) {
-                throw new InvalidClientMetadataException(
-                    $name,
-                    $metadata->sourceOf($name),
-                    sprintf('The client "%s" registers its %s in %d languages at most.', $clientId, $member, self::MOST_VALUES),
-                );
-            }
-            $value = $read($name);
+            $seen[] = $tag;
+            $value = $heard($variant) ? $read($variant) : null;
             if ($value !== null) {
                 $values[$tag] = $value;
             }
         }
 
-        return $values;
+        return [$heard($member) ? $read($member) : null, $values];
     }
 
     /**
