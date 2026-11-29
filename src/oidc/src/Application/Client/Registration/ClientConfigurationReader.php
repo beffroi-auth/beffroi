@@ -36,7 +36,7 @@ final readonly class ClientConfigurationReader
     {
         $granted = $this->access->grantedConfiguration($tenant, $clientId, $authorizationHeader);
         $endpoint = $this->endpoints->clientConfigurationFor($tenant, $granted->record->clientId);
-        $provisioned = $this->provisionedFor($granted->record);
+        [$provisioned, $absent] = $this->readAgain($granted->record);
         // Last: once the token is renewed, nothing but the answer that carries it may fail.
         $token = $this->renewal?->renew($granted->record, $granted->presentedDigest);
 
@@ -46,25 +46,32 @@ final readonly class ClientConfigurationReader
             $endpoint,
             registrationAccessToken: $token,
             provisioned: $provisioned,
+            absent: $absent,
         );
     }
 
     /**
-     * RFC 7592 §3
+     * RFC 7592 §3, RFC 7591 §5
      *
-     * A row the reader refuses now serves as no client, and is answered as it is kept.
+     * What the provider takes for the members the row leaves out, and the pages of the row it reads as absent, which the
+     * row keeps until the client replaces itself. A row the reader refuses now serves as no client, and is answered as it
+     * is kept.
      *
-     * @return array<string, mixed>
+     * @return array{array<string, mixed>, list<string>}
      */
-    private function provisionedFor(ClientRecord $record): array
+    private function readAgain(ClientRecord $record): array
     {
         if ($this->reader === null) {
-            return [];
+            return [[], []];
         }
+        $registered = $record->asRegistered();
         try {
-            return $this->reader->readWithWhatItProvisions($record->clientId, $record->asRegistered(), $record->secret !== null)->provisioned;
+            return [
+                $this->reader->readWithWhatItProvisions($record->clientId, $registered, $record->secret !== null)->provisioned,
+                $this->reader->unshownPagesIn($record->clientId, $registered),
+            ];
         } catch (UnreadableClientMetadataException) {
-            return [];
+            return [[], []];
         }
     }
 }

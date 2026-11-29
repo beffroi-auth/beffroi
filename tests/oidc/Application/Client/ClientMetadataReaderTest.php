@@ -7,6 +7,7 @@ namespace Beffroi\Oidc\Tests\Application\Client;
 use Beffroi\Core\Tests\Fixture\TextsThatAreNotPlain;
 use Beffroi\Core\Tests\Fixture\RsaModuli;
 use Beffroi\Core\Bridge\JwtLibrary\JoseContentEncryptionAlgorithms;
+use Beffroi\Core\Bridge\JwtLibrary\JoseSignatureAlgorithms;
 use Beffroi\Core\Tests\Fixture\A128CbcHs256;
 use Beffroi\Core\Tests\Fixture\Algorithms;
 use Beffroi\Oidc\Domain\Client\ResponseFormat;
@@ -652,8 +653,11 @@ final class ClientMetadataReaderTest extends TestCase
         static::assertSame(
             [
                 'application_type' => 'web',
+                'authorization_signed_response_alg' => 'RS256',
                 'client_name' => 'drawn',
                 'grant_types' => ['authorization_code'],
+                'id_token_signed_response_alg' => 'RS256',
+                'response_types' => ['code'],
                 'scope' => 'openid',
                 'subject_type' => 'public',
                 'token_endpoint_auth_method' => 'client_secret_basic',
@@ -672,8 +676,11 @@ final class ClientMetadataReaderTest extends TestCase
         $metadata = self::registered([
             'redirect_uris' => ['https://rp.example/cb'],
             'application_type' => 'web',
+            'authorization_signed_response_alg' => 'PS256',
             'client_name' => 'Invoice reader',
             'grant_types' => ['authorization_code'],
+            'id_token_signed_response_alg' => 'PS256',
+            'response_types' => ['code'],
             'scope' => 'openid profile',
             'subject_type' => 'public',
             'token_endpoint_auth_method' => 'client_secret_post',
@@ -708,10 +715,41 @@ final class ClientMetadataReaderTest extends TestCase
     }
 
     /**
-     * RFC 7591 §3.2.1, RFC 7592 §2.2
+     * RFC 7591 §3.2.1, OIDC Registration §2, JARM §3
      */
     #[Test]
-    public function itProvisionsNoAlgorithmTheClientLeftUnnamed(): void
+    #[DataProvider('provideDocumentsSignedByDefault')]
+    public function itProvisionsTheAlgorithmItSignsADocumentWithByDefault(string $member): void
+    {
+        // Given
+        $reader = Registrations::reader(algorithms: new JoseSignatureAlgorithms([Algorithms::es256(), Algorithms::rs256()]));
+        $metadata = self::registered([
+            'redirect_uris' => ['https://rp.example/cb'],
+        ]);
+
+        // When
+        $provisioned = $reader->readWithWhatItProvisions('drawn', $metadata, true)->provisioned;
+
+        // Then
+        static::assertSame('ES256', $provisioned[$member] ?? null);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideDocumentsSignedByDefault(): iterable
+    {
+        yield 'an ID token' => ['id_token_signed_response_alg'];
+
+        yield 'an authorization response' => ['authorization_signed_response_alg'];
+    }
+
+    /**
+     * RFC 7591 §3.2.1, RFC 9701 §6, OIDC Registration §2
+     */
+    #[Test]
+    #[DataProvider('provideDocumentsSignedWithNoFixedAlgorithm')]
+    public function itProvisionsNoAlgorithmForADocumentWithoutAFixedOne(string $member): void
     {
         // Given
         $metadata = self::registered([
@@ -722,7 +760,96 @@ final class ClientMetadataReaderTest extends TestCase
         $provisioned = Registrations::reader()->readWithWhatItProvisions('drawn', $metadata, true)->provisioned;
 
         // Then
-        static::assertArrayNotHasKey('id_token_signed_response_alg', $provisioned);
+        static::assertArrayNotHasKey($member, $provisioned);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideDocumentsSignedWithNoFixedAlgorithm(): iterable
+    {
+        yield 'an introspection response, signed under a key the tenant holds when it is signed' => ['introspection_signed_response_alg'];
+
+        yield 'a UserInfo response, unsigned' => ['userinfo_signed_response_alg'];
+    }
+
+    /**
+     * RFC 7591 §2, OIDC Registration §2
+     */
+    #[Test]
+    public function itProvisionsNoResponseTypeForAClientTheUserIsNeverSentBackTo(): void
+    {
+        // Given
+        $metadata = self::registered([
+            'grant_types' => ['client_credentials'],
+        ]);
+
+        // When
+        $provisioned = Registrations::reader(Grants::servedWithClientCredentials())->readWithWhatItProvisions('drawn', $metadata, true)->provisioned;
+
+        // Then
+        static::assertArrayNotHasKey('response_types', $provisioned);
+    }
+
+    /**
+     * RFC 7591 §3.2.1, RFC 8705 §3.4
+     *
+     * @param array<string, mixed> $members
+     */
+    #[Test]
+    #[DataProvider('provideMethodsThatBindTheCertificate')]
+    public function itProvisionsCertificateBoundTokensForAMethodThatBindsTheCertificate(array $members): void
+    {
+        // Given
+        $metadata = self::registered(
+            $members
+            + [
+                'redirect_uris' => ['https://rp.example/cb'],
+            ],
+        );
+
+        // When
+        $provisioned = Registrations::reader()->readWithWhatItProvisions('drawn', $metadata)->provisioned;
+
+        // Then
+        static::assertTrue($provisioned['tls_client_certificate_bound_access_tokens'] ?? null);
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>}>
+     */
+    public static function provideMethodsThatBindTheCertificate(): iterable
+    {
+        yield 'tls_client_auth' => [[
+            'token_endpoint_auth_method' => 'tls_client_auth',
+            'tls_client_auth_subject_dn' => 'C=FR,O=Beffroi Test,CN=beffroi mtls client',
+        ]];
+
+        yield 'self_signed_tls_client_auth' => [[
+            'token_endpoint_auth_method' => 'self_signed_tls_client_auth',
+            'jwks_uri' => 'https://rp.example/jwks.json',
+        ]];
+    }
+
+    /**
+     * RFC 7591 §3.2.1, RFC 8705 §3.4
+     */
+    #[Test]
+    public function itProvisionsNoCertificateBindingTheClientRegistered(): void
+    {
+        // Given
+        $metadata = self::registered([
+            'redirect_uris' => ['https://rp.example/cb'],
+            'token_endpoint_auth_method' => 'tls_client_auth',
+            'tls_client_auth_subject_dn' => 'C=FR,O=Beffroi Test,CN=beffroi mtls client',
+            'tls_client_certificate_bound_access_tokens' => true,
+        ]);
+
+        // When
+        $provisioned = Registrations::reader()->readWithWhatItProvisions('drawn', $metadata)->provisioned;
+
+        // Then
+        static::assertArrayNotHasKey('tls_client_certificate_bound_access_tokens', $provisioned);
     }
 
     /**

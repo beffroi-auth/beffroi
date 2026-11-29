@@ -142,6 +142,30 @@ final class ClientInformationResponseTest extends TestCase
     }
 
     /**
+     * RFC 7591 §5, RFC 7592 §3
+     */
+    #[Test]
+    public function aMemberReadAsAbsentIsNotAnswered(): void
+    {
+        // Given
+        $response = new ClientInformationResponse(
+            ClientInformationResponse::INFORMED,
+            self::record(metadata: [
+                'redirect_uris' => ['https://rp.example/cb'],
+                'client_uri' => 'https://elsewhere.example/',
+            ]),
+            self::URI,
+            absent: ['client_uri'],
+        );
+
+        // When
+        $parameters = $response->parameters();
+
+        // Then
+        static::assertArrayNotHasKey('client_uri', $parameters);
+    }
+
+    /**
      * RFC 7592 §2.2, Decision 0043
      *
      * @param array<string, mixed> $assigned
@@ -174,14 +198,15 @@ final class ClientInformationResponseTest extends TestCase
     /**
      * @param array<string, mixed> $assigned
      * @param array<string, mixed>|null $granted
+     * @param array<string, mixed>|null $metadata
      */
-    private static function record(?ClientSecretInterface $secret = null, array $assigned = [], ?array $granted = null): ClientRecord
+    private static function record(?ClientSecretInterface $secret = null, array $assigned = [], ?array $granted = null, ?array $metadata = null): ClientRecord
     {
         return new ClientRecord(
             Uuid::v7(),
             Fixtures::tenant(),
             'drawn-identifier',
-            [
+            $metadata ?? [
                 'redirect_uris' => ['https://rp.example/cb'],
             ],
             $assigned,

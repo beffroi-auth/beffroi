@@ -148,6 +148,7 @@ final class ClientConfigurationTest extends BrowserTestCase
     public function aClientThatSendsBackWhatItWasAnsweredIsRegisteredTheSame(): void
     {
         // Given
+        self::signingKey();
         $sentBack = $this->registered;
         unset(
             $sentBack['registration_access_token'],

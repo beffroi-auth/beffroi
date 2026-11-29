@@ -36,6 +36,7 @@ use Beffroi\Oidc\Domain\Client\ApplicationType\ApplicationTypes;
 use Beffroi\Oidc\Domain\Client\AssertionMethodInterface;
 use Beffroi\Oidc\Domain\Client\Certificate\CertificateIdentities;
 use Beffroi\Oidc\Domain\Client\Certificate\CertificateIdentityInterface;
+use Beffroi\Oidc\Domain\Client\CertificateBindingMethodInterface;
 use Beffroi\Oidc\Domain\Client\ClientAuthenticationMethodInterface;
 use Beffroi\Oidc\Domain\Client\ClientJwks;
 use Beffroi\Oidc\Domain\Client\ClientPresentation;
@@ -79,6 +80,7 @@ use Beffroi\Oidc\Port\ServedAuthorizationDetailTypesInterface;
 use Beffroi\Oidc\Port\ServedDeliveryModesInterface;
 use Beffroi\Oidc\Port\ServedGrantsInterface;
 use Beffroi\Oidc\Port\AssignedSubjectTypesInterface;
+use Closure;
 use function implode;
 use function in_array;
 use function is_array;
@@ -237,6 +239,9 @@ final readonly class ClientMetadataReader
     /**
      * RFC 7591 §3.2.1, RFC 7592 §3
      *
+     * A boolean left out that the provider takes as false is not provisioned: the specification of each reads an omitted
+     * one as false.
+     *
      * @throws UnreadableClientMetadataException
      */
     public function readWithWhatItProvisions(string $clientId, ClientMetadata $metadata, bool $secretIsHeld = false): ProvisionedRegistration
@@ -261,25 +266,26 @@ final readonly class ClientMetadataReader
             $redirectUris,
             $method,
             $tokenExchange,
-            $this->responseTypes($clientId, $metadata),
+            $this->responseTypes($clientId, $metadata, $grantTypes, $provisioned),
         );
 
         $idToken = ResponseFormat::signed(
-            $this->algorithm($clientId, 'id_token_signed_response_alg', $metadata),
+            $this->algorithm($clientId, 'id_token_signed_response_alg', $metadata, $provisioned),
             $this->encryption($clientId, 'id_token', $metadata, $provisioned),
         );
         $authorizationResponse = ResponseFormat::signed(
-            $this->algorithm($clientId, 'authorization_signed_response_alg', $metadata),
+            $this->algorithm($clientId, 'authorization_signed_response_alg', $metadata, $provisioned),
             $this->encryption($clientId, 'authorization', $metadata, $provisioned),
         );
         $userInfoEncryption = $this->encryption($clientId, 'userinfo', $metadata, $provisioned);
         $userInfo = $metadata->has('userinfo_signed_response_alg')
-            ? ResponseFormat::signed($this->algorithm($clientId, 'userinfo_signed_response_alg', $metadata), $userInfoEncryption)
+            ? ResponseFormat::signed($this->algorithm($clientId, 'userinfo_signed_response_alg', $metadata, $provisioned), $userInfoEncryption)
             : ResponseFormat::unsigned($userInfoEncryption);
-        // Unnamed, the algorithm is one the tenant holds, chosen when the response is signed (IntrospectionResponseIssuer).
+        // Unnamed, the algorithm is chosen when the response is signed among the keys the tenant holds, RS256 when it holds
+        // one and the first it holds otherwise (IntrospectionResponseIssuer): no fixed value is provisioned for it.
         $introspectionResponse = ResponseFormat::signed(
             $metadata->has('introspection_signed_response_alg')
-                ? $this->algorithm($clientId, 'introspection_signed_response_alg', $metadata)
+                ? $this->algorithm($clientId, 'introspection_signed_response_alg', $metadata, $provisioned)
                 : null,
             $this->encryption($clientId, 'introspection', $metadata, $provisioned),
         );
@@ -324,7 +330,7 @@ final readonly class ClientMetadataReader
                 $tokenExchange,
                 $this->mayAct($clientId, $metadata),
                 $this->authorizationDetailsTypes($clientId, $metadata),
-                $this->certificateBoundTokens($clientId, $metadata),
+                $this->certificateBoundTokens($clientId, $metadata, $method, $provisioned),
                 $this->subjectType($clientId, $metadata, $provisioned),
                 $this->clientUri($clientId, 'sector_identifier_uri', $metadata),
                 $this->initiateLoginUri($clientId, $metadata),
@@ -337,7 +343,7 @@ final readonly class ClientMetadataReader
                 $this->defaultMaxAge($clientId, $metadata),
                 $this->defaultAcrValues($clientId, $metadata),
                 $metadata->has('backchannel_authentication_request_signing_alg')
-                    ? $this->algorithm($clientId, 'backchannel_authentication_request_signing_alg', $metadata)
+                    ? $this->algorithm($clientId, 'backchannel_authentication_request_signing_alg', $metadata, $provisioned)
                     : null,
             );
         } catch (InvalidArgumentException $exception) {
@@ -588,9 +594,13 @@ final readonly class ClientMetadataReader
     }
 
     /**
+     * RFC 7591 §2: left out, the response type is code, for a client the user is sent back to.
+     *
+     * @param list<GrantTypeName> $grantTypes
+     *
      * @return list<string>
      */
-    private function responseTypes(string $clientId, ClientMetadata $metadata): array
+    private function responseTypes(string $clientId, ClientMetadata $metadata, array $grantTypes, ProvisionedMembers $provisioned): array
     {
         $registered = $this->stringList($clientId, 'response_types', $metadata);
         foreach ($registered as $name) {
@@ -598,8 +608,32 @@ final readonly class ClientMetadataReader
                 throw $this->oneOf($clientId, 'response_types', $metadata, [ResponseTypeNames::CODE]);
             }
         }
+        if (! $metadata->has('response_types') && $this->sendingTheUserBack($grantTypes) !== null) {
+            $provisioned->record('response_types', [ResponseTypeNames::CODE]);
+        }
 
         return $registered;
+    }
+
+    /**
+     * @param list<GrantTypeName> $registered
+     */
+    private function sendingTheUserBack(array $registered): ?GrantTypeName
+    {
+        return array_find($this->grants->sendingTheUserToTheClient(), self::among($registered));
+    }
+
+    /**
+     * @param list<GrantTypeName> $registered
+     *
+     * @return Closure(GrantTypeName): bool
+     */
+    private static function among(array $registered): Closure
+    {
+        return static fn (GrantTypeName $grantType): bool => array_any(
+            $registered,
+            static fn (GrantTypeName $one): bool => $one->equals($grantType),
+        );
     }
 
     /**
@@ -674,14 +708,19 @@ final readonly class ClientMetadataReader
     }
 
     /**
-     * An algorithm left unnamed is the deployment's to hold a key for, never the client's: it is not provisioned, which a
-     * replacement would send back as the client's own (RegistrationSignedWithHeldKeys).
+     * RFC 7591 §3.2.1
+     *
+     * An algorithm left unnamed is the default one, provisioned: a replacement that sends it back keeps it as the client's
+     * own (RFC 7592 §2.2).
      */
-    private function algorithm(string $clientId, string $option, ClientMetadata $metadata): SignatureAlgorithmInterface
+    private function algorithm(string $clientId, string $option, ClientMetadata $metadata, ProvisionedMembers $provisioned): SignatureAlgorithmInterface
     {
         $name = $this->text($clientId, $option, $metadata);
         if ($name === null) {
-            return $this->algorithms->defaultAlgorithm();
+            $default = $this->algorithms->defaultAlgorithm();
+            $provisioned->record($option, $default->name());
+
+            return $default;
         }
         try {
             return $this->algorithms->named($name);
@@ -968,10 +1007,7 @@ final readonly class ClientMetadataReader
             $registered[] = $grantType;
         }
 
-        $isRegistered = static fn (GrantTypeName $grantType): bool => array_any(
-            $registered,
-            static fn (GrantTypeName $one): bool => $one->equals($grantType),
-        );
+        $isRegistered = self::among($registered);
         $spends = array_find($this->grants->spendingRefreshTokens(), $isRegistered);
         if ($spends !== null && ! array_any($this->grants->issuingRefreshTokens(), $isRegistered)) {
             throw new InvalidClientMetadataException(
@@ -1010,11 +1046,8 @@ final readonly class ClientMetadataReader
             // A client that registers no grant is refused by the registration itself.
             return;
         }
-        $isRegistered = static fn (GrantTypeName $grantType): bool => array_any(
-            $registered,
-            static fn (GrantTypeName $one): bool => $one->equals($grantType),
-        );
-        $sendsTheUser = array_find($this->grants->sendingTheUserToTheClient(), $isRegistered);
+        $isRegistered = self::among($registered);
+        $sendsTheUser = $this->sendingTheUserBack($registered);
         if ($sendsTheUser !== null && $redirectUris === []) {
             throw new InvalidRedirectUriException(
                 'redirect_uris',
@@ -1525,12 +1558,21 @@ final readonly class ClientMetadataReader
     /**
      * RFC 8705 §3.4
      *
+     * The tokens of a client that authenticates with mutual TLS are bound to its certificate whatever it registered.
+     *
      * @throws UnreadableClientMetadataException
      */
-    private function certificateBoundTokens(string $clientId, ClientMetadata $metadata): bool
-    {
+    private function certificateBoundTokens(
+        string $clientId,
+        ClientMetadata $metadata,
+        ClientAuthenticationMethodInterface $method,
+        ProvisionedMembers $provisioned,
+    ): bool {
         $option = 'tls_client_certificate_bound_access_tokens';
         $bound = $this->flag($clientId, $option, $metadata);
+        if (! $metadata->has($option) && $method instanceof CertificateBindingMethodInterface) {
+            $provisioned->record($option, true);
+        }
         if ($bound && ! CertificateBinding::servedBy($this->methods->clientAuthenticationMethods())) {
             throw new InvalidClientMetadataException(
                 $option,

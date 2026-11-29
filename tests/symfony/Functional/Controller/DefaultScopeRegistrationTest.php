@@ -77,6 +77,7 @@ final class DefaultScopeRegistrationTest extends BrowserTestCase
     public function aClientThatSendsBackWhatItWasAnsweredKeepsTheScopesTheTenantWrote(): void
     {
         // Given
+        self::signingKey();
         $registered = $this->register([]);
 
         // When

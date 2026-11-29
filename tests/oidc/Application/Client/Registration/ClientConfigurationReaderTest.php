@@ -107,6 +107,44 @@ final class ClientConfigurationReaderTest extends TestCase
         static::assertSame([], $response->provisioned);
     }
 
+    /**
+     * RFC 7591 §5, RFC 7592 §3
+     */
+    #[Test]
+    public function aReadAnswersNoPageTheClientRegisteredItselfOffTheHostsOfItsRedirectUris(): void
+    {
+        // Given
+        $this->keep([
+            'redirect_uris' => ['https://rp.example/cb'],
+            'client_uri' => 'https://elsewhere.example/',
+        ]);
+
+        // When
+        $response = $this->read('Bearer ' . self::TOKEN, reader: Registrations::reader());
+
+        // Then
+        static::assertArrayNotHasKey('client_uri', $response->parameters());
+    }
+
+    /**
+     * RFC 7591 §5
+     */
+    #[Test]
+    public function aPageAReadLeavesOutStaysInTheRow(): void
+    {
+        // Given
+        $this->keep([
+            'redirect_uris' => ['https://rp.example/cb'],
+            'client_uri' => 'https://elsewhere.example/',
+        ]);
+
+        // When
+        $this->read('Bearer ' . self::TOKEN, reader: Registrations::reader());
+
+        // Then
+        static::assertSame('https://elsewhere.example/', $this->clients->findRecord($this->tenant, self::CLIENT_ID)?->metadata['client_uri'] ?? null);
+    }
+
     #[Test]
     public function aClientIsNeverAnsweredItsSecretAgain(): void
     {

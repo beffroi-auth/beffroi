@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Beffroi\Oidc\Domain\Client\Registration;
 
+use function array_diff_key;
+use function array_flip;
 use DateTimeImmutable;
 use Beffroi\Oidc\Domain\Client\ClientRecord;
 use Beffroi\Oidc\Domain\Client\Metadata\MembersOfTheDeployment;
@@ -29,6 +31,7 @@ final readonly class ClientInformationResponse
 
     /**
      * @param array<string, mixed> $provisioned what the provider took for the members the client left out
+     * @param list<string> $absent the members of the record the provider reads as absent
      */
     public function __construct(
         public int $statusCode,
@@ -39,13 +42,14 @@ final readonly class ClientInformationResponse
         #[SensitiveParameter]
         public ?string $registrationAccessToken = null,
         public array $provisioned = [],
+        public array $absent = [],
     ) {
     }
 
     /**
      * What the policy wrote, and what the provider took for the members the client left out, are answered with what the
      * client registered (RFC 7591 §3.2.1), the members of the provider excepted, which a client would send back to
-     * replace itself and be refused (RFC 7592 §2.2).
+     * replace itself and be refused (RFC 7592 §2.2), and the members read as absent (RFC 7591 §5).
      *
      * @return array<string, mixed>
      */
@@ -68,7 +72,7 @@ final readonly class ClientInformationResponse
 
         return (
             $parameters
-            + $this->record->metadata
+            + array_diff_key($this->record->metadata, array_flip($this->absent))
             + MembersOfTheDeployment::without($this->record->assigned)
             + MembersOfTheDeployment::without($this->provisioned)
         );
