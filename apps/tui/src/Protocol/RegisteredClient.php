@@ -38,8 +38,8 @@ final readonly class RegisteredClient
                     $method ?? 'its default',
                 ));
             }
-            if ($document->strings('redirect_uris') !== [$request->redirectUri]) {
-                throw new RejectedAnswerException('The provider registered other redirect URIs than the one of this program.');
+            if ($document->strings('redirect_uris') !== $request->redirectUris) {
+                throw new RejectedAnswerException('The provider registered other redirect URIs than those of this program.');
             }
             if (! $document->isTrue('require_pushed_authorization_requests')) {
                 throw new RejectedAnswerException('The provider registered the client without holding it to pushed requests (RFC 9126 §6).');

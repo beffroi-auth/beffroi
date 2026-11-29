@@ -6,6 +6,7 @@ namespace Beffroi\Tui\Tests\SignIn;
 
 use Amp\ByteStream\StreamException;
 use Amp\Future;
+use Amp\Socket\ResourceServerSocketFactory;
 use Amp\Socket\Socket;
 use Amp\TimeoutCancellation;
 use function Amp\async;
@@ -15,19 +16,24 @@ use function Amp\Socket\listen;
 use Beffroi\Tui\Protocol\AuthorizationResponse;
 use Beffroi\Tui\SignIn\CannotListenException;
 use Beffroi\Tui\SignIn\LoopbackListener;
+use Beffroi\Tui\Tests\Fixture\LoopbackInterfaces;
 use function explode;
+use function implode;
+use function parse_url;
+use const PHP_URL_PORT;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use function sprintf;
 
 /**
- * RFC 8252 §7.3 and §8.3: the response comes back to the loopback interface, at the path the client registered,
- * and the listener waits for the response to the request and for nothing else.
+ * RFC 8252 §7.3 and §8.3: the response comes back to the loopback interface, at a port the system hands the sign-in
+ * and at the path the client registered, and the listener waits for the response to the request and for nothing
+ * else.
  */
 final class LoopbackListenerTest extends TestCase
 {
-    private const string CALLBACK = 'http://127.0.0.1:0/callback';
+    private const string CALLBACK = 'http://127.0.0.1/callback';
 
     private const string STATE = 'drawn-state';
 
@@ -42,7 +48,7 @@ final class LoopbackListenerTest extends TestCase
 
     protected function setUp(): void
     {
-        $listener = LoopbackListener::on(self::CALLBACK, '<p>back</p>');
+        $listener = LoopbackListener::on([self::CALLBACK], '<p>back</p>', new ResourceServerSocketFactory());
         $this->listener = $listener;
         $this->redirection = async(static fn (): string => $listener->awaitRedirection(
             static fn (string $query): bool => AuthorizationResponse::carriesState($query, self::STATE),
@@ -136,47 +142,133 @@ final class LoopbackListenerTest extends TestCase
     }
 
     /**
-     * RFC 8252 §7.3 and §8.3: the loopback interface by its IP literal, over HTTP, with a port.
+     * RFC 8252 §7.3
      */
     #[Test]
-    #[DataProvider('provideAddressesThatAreNotTheLoopbackInterface')]
-    public function anAddressThatIsNotTheLoopbackInterfaceIsNotListenedOn(string $redirectUri): void
+    public function theRedirectUriIsTheRegisteredOneAtThePortTheSystemHandedOver(): void
     {
-        // Then
-        $this->expectException(CannotListenException::class);
-
-        // When
-        LoopbackListener::on($redirectUri, '');
+        // When / Then
+        static::assertMatchesRegularExpression('#^http://127\.0\.0\.1:[1-9][0-9]*/callback$#D', $this->listener->redirectUri);
     }
 
     /**
-     * @return iterable<string, array{string}>
+     * RFC 8252 §7.3
      */
-    public static function provideAddressesThatAreNotTheLoopbackInterface(): iterable
-    {
-        yield 'a name' => ['http://localhost:47613/callback'];
-        yield 'HTTPS' => ['https://127.0.0.1:47613/callback'];
-        yield 'no port' => ['http://127.0.0.1/callback'];
-        yield 'another address' => ['http://192.0.2.1:47613/callback'];
-    }
-
     #[Test]
-    public function aPortSomethingElseHoldsIsNotListenedOn(): void
+    public function thePortARedirectUriNamesIsNotTheOneListenedOn(): void
     {
         // Given
         $taken = listen('127.0.0.1:0');
         $port = (int) explode(':', $taken->getAddress()->toString())[1];
 
+        // When
+        $listener = LoopbackListener::on([sprintf('http://127.0.0.1:%d/callback', $port)], '', new ResourceServerSocketFactory());
+
+        // Then
+        $listener->close();
+        $taken->close();
+        static::assertNotSame($port, parse_url($listener->redirectUri, PHP_URL_PORT));
+    }
+
+    /**
+     * RFC 8252 §7.3
+     *
+     * @param non-empty-list<string> $registered
+     * @param list<string> $hosts
+     * @param non-empty-string $expected
+     */
+    #[Test]
+    #[DataProvider('provideLoopbackInterfaces')]
+    public function theFirstRegisteredAddressTheMachineHasIsListenedOn(array $registered, array $hosts, string $expected): void
+    {
+        // When
+        $listener = LoopbackListener::on($registered, '', new LoopbackInterfaces($hosts));
+
+        // Then
+        $listener->close();
+        static::assertStringStartsWith($expected, $listener->redirectUri);
+    }
+
+    /**
+     * @return iterable<string, array{non-empty-list<string>, list<string>, non-empty-string}>
+     */
+    public static function provideLoopbackInterfaces(): iterable
+    {
+        yield 'both there' => [['http://127.0.0.1/callback', 'http://[::1]/callback'], ['127.0.0.1', '[::1]'], 'http://127.0.0.1:'];
+        yield 'the first one missing' => [['http://[::1]/callback', 'http://127.0.0.1/callback'], ['127.0.0.1'], 'http://127.0.0.1:'];
+    }
+
+    #[Test]
+    public function aMachineWhoseLoopbackInterfaceHasNoneOfTheAddressesIsNotListenedOn(): void
+    {
         // Then
         $this->expectException(CannotListenException::class);
+        $this->expectExceptionMessageIsOrContains('Nothing can listen on the loopback interface of this machine: 127.0.0.1, Could not create server');
 
         // When
-        LoopbackListener::on(sprintf('http://127.0.0.1:%d/callback', $port), '');
+        LoopbackListener::on(['http://127.0.0.1/callback', 'http://[::1]/callback'], '', new LoopbackInterfaces([]));
+    }
+
+    /**
+     * RFC 8252 §7.3 and §8.3: the loopback interface by its IP literal, over HTTP.
+     *
+     * @param non-empty-list<string> $redirectUris
+     */
+    #[Test]
+    #[DataProvider('provideAddressesThatAreNotTheLoopbackInterface')]
+    public function anAddressThatIsNotTheLoopbackInterfaceIsNotListenedOn(array $redirectUris): void
+    {
+        // Given
+        $interfaces = new LoopbackInterfaces(['127.0.0.1', '[::1]']);
+
+        // When
+        try {
+            LoopbackListener::on($redirectUris, '', $interfaces);
+            static::fail('An address that is not the loopback interface was listened on.');
+        } catch (CannotListenException) {
+        }
+
+        // Then
+        static::assertSame([], $interfaces->opened);
+    }
+
+    /**
+     * @return iterable<string, array{non-empty-list<string>}>
+     */
+    public static function provideAddressesThatAreNotTheLoopbackInterface(): iterable
+    {
+        yield 'a name' => [['http://localhost:47613/callback']];
+        yield 'HTTPS' => [['https://127.0.0.1:47613/callback']];
+        yield 'another address' => [['http://192.0.2.1:47613/callback']];
+        yield 'a name after the literal' => [['http://127.0.0.1/callback', 'http://localhost/callback']];
+    }
+
+    /**
+     * RFC 8252 §7.3
+     */
+    #[Test]
+    public function aClientRegistersOnePathOnEachLoopbackLiteral(): void
+    {
+        // When
+        $redirectUris = LoopbackListener::redirectUrisToRegister();
+
+        // Then
+        static::assertMatchesRegularExpression('#^http://127\.0\.0\.1(/callback/[A-Za-z0-9_-]{43})\nhttp://\[::1\]\1$#D', implode("\n", $redirectUris));
+    }
+
+    /**
+     * RFC 8252 §8.10
+     */
+    #[Test]
+    public function eachRegistrationDrawsItsOwnPath(): void
+    {
+        // When / Then
+        static::assertNotSame(LoopbackListener::redirectUrisToRegister(), LoopbackListener::redirectUrisToRegister());
     }
 
     private function connect(): Socket
     {
-        return connect(sprintf('127.0.0.1:%d', $this->listener->port()));
+        return connect(sprintf('127.0.0.1:%d', (int) parse_url($this->listener->redirectUri, PHP_URL_PORT)));
     }
 
     private function browse(string $request): string

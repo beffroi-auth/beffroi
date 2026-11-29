@@ -27,8 +27,9 @@ Every sign-in is held to the client side of FAPI 2.0 Security Profile §5.3.3:
   PKCE S256 challenge, a state and a nonce drawn for it, `prompt=login`, the `acr` `phr` as an essential claim, and
   the administration API of the instance as its `resource` (RFC 8707 §2);
 - the browser of the machine signs the administrator in at the provider, and comes back to the loopback interface,
-  `http://127.0.0.1:<port>/callback`, at the port the client registered (RFC 8252 §7.3), where only the response
-  carrying the state of the request is taken;
+  `http://127.0.0.1:<port>/callback/<path>`, or `http://[::1]:<port>/callback/<path>` on a machine without the IPv4
+  loopback, at a port the system hands this sign-in (RFC 8252 §7.3), where only the response carrying the state of
+  the request is taken; the request and the exchange of the code name that address and that port;
 - the response is read issuer first, then state; the code is exchanged with a DPoP proof, and a token that is not
   bound is refused; the ID token is validated (OIDC Core §3.1.3.7), its `acr` included;
 - the tokens are bound to a key drawn when the program starts and held in memory only, are never written, and are
@@ -80,7 +81,7 @@ last line says the keys that answer where the focus is, and what lies between ad
 
 | Section | What it shows | Read from |
 |---|---|---|
-| Instance | the issuer, the administration API, the client, its redirect URI and its key, the key the tokens are bound to, the version of this program and, for a release, whether a newer one of its line is out | the profile, the session and the releases |
+| Instance | the issuer, the administration API, the client, its redirect URIs and its key, the key the tokens are bound to, the version of this program and, for a release, whether a newer one of its line is out | the profile, the session and the releases |
 | Session | who signed in, by which proof (`acr`, `amr`), the scope and the expiry of the access token held | the session |
 | Tenant | its name, issuer, login floor, groups of administrators, administration API and how long the journal keeps an act, beside the classes of authentication | `GET /tenant` |
 | Clients | a table of the clients, by name, identifier, source and dates; Enter on one opens what it registered beside or under it, with what the registration policy assigned it and what its initial access token gave it; `x` on a client asks to delete it; `i` shows the initial access tokens of the tenant in its place, each with its state, the registrations it served of those it allows, when it expires and whether its clients are clients of the administration, and `c` the clients again; `n` opens the form of a new token, which `s` issues, and `x` on a token asks to revoke it | `GET /clients`, `GET /clients/{client_id}`, `DELETE /clients/{client_id}`, `GET /initial-access-tokens`, `POST /initial-access-tokens`, `DELETE /initial-access-tokens/{id}` |
@@ -244,9 +245,11 @@ An option of `administer` given without the name of the command is written with 
 `register` asks for the initial access token the tenant issued for it, or reads it from
 `BEFFROI_TUI_INITIAL_ACCESS_TOKEN`, never from the command line. The token is one issued for the administration
 (`beffroi:client:token:issue <name> --administration`, decisions 0009 and 0038): the client it registers is given the
-administration API, which a client never registers itself. `--port` fixes the port
-of the loopback interface, which a free one is taken for otherwise; `--cafile` names a file of certificate
-authorities the instance is trusted under, which nobody else may write, and which the development stack needs:
+administration API, which a client never registers itself. It registers `http://127.0.0.1/callback/<path>` and
+`http://[::1]/callback/<path>`, the path drawn for this registration, so that no two profiles share a redirect URI
+(RFC 8252 §8.10), and no port: the provider lets the port of a loopback redirect URI vary. `--cafile` names a file
+of certificate authorities the instance is trusted under, which nobody else may write, and which the development
+stack needs:
 
 ```bash
 php apps/tui/bin/beffroi-tui register https://op.localhost https://admin.op.localhost --profile dev --cafile var/caddy-root.crt
@@ -255,8 +258,9 @@ php apps/tui/bin/beffroi-tui administer --profile dev
 
 The home page shows the symbol, the instance, the profile and the version; Enter opens the sign-in in the browser, and starts it
 again after a failure. The administrator signs in with a passkey: a password alone is answered
-`unmet_authentication_requirements`. On a machine without a browser, the address of the sign-in is shown, and the loopback port can be forwarded from the
-machine where the browser is (`ssh -L <port>:127.0.0.1:<port>`).
+`unmet_authentication_requirements`. On a machine without a browser, the address of the sign-in is shown with the
+redirect URI it comes back to, and the port of that sign-in can be forwarded from the machine where the browser is
+(`ssh -L <port>:127.0.0.1:<port>`).
 
 The screen speaks English or French, from `LC_ALL`, `LC_MESSAGES` or `LANG`, and draws without colours when
 `NO_COLOR` is set (https://no-color.org).

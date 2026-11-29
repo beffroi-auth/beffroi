@@ -107,6 +107,28 @@ final class ProfileStoreTest extends TestCase
         $store->load('dev');
     }
 
+    /**
+     * RFC 8252 §7.3
+     */
+    #[Test]
+    public function aProfileThatNamesItsOneRedirectUriWithAPortIsRead(): void
+    {
+        // Given
+        $store = new ProfileStore($this->directory);
+        $path = $store->save('dev', FakeProvider::profile(SigningKey::generate()));
+        $document = json_decode((string) file_get_contents($path), true, 16, JSON_THROW_ON_ERROR);
+        static::assertIsArray($document);
+        unset($document['redirect_uris']);
+        $document['redirect_uri'] = 'http://127.0.0.1:45723/callback';
+        file_put_contents($path, json_encode($document, JSON_THROW_ON_ERROR));
+
+        // When
+        $loaded = $store->load('dev');
+
+        // Then
+        static::assertSame(['http://127.0.0.1:45723/callback'], $loaded->redirectUris);
+    }
+
     #[Test]
     public function aProfileOthersMayOpenIsNotRead(): void
     {

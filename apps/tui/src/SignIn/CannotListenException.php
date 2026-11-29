@@ -7,8 +7,8 @@ namespace Beffroi\Tui\SignIn;
 use RuntimeException;
 
 /**
- * The redirect URI of the client cannot be listened on: it is not one of the loopback interface, or something
- * else holds its port.
+ * The redirect URIs of the client cannot be listened on: one is not of the loopback interface, or the machine lets
+ * this program listen on none of their addresses.
  */
 final class CannotListenException extends RuntimeException
 {
