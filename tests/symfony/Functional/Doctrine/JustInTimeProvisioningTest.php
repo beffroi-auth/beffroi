@@ -26,6 +26,7 @@ use Beffroi\Core\Port\AtomicWritesInterface;
 use Beffroi\Core\Port\GroupRepositoryInterface;
 use Beffroi\Core\Port\GroupsOfAPersonInterface;
 use Beffroi\Core\Port\LinkedIdentityRepositoryInterface;
+use Beffroi\Core\Port\ReservedUsernamesInterface;
 use Beffroi\Core\Port\UserRepositoryInterface;
 use Beffroi\Core\Tests\Fixture\RecordingEventDispatcher;
 use PHPUnit\Framework\Attributes\Test;
@@ -74,6 +75,7 @@ final class JustInTimeProvisioningTest extends DatabaseTestCase
             self::service('test.beffroi.atomic_writes', AtomicWritesInterface::class),
             new SymfonyUuidGenerator(),
             self::service('test.beffroi.upstream_memberships', UpstreamMemberships::class),
+            self::service('test.beffroi.users', ReservedUsernamesInterface::class),
         );
 
         // When
@@ -248,6 +250,35 @@ final class JustInTimeProvisioningTest extends DatabaseTestCase
         }
     }
 
+    /**
+     * RFC 8265 §3.3.4, RFC 7644 §5: the name a pair the reindex set aside shares, which an upstream provider would take.
+     */
+    #[Test]
+    public function aFirstSignInUnderTheUsernameAPairTheReindexSetAsideSharesIsRefused(): void
+    {
+        // Given
+        self::personOf01('carol@acme.example', 'carol');
+        self::personOf01('Carol@acme.example', 'other-carol');
+        self::reindex();
+
+        // When
+        try {
+            self::provisioning(self::linkedIdentities(), self::users())
+                ->personNamedBy(
+                    self::tenant(),
+                    self::provider(),
+                    'a7f3c2e1-carol',
+                    new EmailAddress('carol@acme.example'),
+                    [],
+                    self::context(),
+                );
+            static::fail('The sign-in was not refused.');
+        } catch (UpstreamProvisioningRefusedException $refusal) {
+            // Then
+            static::assertSame(UpstreamProvisioningRefusalReason::AddressHeld, $refusal->reason);
+        }
+    }
+
     private static function provisioning(
         LinkedIdentityRepositoryInterface $identities,
         UserRepositoryInterface $users,
@@ -265,6 +296,7 @@ final class JustInTimeProvisioningTest extends DatabaseTestCase
             self::service('test.beffroi.atomic_writes', AtomicWritesInterface::class),
             new SymfonyUuidGenerator(),
             $memberships ?? self::service('test.beffroi.upstream_memberships', UpstreamMemberships::class),
+            self::service('test.beffroi.users', ReservedUsernamesInterface::class),
         );
     }
 

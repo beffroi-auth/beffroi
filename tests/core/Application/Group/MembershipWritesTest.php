@@ -66,9 +66,9 @@ final class MembershipWritesTest extends TestCase
             [
                 1,
                 [
-                    ['alice',                 true],
-                    ['left sales of alice',   true],
+                    ['left sales of alice', true],
                     ['joined staff of alice', true],
+                    ['alice', true],
                     ['raise sales, staff', true],
                 ],
             ],
@@ -105,14 +105,27 @@ final class MembershipWritesTest extends TestCase
             [
                 1,
                 [
-                    ['staff',               true],
                     ['left staff of carol', true],
                     ['joined staff of bob', true],
+                    ['staff', true],
                     ['raise carol, bob', true],
                 ],
             ],
             [$this->writes->units, $this->written],
         );
+    }
+
+    /**
+     * RFC 7644 §3.14
+     */
+    #[Test]
+    public function aRemovalAnotherWriteMadeFirstRaisesNothing(): void
+    {
+        // When
+        $removed = $this->membershipWrites(removes: false)->onThePerson($this->alice, [], [$this->membership($this->alice, $this->staff)], Fixtures::now());
+
+        // Then
+        static::assertSame([[], [['left staff of alice', true]], 1], [$removed, $this->written, $this->alice->version]);
     }
 
     /**
@@ -140,13 +153,13 @@ final class MembershipWritesTest extends TestCase
         yield 'on the group' => [static fn (MembershipWrites $writes, User $user, Group $group) => $writes->onTheGroup($group, [], [], Fixtures::now())];
     }
 
-    private function membershipWrites(): MembershipWrites
+    private function membershipWrites(bool $removes = true): MembershipWrites
     {
         $users = static::createStub(UserRepositoryInterface::class);
         $users->method('save')->willReturnCallback(fn (User $user): null => $this->record($user->username));
         $memberships = static::createStub(GroupMembershipRepositoryInterface::class);
         $memberships->method('save')->willReturnCallback(fn (GroupMembership $joined): null => $this->record('joined ' . self::named($joined)));
-        $memberships->method('remove')->willReturnCallback(fn (GroupMembership $left): null => $this->record('left ' . self::named($left)));
+        $memberships->method('remove')->willReturnCallback(fn (GroupMembership $left): bool => $this->record('left ' . self::named($left)) === null && $removes);
         $groups = static::createStub(GroupRepositoryInterface::class);
         $groups->method('save')->willReturnCallback(fn (Group $group): null => $this->record($group->name));
         $versions = static::createStub(VersionRaisesInterface::class);

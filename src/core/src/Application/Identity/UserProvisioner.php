@@ -18,6 +18,8 @@ use Beffroi\Core\Domain\Identity\UserSource;
 use Beffroi\Core\Domain\Tenant\Tenant;
 use Beffroi\Core\Exception\CredentialEnrolmentFailedException;
 use Beffroi\Core\Exception\InvalidArgumentException;
+use Beffroi\Core\Exception\UsernameRefusedException;
+use Beffroi\Core\Exception\UsernameUniquenessPendingException;
 use Beffroi\Core\Exception\PasswordRefusedException;
 use Beffroi\Core\Port\ClaimsInterface;
 use Beffroi\Core\Port\CredentialRepositoryInterface;
@@ -51,7 +53,9 @@ final readonly class UserProvisioner
      * @param ?string $phoneNumber not verified
      *
      * @throws UserAlreadyExistsException
-     * @throws InvalidArgumentException when the username or the phone number is not plain text
+     * @throws UsernameRefusedException
+     * @throws UsernameUniquenessPendingException
+     * @throws InvalidArgumentException when the phone number is not plain text
      */
     public function create(
         Tenant $tenant,

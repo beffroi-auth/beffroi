@@ -27,9 +27,9 @@ use function sort;
  */
 final class SchemaClassificationTest extends DatabaseTestCase
 {
-    private const int TABLES = 41;
+    private const int TABLES = 43;
 
-    private const int COLUMNS = 418;
+    private const int COLUMNS = 427;
 
     #[Test]
     public function everyColumnOfEveryTableIsClassified(): void

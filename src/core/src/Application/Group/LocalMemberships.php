@@ -94,7 +94,7 @@ final readonly class LocalMemberships
         $now = $this->clock->now();
         $membership = new GroupMembership($this->uuids->timeOrdered(), $group, $user, GroupSource::Local, $now);
         $this->writes->onTheGroup($group, [$membership], [], $now);
-        $this->events->dispatch(new GroupMembershipAdded($group->tenant, $user->subject, $group->name, $now, $context, $author));
+        $this->events->dispatch(new GroupMembershipAdded($group->tenant, $user->subject, $group->id, $group->name, $now, $context, $author));
 
         return $membership;
     }
@@ -109,8 +109,11 @@ final readonly class LocalMemberships
             throw GroupMembershipException::givenByADirectory($group->name);
         }
         $now = $this->clock->now();
-        $this->writes->onTheGroup($group, [], [$membership], $now);
-        $this->events->dispatch(new GroupMembershipRemoved($group->tenant, $user->subject, $group->name, $now, $context, $author));
+        // Another removal deleted the row after the read above, and announced it.
+        if ($this->writes->onTheGroup($group, [], [$membership], $now) === []) {
+            throw GroupMembershipException::notAMember($group->name);
+        }
+        $this->events->dispatch(new GroupMembershipRemoved($group->tenant, $user->subject, $group->id, $group->name, $now, $context, $author));
     }
 
     private function membershipOf(Group $group, User $user): ?GroupMembership

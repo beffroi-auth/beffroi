@@ -16,6 +16,7 @@ use App\Statistics\InstanceStatistics;
 use Beffroi\Core\Port\CanCountActiveSessionsInterface;
 use Beffroi\Core\Port\CanCountActsInterface;
 use Beffroi\Core\Port\CanCountUsersInterface;
+use Beffroi\Core\Port\ReservedUsernamesInterface;
 use Beffroi\Oidc\Application\Administration\AdministeredJournal;
 use Beffroi\Oidc\Application\Administration\AdministeredPerson;
 use Beffroi\Oidc\Application\Administration\AdministeredCredentialRevocation;
@@ -45,6 +46,7 @@ use App\Doctor\ClientsSignedWithHeldKeys;
 use App\Doctor\ChainHoldsTogether;
 use App\Doctor\NotificationsLanePatience;
 use App\Doctor\ParkedVersionRaises;
+use App\Doctor\UsernamesComparedByTheirForm;
 use Beffroi\Oidc\Application\Secret\SecretDrawer;
 use Beffroi\Oidc\Application\Secret\UserCodeDrawer;
 use Beffroi\Core\Port\RandomnessInterface;
@@ -339,8 +341,10 @@ use Beffroi\Core\Application\Chain\ChainSignature;
 use Beffroi\Core\Application\Chain\ChainVerification;
 use Beffroi\Core\Domain\Journal\JournalChain;
 use Beffroi\Core\Domain\Identity\ClaimHistoryChain;
+use Beffroi\Oidc\Domain\Client\ActsAboutTheirClient;
 use Beffroi\Oidc\Domain\Disclosure\DisclosureChain;
 use App\Doctrine\Repository\DoctrineDisclosures;
+use App\Doctrine\Repository\DoctrineAnnouncedSessionEnds;
 use Beffroi\Oidc\Application\Archive\DisclosuresChapter;
 use Beffroi\Oidc\Application\Disclosure\DisclosureRecording;
 use Beffroi\Oidc\Application\Disclosure\DisclosureRetention;
@@ -848,6 +852,8 @@ use Beffroi\Oidc\Port\CompactJwtReaderInterface;
 use Beffroi\Oidc\Port\ConsentRepositoryInterface;
 use Beffroi\Oidc\Port\CanRevokeAccessTokensByConsentInterface;
 use Beffroi\Oidc\Port\CanRevokeAccessTokensBySessionInterface;
+use Beffroi\Oidc\Port\CanRevokeARefreshTokenOnceInterface;
+use Beffroi\Oidc\Port\AnnouncedSessionEndsInterface;
 use Beffroi\Oidc\Port\RefreshTokensOfAConsentInterface;
 use Beffroi\Oidc\Port\DpopProofReplayGuardInterface;
 use Beffroi\Oidc\Port\EndpointLocatorInterface;
@@ -1139,7 +1145,7 @@ return static function (ContainerConfigurator $container): void {
     $services->set(GroupsChapter::class)->tag('beffroi.archive_chapter');
     $services->set(ConsentsChapter::class)->tag('beffroi.archive_chapter');
     $services->set(SessionsChapter::class)->tag('beffroi.archive_chapter');
-    $services->set(JournalChapter::class)->tag('beffroi.archive_chapter');
+    $services->set(JournalChapter::class)->arg('$actsAboutTheirClient', ActsAboutTheirClient::NAMES)->tag('beffroi.archive_chapter');
     $services->set(ChangesChapter::class)->tag('beffroi.archive_chapter');
     $services->set(DisclosuresChapter::class)->tag('beffroi.archive_chapter');
     $services->set(ArchiveAssembly::class)->args([
@@ -1247,6 +1253,7 @@ return static function (ContainerConfigurator $container): void {
     $services->set(LaneBacklogs::class)->args([service('messenger.receiver_locator')]);
     $services->set(InstanceStatistics::class);
     $services->set(ClientsSignedWithHeldKeys::class)->arg('$sources', tagged_iterator('beffroi.oidc.client_source'))->tag('beffroi.doctor_check');
+    $services->set(UsernamesComparedByTheirForm::class)->tag('beffroi.doctor_check');
     foreach ([JournalChain::class, ClaimHistoryChain::class, DisclosureChain::class] as $chain) {
         $services->set('beffroi.doctor.chain.' . $chain, ChainHoldsTogether::class)->arg('$chain', service($chain))->tag('beffroi.doctor_check');
     }
@@ -1475,6 +1482,7 @@ return static function (ContainerConfigurator $container): void {
     $services->set(DoctrineUserRepository::class);
     $services->alias(UserRepositoryInterface::class, DoctrineUserRepository::class);
     $services->alias(CanCountUsersInterface::class, DoctrineUserRepository::class);
+    $services->alias(ReservedUsernamesInterface::class, DoctrineUserRepository::class);
     $services->set(DoctrineAtomicWrites::class);
     $services->alias(AtomicWritesInterface::class, DoctrineAtomicWrites::class);
     $services->set(LockedSections::class)->args([service('lock.factory')]);
@@ -1528,6 +1536,9 @@ return static function (ContainerConfigurator $container): void {
     $services->set(DoctrineRefreshTokenRepository::class)->tag('beffroi.dead_records');
     $services->alias(RefreshTokenRepositoryInterface::class, DoctrineRefreshTokenRepository::class);
     $services->alias(RefreshTokenRotationInterface::class, DoctrineRefreshTokenRepository::class);
+    $services->alias(CanRevokeARefreshTokenOnceInterface::class, DoctrineRefreshTokenRepository::class);
+    $services->set(DoctrineAnnouncedSessionEnds::class);
+    $services->alias(AnnouncedSessionEndsInterface::class, DoctrineAnnouncedSessionEnds::class);
     $services->alias(RefreshTokensOfAConsentInterface::class, DoctrineRefreshTokenRepository::class);
     $services->set(DoctrineAccessTokenRepository::class)->tag('beffroi.dead_records');
     $services->alias(AccessTokenRepositoryInterface::class, DoctrineAccessTokenRepository::class);
