@@ -240,6 +240,24 @@ final readonly class ClientRegistration
     }
 
     /**
+     * RFC 8252 §8.6
+     *
+     * A confidential client proves itself by its authentication, a public one only by where its code goes.
+     */
+    public function identityIsAssuredAt(RedirectUri $redirectUri): bool
+    {
+        return ! $this->isPublic() || $redirectUri->provesItsRecipient();
+    }
+
+    /**
+     * RFC 8252 §8.6
+     */
+    public function identityIsAssuredAtEveryRedirectUri(): bool
+    {
+        return array_all($this->redirectUris, $this->identityIsAssuredAt(...));
+    }
+
+    /**
      * @throws InvalidArgumentException
      */
     private function assertHoldsTogether(): void
@@ -347,6 +365,15 @@ final readonly class ClientRegistration
                 'The client "%s" is public and must use PKCE (RFC 9700 section 2.1.1): requires_pkce cannot be false.',
                 $this->clientId,
             ));
+        }
+        foreach ($this->redirectUris as $redirectUri) {
+            if (! $this->requiresConsent && ! $this->identityIsAssuredAt($redirectUri)) {
+                throw new InvalidArgumentException(sprintf(
+                    'The client "%s" is public and sends its code to "%s", where any program of the device may receive it: requires_consent cannot be false (RFC 8252 section 8.6).',
+                    $this->clientId,
+                    $redirectUri->value,
+                ));
+            }
         }
         if ($this->backChannelLogoutSessionRequired && $this->backChannelLogoutUri === null) {
             throw new InvalidArgumentException(sprintf(

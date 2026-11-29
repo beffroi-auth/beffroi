@@ -17,6 +17,7 @@ use Beffroi\Oidc\Bridge\InMemory\InMemoryPairwiseSubjectRepository;
 use Beffroi\Oidc\Domain\Client\Client;
 use Beffroi\Oidc\Domain\Consent\Consent;
 use Beffroi\Oidc\Domain\Scope\Scope;
+use Beffroi\Oidc\Domain\Client\RedirectUri;
 use Beffroi\Oidc\Domain\Scope\Scopes;
 use Beffroi\Oidc\Exception\InvalidRequestException;
 use Beffroi\Oidc\Exception\LogicException;
@@ -29,7 +30,7 @@ use PHPUnit\Framework\TestCase;
 use Symfony\Component\Uid\Uuid;
 
 /**
- * OIDC Core §3.1.2.1, §4
+ * OIDC Core §3.1.2.1, §4, RFC 8252 §8.6
  */
 final class LoginHintsTest extends TestCase
 {
@@ -295,6 +296,50 @@ final class LoginHintsTest extends TestCase
             static fn (InMemoryUserRepository $users): UserHintInterface => new UsernameLoginHint($users),
             'alice',
         ];
+    }
+
+    /**
+     * RFC 8252 §8.6
+     */
+    #[Test]
+    public function aHintOfAPersonWhoGaveAConsentToAPublicClientOnTheLoopbackInterfaceNamesNobody(): void
+    {
+        // Given
+        $native = Clients::native($this->alice->tenant);
+        $this->consentTo($native);
+        $hints = $this->hints([new SubjectLoginHint(Subjects::ofAProvider($this->users))]);
+
+        // When
+        $user = $hints->userNamedBy(Requests::authorization(
+            $native,
+            loginHint: 'alice-subject',
+            redirectUri: new RedirectUri('http://127.0.0.1:53127/callback'),
+        ));
+
+        // Then
+        static::assertNull($user);
+    }
+
+    /**
+     * RFC 8252 §8.6
+     */
+    #[Test]
+    public function aHintOfAPersonWhoGaveAConsentToAPublicClientOnItsHttpsRedirectUriNamesHer(): void
+    {
+        // Given
+        $client = Clients::public(
+            $this->alice->tenant,
+            'spa-and-native',
+            redirectUris: [new RedirectUri('https://spa.example/callback'), new RedirectUri(Clients::LOOPBACK_REDIRECT_URI)],
+        );
+        $this->consentTo($client);
+        $hints = $this->hints([new SubjectLoginHint(Subjects::ofAProvider($this->users))]);
+
+        // When
+        $user = $hints->userNamedBy(Requests::authorization($client, loginHint: 'alice-subject'));
+
+        // Then
+        static::assertSame($this->alice, $user);
     }
 
     /**

@@ -13,7 +13,7 @@ use Beffroi\Oidc\Domain\Interaction\Interaction;
 use Beffroi\Oidc\Port\ConsentRepositoryInterface;
 
 /**
- * RFC 9396 §7, OIDC Core §3.1.2.4, §5.5
+ * RFC 9396 §7, OIDC Core §3.1.2.4, §5.5, RFC 8252 §8.6
  */
 final readonly class RequiredConsent
 {
@@ -37,6 +37,9 @@ final readonly class RequiredConsent
         }
         if ($request->hasPrompt(Prompt::Consent)) {
             return ConsentRequirement::ConsentRequested;
+        }
+        if (! $request->client->registration->identityIsAssuredAt($request->redirectUri)) {
+            return ConsentRequirement::NotGranted;
         }
         $consent = $this->consents->findActive($session->user, $request->client);
         if (

@@ -1822,7 +1822,7 @@
                                 "requires_consent": {
                                     "$ref": "#/$defs/types/boolean",
                                     "default": true,
-                                    "description": "Consent is the rule; a first-party application is the named exception."
+                                    "description": "Consent is the rule; a first-party application is the named exception, refused for a public client that registers a redirect URI other than HTTPS, where any program of the device may receive its code (RFC 8252 §8.6)."
                                 },
                                 "requires_pkce": {
                                     "$ref": "#/$defs/types/boolean",

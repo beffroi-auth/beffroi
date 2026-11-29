@@ -366,6 +366,105 @@ final class AuthorizationHandlerTest extends TestCase
     }
 
     /**
+     * RFC 8252 §8.6
+     */
+    #[Test]
+    public function aPublicClientOnTheLoopbackInterfaceIsAskedAgainDespiteAConsentInForce(): void
+    {
+        // Given
+        $request = $this->onTheLoopbackInterface();
+        $this->consents->save(new Consent(Uuid::v7(), $this->alice, $request->client, new Scopes([Scope::openid()]), Fixtures::now()));
+
+        // When
+        $decision = $this->handler->begin($request, $this->session(), $this->context);
+
+        // Then
+        static::assertNull($this->consentRequired($decision, ConsentRequirement::NotGranted)->interaction->consent);
+    }
+
+    /**
+     * RFC 8252 §8.6, OIDC Core §3.1.2.6
+     */
+    #[Test]
+    public function aPublicClientOnTheLoopbackInterfaceIsAnsweredConsentRequiredWhenPromptIsNoneDespiteAConsentInForce(): void
+    {
+        // Given
+        $request = $this->onTheLoopbackInterface([Prompt::None]);
+        $this->consents->save(new Consent(Uuid::v7(), $this->alice, $request->client, new Scopes([Scope::openid()]), Fixtures::now()));
+
+        // When
+        try {
+            $this->handler->begin($request, $this->session(), $this->context);
+            static::fail('The request should have been refused.');
+        } catch (ConsentRequiredException $exception) {
+            // Then
+            static::assertSame('consent_required', $exception->error);
+            static::assertTrue($exception->redirectable);
+        }
+    }
+
+    /**
+     * RFC 8252 §8.6
+     */
+    #[Test]
+    public function theConsentGivenOnTheLoopbackInterfaceIsRecordedAndGrantsTheCode(): void
+    {
+        // Given
+        $request = $this->onTheLoopbackInterface();
+        $session = $this->session();
+        $asked = $this->consentRequired($this->handler->begin($request, $session, $this->context), ConsentRequirement::NotGranted);
+
+        // When
+        $decision = $this->handler->grantConsent($asked->interaction, $session, $this->context);
+
+        // Then
+        $recorded = $this->granted($decision)->interaction->consent ?? static::fail('The consent should have been recorded.');
+        static::assertSame($recorded, $this->consents->findActive($this->alice, $request->client));
+    }
+
+    /**
+     * RFC 8252 §8.6
+     *
+     * @param callable(Tenant): AuthorizationRequest $request
+     */
+    #[Test]
+    #[DataProvider('provideRequestsWhoseClientIsAssured')]
+    public function aConsentInForceGrantsAClientWhoseIdentityIsAssured(callable $request): void
+    {
+        // Given
+        $asked = $request($this->tenant);
+        $consent = new Consent(Uuid::v7(), $this->alice, $asked->client, new Scopes([Scope::openid()]), Fixtures::now());
+        $this->consents->save($consent);
+
+        // When
+        $decision = $this->handler->begin($asked, $this->session(), $this->context);
+
+        // Then
+        static::assertSame($consent, $this->granted($decision)->interaction->consent);
+    }
+
+    /**
+     * @return iterable<string, array{callable(Tenant): AuthorizationRequest}>
+     */
+    public static function provideRequestsWhoseClientIsAssured(): iterable
+    {
+        yield 'a public client on its HTTPS redirect URI' => [
+            static fn (Tenant $tenant): AuthorizationRequest => Requests::authorization(
+                Clients::public($tenant, redirectUris: [new RedirectUri('https://spa.example/callback'), new RedirectUri(Clients::LOOPBACK_REDIRECT_URI)]),
+            ),
+        ];
+        yield 'a confidential client on the loopback interface' => [
+            static fn (Tenant $tenant): AuthorizationRequest => Requests::authorization(
+                Clients::confidential(
+                    $tenant,
+                    new FakePasswordHasher()->hash(Clients::SECRET),
+                    redirectUris: [new RedirectUri(Clients::LOOPBACK_REDIRECT_URI)],
+                ),
+            ),
+        ];
+    }
+
+    /**
      * Architecture §4.4
      */
     #[Test]
@@ -2219,6 +2318,18 @@ final class AuthorizationHandlerTest extends TestCase
         ], JSON_THROW_ON_ERROR));
 
         return new IdTokenHintVerifier($jws);
+    }
+
+    /**
+     * @param list<Prompt> $prompts
+     */
+    private function onTheLoopbackInterface(array $prompts = []): AuthorizationRequest
+    {
+        return Requests::authorization(
+            Clients::native($this->tenant),
+            prompts: $prompts,
+            redirectUri: new RedirectUri('http://127.0.0.1:53127/callback'),
+        );
     }
 
     private function session(?DateTimeImmutable $authenticatedAt = null): AuthenticationSession

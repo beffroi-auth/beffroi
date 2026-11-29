@@ -14,6 +14,7 @@ use Beffroi\Oidc\Domain\Authorization\CodeChallenge;
 use Beffroi\Oidc\Domain\Authorization\Sha256CodeChallengeMethod;
 use Beffroi\Oidc\Domain\Authorization\Prompt;
 use Beffroi\Oidc\Domain\Client\Client;
+use Beffroi\Oidc\Domain\Client\RedirectUri;
 use Beffroi\Oidc\Domain\Scope\Scope;
 
 final class Requests
@@ -38,10 +39,11 @@ final class Requests
         array $acrValues = [],
         ?AuthorizationDetails $authorizationDetails = null,
         ?ResourceIndicators $resources = null,
+        ?RedirectUri $redirectUri = null,
     ): AuthorizationRequest {
         return new AuthorizationRequest(
             $client,
-            $client->registration->redirectUris[0],
+            $redirectUri ?? $client->registration->redirectUris[0],
             new Scopes(array_map(static fn (string $scope): Scope => new Scope($scope), $scopes)),
             new CodeChallenge(self::CHALLENGE, new Sha256CodeChallengeMethod()),
             $state,
