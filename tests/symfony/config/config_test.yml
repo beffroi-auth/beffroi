@@ -88,7 +88,7 @@ security:
             request_matcher: App\Administration\AdministrationRequestMatcher
             security: false
         beffroi_protocol:
-            pattern: ^/(\.well-known/(openid-configuration|oauth-authorization-server)|jwks|token|userinfo|introspect|revoke|par|device_authorization|backchannel_authentication|register(/.+)?)$
+            pattern: ^/(\.well-known/(openid-configuration|oauth-authorization-server)|jwks|token|userinfo|introspect|revoke|par|device_authorization|backchannel_authentication|register(/.+)?|scim/v2/.+)$
             security: false
         # The application signs its own users in at the provider it serves (issue #282), with the "oidc_login"
         # of Symfony: what it was declared with under
@@ -420,6 +420,9 @@ beffroi:
             age: '%env(int:BEFFROI_TEST_SAML_KEY_AGE)%'
         metadata:
             cache_duration: '%env(int:BEFFROI_TEST_SAML_CACHE_DURATION)%'
+    # The tenant of the tests serves SCIM (beffroi/scim), so that what walks every route of the provider meets the
+    # routes of the module; config_test_scim.yml switches it by the environment.
+    scim: true
     mutual_tls:
         # The host whose listener asks for a client certificate (RFC 8705 §5): the same application, the
         # aliases of the discovery document pointing at it.
@@ -1229,6 +1232,9 @@ services:
         public: true
     test.beffroi.credentials:
         alias: Beffroi\Core\Port\CredentialRepositoryInterface
+        public: true
+    test.beffroi.passwords_hashed_as_typed:
+        alias: Beffroi\Core\Port\PasswordsHashedAsTypedInterface
         public: true
     test.beffroi.totp_uses:
         alias: Beffroi\Core\Port\TotpUsesInterface

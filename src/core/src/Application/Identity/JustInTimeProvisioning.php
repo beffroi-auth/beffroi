@@ -19,11 +19,15 @@ use Beffroi\Core\Domain\Identity\Profile;
 use Beffroi\Core\Domain\Identity\Subject;
 use Beffroi\Core\Domain\Identity\UpstreamProvider;
 use Beffroi\Core\Domain\Identity\User;
+use Beffroi\Core\Domain\Precis\UsernameCaseMapped;
 use Beffroi\Core\Domain\Session\RequestContext;
 use Beffroi\Core\Domain\Tenant\Tenant;
 use Beffroi\Core\Exception\InvalidArgumentException;
+use Beffroi\Core\Exception\UsernameRefusedException;
+use Beffroi\Core\Exception\UsernameUniquenessPendingException;
 use Beffroi\Core\Port\AtomicWritesInterface;
 use Beffroi\Core\Port\LinkedIdentityRepositoryInterface;
+use Beffroi\Core\Port\ReservedUsernamesInterface;
 use Beffroi\Core\Port\UserRepositoryInterface;
 use Beffroi\Core\Port\UuidGeneratorInterface;
 use DateTimeImmutable;
@@ -46,6 +50,7 @@ final readonly class JustInTimeProvisioning
         private AtomicWritesInterface $writes,
         private UuidGeneratorInterface $uuids,
         private UpstreamMemberships $memberships,
+        private ReservedUsernamesInterface $reservedUsernames,
     ) {
     }
 
@@ -54,7 +59,7 @@ final readonly class JustInTimeProvisioning
      * @param list<mixed> $asserted
      *
      * @throws UpstreamProvisioningRefusedException
-     * @throws InvalidArgumentException when the subject is empty, a claim is said in a form the profile refuses, or a provider that maps groups is named as no author can be
+     * @throws InvalidArgumentException when the subject is empty, or a claim is said in a form the profile refuses
      */
     public function personNamedBy(
         Tenant $tenant,
@@ -97,11 +102,12 @@ final readonly class JustInTimeProvisioning
         if (! ($user->email?->isTheSameMailboxAs($email) ?? false)) {
             $this->assertNobodyHolds($tenant, $email, $user);
         }
-        $renamed = $user->username !== $email->value;
+        // An address that is no username is written, and the person keeps the username they hold.
+        $renamed = $user->username !== $email->value && self::isAUsername($email);
         if ($renamed) {
             $this->assertNobodyIsNamed($tenant, $email, $user);
         }
-        $author = self::authorOfTheMemberships($provider, $groups);
+        $author = $groups === null ? null : $provider->author;
         $now = $this->clock->now();
         try {
             $change = $this->writes->atomically(function () use (
@@ -133,6 +139,8 @@ final readonly class JustInTimeProvisioning
         } catch (UserAlreadyExistsException) {
             // Another sign-in gave the address as a username between the check and the unit.
             throw new UpstreamProvisioningRefusedException(UpstreamProvisioningRefusalReason::AddressHeld);
+        } catch (UsernameUniquenessPendingException) {
+            throw new UpstreamProvisioningRefusedException(UpstreamProvisioningRefusalReason::UsernameUniquenessPending);
         } catch (MembershipAlreadyHeldException) {
             throw new UpstreamProvisioningRefusedException(UpstreamProvisioningRefusalReason::MembershipWrittenMeanwhile);
         }
@@ -165,12 +173,15 @@ final readonly class JustInTimeProvisioning
         $profile = $source->rewrite(Profile::empty(), $claims);
         $this->assertAnswersFor($provider, $email);
         $this->assertNobodyHolds($tenant, $email);
+        if (! self::isAUsername($email)) {
+            throw new UpstreamProvisioningRefusedException(UpstreamProvisioningRefusalReason::UsernameRefused);
+        }
         $this->assertNobodyIsNamed($tenant, $email);
         $person = new Subject($this->uuids->opaque()->toRfc4122());
         if ($this->users->findBySubject($tenant, $person) !== null) {
             throw new UpstreamProvisioningRefusedException(UpstreamProvisioningRefusalReason::DrawnSubjectTaken);
         }
-        $author = self::authorOfTheMemberships($provider, $groups);
+        $author = $groups === null ? null : $provider->author;
         $now = $this->clock->now();
         // All or none: a person kept without its linked identity is found by no sign-in, yet holds its address.
         try {
@@ -199,6 +210,8 @@ final readonly class JustInTimeProvisioning
         } catch (IdentityAlreadyLinkedException|UserAlreadyExistsException) {
             // Not chained to the caught exception: its message names the person, which this refusal must not tell.
             throw new UpstreamProvisioningRefusedException(UpstreamProvisioningRefusalReason::IdentityLinkedMeanwhile);
+        } catch (UsernameUniquenessPendingException) {
+            throw new UpstreamProvisioningRefusedException(UpstreamProvisioningRefusalReason::UsernameUniquenessPending);
         }
         $this->events->dispatch(new PersonProvisioned($now, $tenant, $user->subject, $provider->name, $context));
         $this->announceMemberships($user, $author, $change, $context);
@@ -219,16 +232,6 @@ final readonly class JustInTimeProvisioning
     private function writeGroups(User $user, ?GroupMapping $groups, array $asserted): ?UpstreamMembershipChange
     {
         return $groups === null ? null : $this->memberships->replace($user, $asserted, $groups);
-    }
-
-    /**
-     * Before the unit: an entity ID the author cannot hold refuses the sign-in before anything is written, not after.
-     *
-     * @throws InvalidArgumentException
-     */
-    private static function authorOfTheMemberships(UpstreamProvider $provider, ?GroupMapping $groups): ?AnUpstreamProvider
-    {
-        return $groups === null ? null : new AnUpstreamProvider($provider->name);
     }
 
     private function announceMemberships(User $user, ?AnUpstreamProvider $author, ?UpstreamMembershipChange $change, RequestContext $context): void
@@ -274,12 +277,31 @@ final readonly class JustInTimeProvisioning
     }
 
     /**
+     * RFC 8265 §3.3: the address names the person.
+     */
+    private static function isAUsername(EmailAddress $email): bool
+    {
+        try {
+            UsernameCaseMapped::enforce($email->value);
+        } catch (UsernameRefusedException) {
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * A reserved name is held too, refused here and not by the unit, where it would read as a sign-in written meanwhile.
+     *
      * @throws UpstreamProvisioningRefusedException
      */
     private function assertNobodyIsNamed(Tenant $tenant, EmailAddress $email, ?User $except = null): void
     {
         $named = $this->users->findByUsername($tenant, $email->value);
         if ($named !== null && ($except === null || ! $named->id->equals($except->id))) {
+            throw new UpstreamProvisioningRefusedException(UpstreamProvisioningRefusalReason::AddressHeld);
+        }
+        if ($this->reservedUsernames->isReserved($tenant, $email->value)) {
             throw new UpstreamProvisioningRefusedException(UpstreamProvisioningRefusalReason::AddressHeld);
         }
     }

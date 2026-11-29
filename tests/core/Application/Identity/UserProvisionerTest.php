@@ -152,6 +152,32 @@ final class UserProvisionerTest extends TestCase
         $this->provisioner->create($this->tenant, 'alice ');
     }
 
+    /**
+     * RFC 8265 §3.3.4, RFC 7643 §4.1.1
+     */
+    #[Test]
+    #[DataProvider('provideSpellingsOfAlice')]
+    public function aSecondPersonWhoseUsernameComparesEqualToTheFirstIsRefused(string $spelling): void
+    {
+        // Given
+        $this->provisioner->create($this->tenant, 'alice');
+
+        // Then
+        $this->expectException(UserAlreadyExistsException::class);
+
+        // When
+        $this->provisioner->create($this->tenant, $spelling);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideSpellingsOfAlice(): iterable
+    {
+        yield 'in capitals' => ['ALICE'];
+        yield 'in fullwidth letters' => ["\u{FF41}\u{FF4C}\u{FF49}\u{FF43}\u{FF45}"];
+    }
+
     #[Test]
     public function twoUsersOfATenantCannotShareASubject(): void
     {
@@ -482,6 +508,22 @@ final class UserProvisionerTest extends TestCase
         static::assertEquals($this->clock->now(), $credential->hashChangedAt);
     }
 
+    /**
+     * RFC 8265 §8.2
+     */
+    #[Test]
+    public function aPasswordIsHashedInTheFormTheProfileEnforces(): void
+    {
+        // Given
+        $user = $this->provisioner->create($this->tenant, 'alice');
+
+        // When
+        $credential = $this->provisioner->setPassword($user, Fixtures::plainPassword("correct\u{00A0}horse battery staple"));
+
+        // Then
+        static::assertTrue($this->hasher->verify($credential->hash, self::A_PASSWORD));
+    }
+
     #[Test]
     public function theNextPasswordReplacesTheHashOfTheSameCredential(): void
     {
@@ -535,6 +577,25 @@ final class UserProvisionerTest extends TestCase
         try {
             $this->provisioner->setPassword($user, Fixtures::plainPassword(self::BREACHED));
             static::fail('A password a list counts is refused.');
+        } catch (PasswordRefusedException $exception) {
+            // Then
+            static::assertSame(PasswordRefusal::Breached, $exception->refusal);
+        }
+    }
+
+    /**
+     * NIST SP 800-63B §3.1.1.2, RFC 8265 §8.2
+     */
+    #[Test]
+    public function aPasswordIsLookedUpInTheFormTheProfileEnforces(): void
+    {
+        // Given
+        $user = $this->provisioner->create($this->tenant, 'alice');
+
+        // When
+        try {
+            $this->provisioner->setPassword($user, Fixtures::plainPassword("monkey\u{00A0}business as usual"));
+            static::fail('A password a list counts in its enforced form is refused.');
         } catch (PasswordRefusedException $exception) {
             // Then
             static::assertSame(PasswordRefusal::Breached, $exception->refusal);
