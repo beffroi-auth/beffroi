@@ -18,7 +18,8 @@ most; every resource carries a weak `ETag` that `If-Match` is compared to. A boo
 the three values of RFC 7644, `password` hashed and never returned nor filtered on. `Bulk`, sorting, the search by
 `POST`, nested groups and custom schemas are not served. The package is being built by spike 10
 ([beffroi-auth/beffroi#84](https://github.com/beffroi-auth/beffroi/issues/84)): it holds its specification, and the
-reading of the body of a request and of its names, so far.
+reading of the body of a request and of its names, and the filter language, read within its bounds and answered
+through the ports of an index and of candidates, so far.
 
 The package requires PHP 8.4 or later, the `intl` and `mbstring` extensions and `beffroi/core`.
 

@@ -11,4 +11,6 @@ enum ScimType: string
 {
     case InvalidSyntax = 'invalidSyntax';
     case InvalidValue = 'invalidValue';
+    case InvalidFilter = 'invalidFilter';
+    case TooMany = 'tooMany';
 }
