@@ -49,8 +49,14 @@ All notable changes to this project are documented in this file, in reverse chro
   `WebApplication`, `NativeApplication` and `ApplicationTypes`; `RedirectUri::isOfAPrivateUseScheme()` and
   `RedirectUri::isLoopbackOrLocalhost()`, `ClientJwks::verifiesUnder()`, and `AssertionAlgorithmNames`, which
   `AnnouncedAlgorithms::assertionSigning()` reads.
-  `ClientRegistration` takes `$applicationType` and `$assertionSigningAlgorithm` as its last, optional arguments,
-  after the format of the introspection responses.
+  `ClientRegistration` takes `$applicationType` and `$assertionSigningAlgorithm` as optional arguments, after the
+  format of the introspection responses.
+- `beffroi/oidc`: a registration reads `default_max_age`, `default_acr_values` and `require_auth_time`, and answers
+  them as registered (OpenID Connect Registration 1.0 section 2). An authorization request that carries no `max_age`
+  is held to the `default_max_age` of its client, and one, or a backchannel authentication request, that names no
+  `acr` value takes its `default_acr_values`, which the parameter and an `acr` claim request override.
+  `require_auth_time` needs nothing more: every ID token carries `auth_time`. `ClientRegistration` takes
+  `$defaultMaxAge` and `$defaultAcrValues` as its last, optional arguments.
 
 ### Changed
 
