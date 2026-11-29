@@ -4,7 +4,6 @@
     "type": "project",
     "license": "MIT",
     "homepage": "https://github.com/beffroi-auth/beffroi",
-    "minimum-stability": "dev",
     "prefer-stable": true,
     "require": {
         "php": ">=8.4",
