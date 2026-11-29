@@ -25,6 +25,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use function sprintf;
 use function array_map;
+use Symfony\Bridge\Doctrine\Types\UuidType;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Component\Uid\Uuid;
 
@@ -196,7 +197,7 @@ final class GroupMembershipsTest extends DatabaseTestCase
         $sales = self::group('sales');
         $mapping = new GroupMapping(['sales-guid' => $sales]);
         self::upstream(self::now())->replace($user, $before, $mapping);
-        $versions = [$user->version, $sales->version];
+        $versions = [self::versionInTheRow('beffroi_user', $user->id), self::versionInTheRow('beffroi_group', $sales->id)];
 
         // When
         self::upstream(self::now()->modify('+1 hour'))->replace($user, $asserted, $mapping);
@@ -231,7 +232,7 @@ final class GroupMembershipsTest extends DatabaseTestCase
         $user = self::user();
         $staff = self::group('staff');
         $before(self::local(self::now()), $staff, $user);
-        $versions = [$user->version, $staff->version];
+        $versions = [self::versionInTheRow('beffroi_user', $user->id), self::versionInTheRow('beffroi_group', $staff->id)];
 
         // When
         $change(self::local(self::now()->modify('+1 hour')), $staff, $user);
@@ -253,6 +254,17 @@ final class GroupMembershipsTest extends DatabaseTestCase
 
         yield 'added' => [$nothing, $added];
         yield 'taken back' => [$added, static fn (LocalMemberships $local, Group $group, User $user) => $local->remove($group, $user, Fixtures::context())];
+    }
+
+    /**
+     * Read in the row: the raise of the other side is made by a statement that leaves the entity as it was loaded.
+     */
+    private static function versionInTheRow(string $table, Uuid $id): int
+    {
+        $version = self::entityManager()->getConnection()->fetchOne('SELECT version FROM ' . $table . ' WHERE id = ?', [$id], [UuidType::NAME]);
+        static::assertIsInt($version);
+
+        return $version;
     }
 
     /**

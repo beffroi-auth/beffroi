@@ -427,6 +427,14 @@ final class MigrationTest extends DatabaseTestCase
         return $matches[1] . implode(', ', $definitions) . $matches[3];
     }
 
+    /**
+     * A function or a trigger, which no mapping describes.
+     */
+    private static function isARoutine(string $statement): bool
+    {
+        return preg_match('/^\s*CREATE (OR REPLACE )?(FUNCTION|TRIGGER) /', $statement) === 1;
+    }
+
     private static function withColumnRequired(string $statement, string $column): string
     {
         if (preg_match('/^(CREATE TABLE \S+ \()(.*)(\))$/', $statement, $matches) !== 1) {
@@ -572,7 +580,7 @@ final class MigrationTest extends DatabaseTestCase
 
                     continue;
                 }
-                if (str_starts_with($statement, 'DELETE FROM ') || str_starts_with($statement, 'UPDATE ') || str_starts_with($statement, 'SET ')) {
+                if (str_starts_with($statement, 'DELETE FROM ') || str_starts_with($statement, 'UPDATE ') || str_starts_with($statement, 'SET ') || self::isARoutine($statement)) {
                     continue;
                 }
                 $statements[] = $statement;

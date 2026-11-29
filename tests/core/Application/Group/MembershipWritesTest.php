@@ -16,7 +16,9 @@ use Beffroi\Core\Port\UserRepositoryInterface;
 use Beffroi\Core\Port\VersionRaisesInterface;
 use Beffroi\Core\Tests\Fixture\Fixtures;
 use Beffroi\Core\Tests\Fixture\WritesAsTheyCome;
+use function array_map;
 use Closure;
+use function implode;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -67,8 +69,7 @@ final class MembershipWritesTest extends TestCase
                     ['alice',                 true],
                     ['left sales of alice',   true],
                     ['joined staff of alice', true],
-                    ['raise sales',           true],
-                    ['raise staff',           true],
+                    ['raise sales, staff', true],
                 ],
             ],
             [$this->writes->units, $this->written],
@@ -107,8 +108,7 @@ final class MembershipWritesTest extends TestCase
                     ['staff',               true],
                     ['left staff of carol', true],
                     ['joined staff of bob', true],
-                    ['raise carol',         true],
-                    ['raise bob',           true],
+                    ['raise carol, bob', true],
                 ],
             ],
             [$this->writes->units, $this->written],
@@ -150,8 +150,8 @@ final class MembershipWritesTest extends TestCase
         $groups = static::createStub(GroupRepositoryInterface::class);
         $groups->method('save')->willReturnCallback(fn (Group $group): null => $this->record($group->name));
         $versions = static::createStub(VersionRaisesInterface::class);
-        $versions->method('raiseThePerson')->willReturnCallback(fn (User $user): null => $this->record('raise ' . $user->username));
-        $versions->method('raiseTheGroup')->willReturnCallback(fn (Group $group): null => $this->record('raise ' . $group->name));
+        $versions->method('raiseThePersons')->willReturnCallback(fn (array $users): null => $this->record('raise ' . implode(', ', array_map(static fn (User $user): string => $user->username, $users))));
+        $versions->method('raiseTheGroups')->willReturnCallback(fn (array $groups): null => $this->record('raise ' . implode(', ', array_map(static fn (Group $group): string => $group->name, $groups))));
 
         return new MembershipWrites($users, $memberships, $groups, $this->writes, $versions);
     }

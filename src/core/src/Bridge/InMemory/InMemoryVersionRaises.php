@@ -14,13 +14,17 @@ use DateTimeImmutable;
  */
 final class InMemoryVersionRaises implements VersionRaisesInterface
 {
-    public function raiseThePerson(User $user, DateTimeImmutable $at): void
+    public function raiseThePersons(array $users, DateTimeImmutable $at): void
     {
-        $user->membershipChanged($at);
+        foreach ($users as $user) {
+            $user->membershipChanged($at);
+        }
     }
 
-    public function raiseTheGroup(Group $group, DateTimeImmutable $at): void
+    public function raiseTheGroups(array $groups, DateTimeImmutable $at): void
     {
-        $group->membershipChanged($at);
+        foreach ($groups as $group) {
+            $group->membershipChanged($at);
+        }
     }
 }

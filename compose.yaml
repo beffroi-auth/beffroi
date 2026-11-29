@@ -149,7 +149,8 @@ services:
         condition: service_healthy
     tty: true
 
-  # The worker of architecture §5.6, one in development: the transports of the buses, the lane of what the
+  # The worker of architecture §5.6, one in development: the transports of the buses, the queue of the raises
+  # of a version, which is always the database (MessengerContract::VERSION_RAISES), the lane of what the
   # provider tells a third party (§4.9, the logout tokens) and the schedule of the provider
   # ("scheduler_beffroi": the timed steps of the key lifecycle, §3.3). That lane is named first after the
   # schedule because a relying party learns of a logout while the certification suite waits for it, and
@@ -165,7 +166,7 @@ services:
     # host, and the certificate of the conformance suite when the suite is up. Chained behind the
     # entrypoint of the image, which every container of it goes through.
     entrypoint: ["docker-entrypoint", "/bin/sh", "/entrypoint/entrypoint.sh"]
-    command: ["scheduler_beffroi", "async_notifications", "async_priority_high", "async_priority_medium", "async_priority_low", "--time-limit=3600", "--memory-limit=256M"]
+    command: ["scheduler_beffroi", "async_notifications", "async_priority_high", "version_raises", "async_priority_medium", "async_priority_low", "--time-limit=3600", "--memory-limit=256M"]
     # The image checks Caddy; a worker is healthy while the consumer is its first process. The entrypoint
     # runs before that process replaces it, and waits for the certificate of the conformance suite when
     # the suite is starting beside it: the window is wide enough for that wait, or "up --wait" would call

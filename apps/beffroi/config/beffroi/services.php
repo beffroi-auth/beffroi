@@ -44,6 +44,7 @@ use App\Administration\RateLimitedPersonsBudget;
 use App\Doctor\ClientsSignedWithHeldKeys;
 use App\Doctor\ChainHoldsTogether;
 use App\Doctor\NotificationsLanePatience;
+use App\Doctor\ParkedVersionRaises;
 use Beffroi\Oidc\Application\Secret\SecretDrawer;
 use Beffroi\Oidc\Application\Secret\UserCodeDrawer;
 use Beffroi\Core\Port\RandomnessInterface;
@@ -72,6 +73,7 @@ use App\Client\RequestObjectFetcher;
 use App\Client\SectorIdentifierDocumentFetcher;
 use App\Doctrine\Listener\ClientResolver;
 use App\Doctrine\Listener\VersionRaisedInTheRow;
+use App\Doctrine\RowVersions;
 use App\Doctrine\DoctrineAtomicWrites;
 use App\Lock\LockedSections;
 use App\Doctrine\EntityManagers;
@@ -1248,6 +1250,7 @@ return static function (ContainerConfigurator $container): void {
     foreach ([JournalChain::class, ClaimHistoryChain::class, DisclosureChain::class] as $chain) {
         $services->set('beffroi.doctor.chain.' . $chain, ChainHoldsTogether::class)->arg('$chain', service($chain))->tag('beffroi.doctor_check');
     }
+    $services->set(ParkedVersionRaises::class)->args([service('messenger.receiver_locator'), service('doctrine.dbal.default_connection')])->tag('beffroi.doctor_check');
     $services->set(NamedChain::class)->arg('$chains', tagged_iterator('beffroi.chain'));
     $services
         ->set(NotificationsLanePatience::class)
@@ -1467,6 +1470,7 @@ return static function (ContainerConfigurator $container): void {
     $services->alias(AmbientTenantInterface::class, TenantProvider::class);
     $services->set(TenantSynchronizer::class);
     $services->set(ClientResolver::class)->tag('doctrine.orm.entity_listener');
+    $services->set(RowVersions::class);
     $services->set(VersionRaisedInTheRow::class)->tag('doctrine.orm.entity_listener');
     $services->set(DoctrineUserRepository::class);
     $services->alias(UserRepositoryInterface::class, DoctrineUserRepository::class);

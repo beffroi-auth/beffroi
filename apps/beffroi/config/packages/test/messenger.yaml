@@ -10,4 +10,5 @@ messenger:
         async_priority_medium: 'sync://'
         async_priority_low: 'sync://'
         async_notifications: 'sync://'
+        version_raises: 'sync://'
         failed: 'sync://'

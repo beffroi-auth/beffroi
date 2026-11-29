@@ -4,32 +4,41 @@ declare(strict_types=1);
 
 namespace App\Messenger;
 
-use App\Message\RaiseTheVersionOfAGroup;
-use App\Message\RaiseTheVersionOfAPerson;
+use function array_chunk;
+use function array_map;
+use App\Message\RaiseTheVersionsOfGroups;
+use App\Message\RaiseTheVersionsOfPersons;
 use Beffroi\Core\Domain\Group\Group;
 use Beffroi\Core\Domain\Identity\User;
 use Beffroi\Core\Port\VersionRaisesInterface;
 use DateTimeImmutable;
 use Symfony\Component\Messenger\MessageBusInterface;
+use Symfony\Component\Uid\Uuid;
 
 /**
- * Queued on a lane of the database, the raise is a row of the transaction of the write that asks for it: it leaves
- * once that write is committed, and never when it rolls back.
+ * The raises of one write in messages of IDENTIFIERS_PER_MESSAGE at most, each sealed once, which the transport of the
+ * raises writes in the transaction of that write (MessengerContract::VERSION_RAISES).
  */
 final readonly class QueuedVersionRaises implements VersionRaisesInterface
 {
+    public const int IDENTIFIERS_PER_MESSAGE = 100;
+
     public function __construct(
         private MessageBusInterface $commandBus,
     ) {
     }
 
-    public function raiseThePerson(User $user, DateTimeImmutable $at): void
+    public function raiseThePersons(array $users, DateTimeImmutable $at): void
     {
-        $this->commandBus->dispatch(new RaiseTheVersionOfAPerson($user->id, $at));
+        foreach (array_chunk(array_map(static fn (User $user): Uuid => $user->id, $users), self::IDENTIFIERS_PER_MESSAGE) as $chunk) {
+            $this->commandBus->dispatch(new RaiseTheVersionsOfPersons($chunk, $at));
+        }
     }
 
-    public function raiseTheGroup(Group $group, DateTimeImmutable $at): void
+    public function raiseTheGroups(array $groups, DateTimeImmutable $at): void
     {
-        $this->commandBus->dispatch(new RaiseTheVersionOfAGroup($group->id, $at));
+        foreach (array_chunk(array_map(static fn (Group $group): Uuid => $group->id, $groups), self::IDENTIFIERS_PER_MESSAGE) as $chunk) {
+            $this->commandBus->dispatch(new RaiseTheVersionsOfGroups($chunk, $at));
+        }
     }
 }

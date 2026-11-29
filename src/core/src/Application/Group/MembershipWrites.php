@@ -53,9 +53,7 @@ final readonly class MembershipWrites
             foreach ([...$joined, ...$left] as $membership) {
                 $groups[$membership->group->id->toRfc4122()] = $membership->group;
             }
-            foreach (self::inTheOrderOfTheirIdentifiers($groups) as $group) {
-                $this->versions->raiseTheGroup($group, $now);
-            }
+            $this->versions->raiseTheGroups(self::inTheOrderOfTheirIdentifiers($groups), $now);
         });
     }
 
@@ -78,9 +76,7 @@ final readonly class MembershipWrites
             foreach ([...$joined, ...$left] as $membership) {
                 $persons[$membership->user->id->toRfc4122()] = $membership->user;
             }
-            foreach (self::inTheOrderOfTheirIdentifiers($persons) as $user) {
-                $this->versions->raiseThePerson($user, $now);
-            }
+            $this->versions->raiseThePersons(self::inTheOrderOfTheirIdentifiers($persons), $now);
         });
     }
 

@@ -6,6 +6,7 @@ namespace App\Tests\Functional;
 
 use App\Doctrine\TenantProvider;
 use App\Doctrine\TenantSynchronizer;
+use App\Tests\Functional\Versions\DatabaseLane;
 use Beffroi\Core\Domain\Group\Group;
 use Beffroi\Core\Domain\Group\GroupSource;
 use Beffroi\Core\Domain\Identity\Profile;
@@ -63,6 +64,7 @@ final class VersionsUnderConcurrentWritersTest extends KernelTestCase
 
     protected function tearDown(): void
     {
+        DatabaseLane::forget(self::database());
         foreach ($this->groups as $group) {
             self::database()->executeStatement('DELETE FROM beffroi_group WHERE id = ?', [$group->toRfc4122()]);
         }
@@ -162,13 +164,16 @@ final class VersionsUnderConcurrentWritersTest extends KernelTestCase
         $alice = $this->aPerson();
         $bob = $this->aPerson();
         [$first, $second] = [$this->aGroup(), $this->aGroup()];
+        DatabaseLane::forget(self::database());
         $signIns = [
             self::started('cross-groups.php', [$alice->toRfc4122(), $first->toRfc4122(), $second->toRfc4122(), (string) self::SIGN_INS_EACH]),
             self::started('cross-groups.php', [$bob->toRfc4122(), $second->toRfc4122(), $first->toRfc4122(), (string) self::SIGN_INS_EACH]),
         ];
 
-        // When
         self::waitFor($signIns);
+
+        // When
+        DatabaseLane::drain(self::database(), self::getContainer());
 
         // Then
         $raised = 2 * self::SIGN_INS_EACH;
