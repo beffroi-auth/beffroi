@@ -88,6 +88,9 @@ All notable changes to this project are documented in this file, in reverse chro
   neither. `ServedResponseModesInterface` has `postsAForm()`, which an implementation answers for every mode it serves,
   and `RequestedResponseMode::of()` and `assertItIsTheOneDelivered()` take the redirect URI of the request as their last
   argument.
+- `beffroi/oidc`: a public client that registers a redirect URI, or a post-logout redirect URI, in plain HTTP on a
+  name such as `localhost` is refused with `invalid_redirect_uri` naming that member (RFC 7591 section 3.2.2), where
+  it was refused with `invalid_client_metadata` and no member. The rule, RFC 8252 section 8.3, does not change.
 - `beffroi/oidc`, `beffroi/beffroi`: a client registered under 0.1.1 with a member 0.1.0 does not read, such as
   `application_type` or `token_endpoint_auth_signing_alg`, is served as no client after a rollback to 0.1.0, whose
   reader refuses a stored member it does not know.
