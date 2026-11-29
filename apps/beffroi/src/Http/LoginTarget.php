@@ -93,6 +93,16 @@ final readonly class LoginTarget
         return new DateTimeImmutable('@' . $asked['at']);
     }
 
+    /**
+     * Once the approval it was kept for is answered, so that it meets nothing afterwards.
+     */
+    public function forgetAskedToSignInAgain(SessionInterface $httpSession, string $approval): void
+    {
+        if ($this->askedToSignInAgainAt($httpSession, $approval) !== null) {
+            $httpSession->remove(self::SIGN_IN_AGAIN_KEY);
+        }
+    }
+
     public function isPending(SessionInterface $httpSession): bool
     {
         return self::remembered($httpSession) !== null;

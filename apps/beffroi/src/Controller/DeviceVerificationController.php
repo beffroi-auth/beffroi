@@ -96,8 +96,11 @@ final readonly class DeviceVerificationController
         if (! $request->isMethod('POST') || $answer !== self::ANSWER_ALLOW && $answer !== self::ANSWER_DENY) {
             return $this->page->renderApproval($record, $session->user, $shown);
         }
+        // The grant and not the user code, which may be drawn again once this request has expired.
+        $approval = $record->grantId->toRfc4122();
         if ($answer === self::ANSWER_DENY) {
             $this->approval->deny($record);
+            $this->loginTargets->forgetAskedToSignInAgain($request->getSession(), $approval);
 
             return $this->page->renderAnswer($record);
         }
@@ -105,15 +108,16 @@ final readonly class DeviceVerificationController
             DeviceAuthorizationResponse::USER_CODE_PARAMETER => $typed,
         ];
         $context = $this->contexts->fromRequest($request);
-        $askedAt = $this->loginTargets->askedToSignInAgainAt($request->getSession(), $record->userCodeHash);
+        $askedAt = $this->loginTargets->askedToSignInAgainAt($request->getSession(), $approval);
         if ($this->approval->asksToAuthenticateAgain($record, $session, $askedAt)) {
-            return $this->loginTargets->sendToSignInAgain($request->getSession(), self::ROUTE, $waiting, $record->userCodeHash, $context->receivedAt);
+            return $this->loginTargets->sendToSignInAgain($request->getSession(), self::ROUTE, $waiting, $approval, $context->receivedAt);
         }
         $stepUp = $this->approval->stepUpFor($record, $session);
         if ($stepUp !== null) {
             return $this->loginTargets->sendToLogin($request->getSession(), self::ROUTE, $waiting, StepUpOffer::of($stepUp));
         }
         $this->approval->approve($record, $session, $context, $askedAt);
+        $this->loginTargets->forgetAskedToSignInAgain($request->getSession(), $approval);
 
         return $this->page->renderAnswer($record);
     }

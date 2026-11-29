@@ -6,14 +6,18 @@ namespace App\Tests\Symfony\Functional\Controller;
 
 use function base64_encode;
 use App\Ciba\Conformance\AutomatedApprovalController;
+use App\Http\LoginTarget;
 use Beffroi\Oidc\Domain\Client\Registration\InitialAccessToken;
+use Beffroi\Oidc\Domain\Device\UserCode;
 use Beffroi\Oidc\Domain\Secret\DrawnSecret;
+use Beffroi\Oidc\Port\DeviceAuthorizationRecordRepositoryInterface;
 use Beffroi\Oidc\Port\InitialAccessTokenRepositoryInterface;
 use function http_build_query;
 use function json_encode;
 use const JSON_THROW_ON_ERROR;
 use PHPUnit\Framework\Attributes\Test;
 use function sprintf;
+use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Uid\Uuid;
 
@@ -132,17 +136,7 @@ final class ApprovalHeldToTheDefaultMaxAgeTest extends BrowserTestCase
     public function aBackchannelApprovalHeldToNoSecondGoesThroughOnceThePersonSignedInAgain(): void
     {
         // Given
-        $client = $this->register(['urn:openid:params:grant-type:ciba'], [
-            'backchannel_token_delivery_mode' => 'poll',
-            'default_max_age' => 0,
-        ]);
-        $this->signIn(self::userWithPassword('alice', self::PASSWORD));
-        $this->askForAlice($client);
-        self::aSecondLater();
-        $this->answerTheBackchannelRequest();
-        $this->signInAgainOnTheLoginPage();
-        static::assertSame('/account/approvals', $this->browser->getResponse()->headers->get('Location'));
-        self::aSecondLater();
+        $this->signedInAgainForABackchannelRequest();
 
         // When
         $this->answerTheBackchannelRequest();
@@ -152,42 +146,87 @@ final class ApprovalHeldToTheDefaultMaxAgeTest extends BrowserTestCase
     }
 
     /**
+     * OIDC Registration §2
+     */
+    #[Test]
+    public function theMomentIsForgottenOnceTheBackchannelRequestIsApproved(): void
+    {
+        // Given
+        $this->signedInAgainForABackchannelRequest();
+
+        // When
+        $this->answerTheBackchannelRequest();
+
+        // Then
+        static::assertNull($this->readHttpSession()->get(LoginTarget::SIGN_IN_AGAIN_KEY));
+    }
+
+    /**
+     * OIDC Registration §2, CIBA Core §11
+     */
+    #[Test]
+    public function theMomentIsForgottenOnceTheBackchannelRequestIsRefused(): void
+    {
+        // Given
+        $this->signedInAgainForABackchannelRequest();
+
+        // When
+        $this->answerTheBackchannelRequest('Refuse');
+
+        // Then
+        static::assertNull($this->readHttpSession()->get(LoginTarget::SIGN_IN_AGAIN_KEY));
+    }
+
+    /**
      * OIDC Registration §2, OIDC Core §3.1.2.1, RFC 8628 §3.3
      */
     #[Test]
     public function aDeviceApprovalHeldToNoSecondGoesThroughOnceThePersonSignedInAgain(): void
     {
         // Given
-        $client = $this->register(['urn:ietf:params:oauth:grant-type:device_code'], [
-            'default_max_age' => 0,
-        ]);
-        $this->browser->request(
-            'POST',
-            '/device_authorization',
-            [
-                'scope' => 'openid profile',
-            ],
-            server: self::credentialsOf($client),
-        );
-        $userCode = self::string(self::json($this->browser->getResponse())['user_code']);
-        $this->signIn(self::userWithPassword('alice', self::PASSWORD));
-        $crawler = $this->browser->submit($this->browser
-            ->request('GET', '/device')
-            ->selectButton('Continue')
-            ->form([
-                'user_code' => $userCode,
-            ]));
-        self::aSecondLater();
-        $this->browser->submit($crawler->selectButton('Allow')->form());
-        $this->signInAgainOnTheLoginPage();
-        $crawler = $this->browser->followRedirect();
-        self::aSecondLater();
+        $crawler = $this->signedInAgainForADeviceRequest($this->userCodeOfADeviceRequestHeldToNoSecond());
 
         // When
         $this->browser->submit($crawler->selectButton('Allow')->form());
 
         // Then
         static::assertCount(1, $this->browser->getCrawler()->filter('p[data-answer="approved"]'));
+    }
+
+    /**
+     * OIDC Registration §2
+     */
+    #[Test]
+    public function theMomentIsForgottenOnceTheDeviceRequestIsApproved(): void
+    {
+        // Given
+        $crawler = $this->signedInAgainForADeviceRequest($this->userCodeOfADeviceRequestHeldToNoSecond());
+
+        // When
+        $this->browser->submit($crawler->selectButton('Allow')->form());
+
+        // Then
+        static::assertNull($this->readHttpSession()->get(LoginTarget::SIGN_IN_AGAIN_KEY));
+    }
+
+    /**
+     * OIDC Registration §2, RFC 8628 §6.1
+     */
+    #[Test]
+    public function theMomentOfADeviceRequestIsKeptForItsGrantAndNotItsCode(): void
+    {
+        // Given
+        $userCode = $this->userCodeOfADeviceRequestHeldToNoSecond();
+        $record = self::service('test.beffroi.device_authorization_requests', DeviceAuthorizationRecordRepositoryInterface::class)
+            ->findByUserCodeHash(UserCode::hashOf(UserCode::normalize($userCode))) ?? static::fail('No request holds the code.');
+
+        // When
+        $this->sentToSignInAgainForADeviceRequest($userCode);
+
+        // Then
+        $kept = $this->readHttpSession()->get(LoginTarget::SIGN_IN_AGAIN_KEY);
+        static::assertIsArray($kept);
+        static::assertSame($record->grantId->toRfc4122(), $kept['approval'] ?? null);
     }
 
     /**
@@ -225,6 +264,61 @@ final class ApprovalHeldToTheDefaultMaxAgeTest extends BrowserTestCase
         $response = $this->browser->getResponse();
         static::assertSame(Response::HTTP_OK, $response->getStatusCode(), self::string($response->getContent()));
         static::assertSame(AutomatedApprovalController::ANSWER_ALLOW, self::json($response)['answer']);
+    }
+
+    private function signedInAgainForABackchannelRequest(): void
+    {
+        $client = $this->register(['urn:openid:params:grant-type:ciba'], [
+            'backchannel_token_delivery_mode' => 'poll',
+            'default_max_age' => 0,
+        ]);
+        $this->signIn(self::userWithPassword('alice', self::PASSWORD));
+        $this->askForAlice($client);
+        self::aSecondLater();
+        $this->answerTheBackchannelRequest();
+        $this->signInAgainOnTheLoginPage();
+        static::assertSame('/account/approvals', $this->browser->getResponse()->headers->get('Location'));
+        self::aSecondLater();
+    }
+
+    private function userCodeOfADeviceRequestHeldToNoSecond(): string
+    {
+        $client = $this->register(['urn:ietf:params:oauth:grant-type:device_code'], [
+            'default_max_age' => 0,
+        ]);
+        $this->browser->request(
+            'POST',
+            '/device_authorization',
+            [
+                'scope' => 'openid profile',
+            ],
+            server: self::credentialsOf($client),
+        );
+
+        return self::string(self::json($this->browser->getResponse())['user_code']);
+    }
+
+    private function sentToSignInAgainForADeviceRequest(string $userCode): void
+    {
+        $this->signIn(self::userWithPassword('alice', self::PASSWORD));
+        $crawler = $this->browser->submit($this->browser
+            ->request('GET', '/device')
+            ->selectButton('Continue')
+            ->form([
+                'user_code' => $userCode,
+            ]));
+        self::aSecondLater();
+        $this->browser->submit($crawler->selectButton('Allow')->form());
+    }
+
+    private function signedInAgainForADeviceRequest(string $userCode): Crawler
+    {
+        $this->sentToSignInAgainForADeviceRequest($userCode);
+        $this->signInAgainOnTheLoginPage();
+        $crawler = $this->browser->followRedirect();
+        self::aSecondLater();
+
+        return $crawler;
     }
 
     private function signInAgainOnTheLoginPage(): void
@@ -300,10 +394,10 @@ final class ApprovalHeldToTheDefaultMaxAgeTest extends BrowserTestCase
         static::assertSame(Response::HTTP_OK, $response->getStatusCode(), self::string($response->getContent()));
     }
 
-    private function answerTheBackchannelRequest(): void
+    private function answerTheBackchannelRequest(string $button = 'Allow'): void
     {
         $crawler = $this->browser->request('GET', '/account/approvals');
-        $this->browser->submit($crawler->selectButton('Allow')->form());
+        $this->browser->submit($crawler->selectButton($button)->form());
     }
 
     /**

@@ -63,6 +63,34 @@ final class LoginTargetTest extends TestCase
     }
 
     #[Test]
+    public function theMomentIsForgottenOnceItsApprovalIsAnswered(): void
+    {
+        // Given
+        $httpSession = self::httpSession();
+        self::loginTarget()->sendToSignInAgain($httpSession, 'a_route', [], 'an-approval', new DateTimeImmutable(self::ASKED_AT));
+
+        // When
+        self::loginTarget()->forgetAskedToSignInAgain($httpSession, 'an-approval');
+
+        // Then
+        static::assertNull(self::loginTarget()->askedToSignInAgainAt($httpSession, 'an-approval'));
+    }
+
+    #[Test]
+    public function anotherApprovalAnsweredLeavesTheMomentInPlace(): void
+    {
+        // Given
+        $httpSession = self::httpSession();
+        self::loginTarget()->sendToSignInAgain($httpSession, 'a_route', [], 'an-approval', new DateTimeImmutable(self::ASKED_AT));
+
+        // When
+        self::loginTarget()->forgetAskedToSignInAgain($httpSession, 'another-approval');
+
+        // Then
+        static::assertEquals(new DateTimeImmutable(self::ASKED_AT), self::loginTarget()->askedToSignInAgainAt($httpSession, 'an-approval'));
+    }
+
+    #[Test]
     public function aPersonSentToSignInAgainIsToldTheSessionIsTooOld(): void
     {
         // Given

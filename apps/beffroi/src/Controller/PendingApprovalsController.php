@@ -86,6 +86,7 @@ final readonly class PendingApprovalsController implements ReachedOnTheSessionAl
         }
         if ($answer === self::ANSWER_DENY) {
             $this->approval->deny($record, $this->contexts->fromRequest($request));
+            $this->loginTargets->forgetAskedToSignInAgain($request->getSession(), $record->authRequestIdHash);
 
             return $this->page->renderAnswer($record);
         }
@@ -99,6 +100,7 @@ final readonly class PendingApprovalsController implements ReachedOnTheSessionAl
             return $this->loginTargets->sendToLogin($request->getSession(), self::ROUTE, [], StepUpOffer::of($stepUp));
         }
         $this->approval->approve($record, $session, $context, $askedAt);
+        $this->loginTargets->forgetAskedToSignInAgain($request->getSession(), $record->authRequestIdHash);
 
         return $this->page->renderAnswer($record);
     }
