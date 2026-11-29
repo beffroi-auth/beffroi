@@ -630,6 +630,23 @@ final class BackchannelAuthenticationHandlerTest extends TestCase
     }
 
     /**
+     * CIBA Core §4, decision 0006
+     */
+    #[Test]
+    public function aClientThatRegisteredASigningAlgorithmIsRefusedARequestOfFormParameters(): void
+    {
+        // Given
+        $this->signingClient(backchannelAuthenticationRequestSigning: Algorithms::es256());
+
+        // Then
+        $this->expectException(InvalidRequestException::class);
+        $this->expectExceptionMessageIs('invalid_request: This client makes a backchannel authentication request signed with the algorithm it registered in backchannel_authentication_request_signing_alg, and no other way (CIBA Core section 4).');
+
+        // When
+        $this->askAs('signing-terminal');
+    }
+
+    /**
      * FAPI-CIBA §5.2.2, RFC 9101 §10.5
      */
     #[Test]

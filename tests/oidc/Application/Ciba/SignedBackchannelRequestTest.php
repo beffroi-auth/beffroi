@@ -127,6 +127,45 @@ final class SignedBackchannelRequestTest extends TestCase
         static::assertCount(1, $replays->seen);
     }
 
+    /**
+     * CIBA Core §4, decision 0006
+     */
+    #[Test]
+    public function aClientThatRegisteredASigningAlgorithmIsRefusedARequestThatIsNotSigned(): void
+    {
+        // Given
+        $rule = new SignedBackchannelRequest(new InMemoryRequestObjectReplayGuard(), new DateInterval('PT30S'));
+
+        // Then
+        $this->expectException(InvalidRequestException::class);
+        $this->expectExceptionMessageIs('invalid_request: This client makes a backchannel authentication request signed with the algorithm it registered in backchannel_authentication_request_signing_alg, and no other way (CIBA Core section 4).');
+
+        // When
+        $rule->accept(null, self::signingWithEs256());
+    }
+
+    /**
+     * CIBA Core §7.1.1
+     */
+    #[Test]
+    public function aRequestRefusedForItsAlgorithmLeavesItsJtiToTheRequestSignedAsRegistered(): void
+    {
+        // Given
+        $client = self::signingWithEs256();
+        $replays = new InMemoryRequestObjectReplayGuard();
+        $rule = new SignedBackchannelRequest($replays, new DateInterval('PT30S'));
+        try {
+            $rule->accept(new ResolvedRequestObject(self::signedWith('RS256'), []), $client);
+        } catch (InvalidRequestException) {
+        }
+
+        // When
+        $rule->accept(new ResolvedRequestObject(self::signedWith('ES256'), []), $client);
+
+        // Then
+        static::assertCount(1, $replays->seen);
+    }
+
     private static function signingWithEs256(): Client
     {
         return Clients::backchannel(
