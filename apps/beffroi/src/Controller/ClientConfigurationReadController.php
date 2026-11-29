@@ -39,7 +39,7 @@ final readonly class ClientConfigurationReadController
     {
         // The router serves HEAD on a GET route: a read renews the token, and HEAD would drop the body that carries it.
         if ($request->isMethod(Request::METHOD_HEAD)) {
-            throw new MethodNotAllowedHttpException([self::METHOD, ClientConfigurationUpdateController::METHOD, ClientConfigurationDeleteController::METHOD]);
+            throw new MethodNotAllowedHttpException([ClientConfigurationDeleteController::METHOD, self::METHOD, ClientConfigurationUpdateController::METHOD]);
         }
         try {
             $response = $this->reader->read($this->tenants->provide(), $client_id, $request->headers->get('Authorization'));

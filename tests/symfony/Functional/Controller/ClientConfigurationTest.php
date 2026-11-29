@@ -431,7 +431,7 @@ final class ClientConfigurationTest extends BrowserTestCase
         // Then
         $response = $this->browser->getResponse();
         static::assertSame(Response::HTTP_METHOD_NOT_ALLOWED, $response->getStatusCode());
-        static::assertSame('GET, PUT, DELETE', $response->headers->get('Allow'));
+        static::assertSame('DELETE, GET, PUT', $response->headers->get('Allow'));
     }
 
     /**
