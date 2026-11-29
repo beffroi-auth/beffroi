@@ -156,13 +156,13 @@ final readonly class ClientRegistration
     /**
      * RFC 6749 §3.1.2.3, RFC 8252 §7.3
      *
-     * The port of a loopback redirection may vary for a public client only.
+     * The port of a loopback redirection may vary for every client, confidential as well as public.
      */
     public function hasRedirectUri(string $redirectUri): bool
     {
         return array_any(
             $this->redirectUris,
-            fn (RedirectUri $registered): bool => $registered->matches($redirectUri) || $this->isPublic() && $registered->matchesOnAnyPort($redirectUri),
+            static fn (RedirectUri $registered): bool => $registered->matches($redirectUri) || $registered->matchesOnAnyPort($redirectUri),
         );
     }
 
@@ -183,7 +183,7 @@ final readonly class ClientRegistration
     {
         return array_any(
             $this->postLogoutRedirectUris,
-            fn (RedirectUri $registered): bool => $registered->matches($redirectUri) || $this->isPublic() && $registered->matchesOnAnyPort($redirectUri),
+            static fn (RedirectUri $registered): bool => $registered->matches($redirectUri) || $registered->matchesOnAnyPort($redirectUri),
         );
     }
 

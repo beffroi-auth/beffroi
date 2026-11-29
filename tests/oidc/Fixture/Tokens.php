@@ -16,6 +16,7 @@ use Beffroi\Oidc\Domain\Authorization\CodeChallenge;
 use Beffroi\Oidc\Domain\Authorization\Sha256CodeChallengeMethod;
 use Beffroi\Oidc\Domain\Ciba\BackchannelAuthenticationRecord;
 use Beffroi\Oidc\Domain\Client\Client;
+use Beffroi\Oidc\Domain\Client\RedirectUri;
 use Beffroi\Oidc\Domain\Device\DeviceAuthorizationRecord;
 use Beffroi\Oidc\Domain\Device\UserCode;
 use Beffroi\Oidc\Domain\Exchange\Actor;
@@ -64,13 +65,14 @@ final class Tokens
         ?KeyConfirmation $dpopKey = null,
         ?ResourceIndicators $resources = null,
         ?AuthorizationDetails $authorizationDetails = null,
+        ?RedirectUri $redirectUri = null,
     ): AuthorizationCode {
         return new AuthorizationCode(
             DrawnSecret::digestOf($code),
             $grantId ?? Uuid::v7(),
             $client,
             $session,
-            $client->registration->redirectUris[0],
+            $redirectUri ?? $client->registration->redirectUris[0],
             new Scopes(array_map(static fn (string $scope): Scope => new Scope($scope), $scopes)),
             $resources,
             $authorizationDetails,
