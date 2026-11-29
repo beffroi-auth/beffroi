@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Beffroi\Saml\Tests\Unit\Application\Upstream;
 
+use Beffroi\Core\Tests\Fixture\ChannelChangeNotices;
 use Beffroi\Core\Application\Credential\ActiveCredentials;
 use Beffroi\Core\Application\Credential\ActivePassword;
 use Beffroi\Core\Application\Credential\BreachedPasswordRefusal;
@@ -608,6 +609,7 @@ final class AssertionConsumerServiceTest extends TestCase
                     new SymfonyUuidGenerator(),
                     $this->clock,
                     new FixedClaims(),
+                    ChannelChangeNotices::recordedBy(),
                 ),
                 new IdentityLinker($identities, new SymfonyUuidGenerator(), $this->clock),
                 new RecordingEventDispatcher(),
@@ -621,6 +623,7 @@ final class AssertionConsumerServiceTest extends TestCase
                     $this->clock,
                 ),
                 new ReservedUsernamesOfARecord(),
+                ChannelChangeNotices::recordedBy(),
             ),
         );
     }

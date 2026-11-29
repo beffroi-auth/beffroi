@@ -6,6 +6,24 @@ All notable changes to this project are documented in this file, in reverse chro
 
 ### Added
 
+- `beffroi/core`: a change of the address or of the phone number of a person, its value or its verification taken
+  away, is told to every channel that reaches her and to the one it replaced while she held it verified, whoever wrote
+  it (decision 0049). `SelfDescription`, `PersonDescription`, `UserProvisioner::setProfile()` and
+  `JustInTimeProvisioning` take a `ChannelSnapshot` before the write and hand it to `ChannelChangeNotice` once written,
+  which tells a `CredentialChange` of the act `channel.changed` naming the claim to the channels of the person
+  (`CredentialChangeNotifierInterface`) and, carrying the `ReplacedChannel`, to the channel it replaced
+  (`ReplacedChannelNotifierInterface::tellTheReplaced()`); the four take `ChannelChangeNotice` in their constructor.
+  `ChannelChangeWindowInterface` counts the changes of a channel in windows, for the channels of the person and for each
+  value replaced apart: the first told at once, the second of its window at the end of the window, the others with it;
+  a window that cannot be counted tells at once. `CredentialChangeNotifierInterface::tell()` takes the moment a change
+  is told at (`?DateTimeImmutable $at`), which an implementation declares too. The number a person says again keeps its
+  verification (`PhoneNumber`).
+- `beffroi/beffroi`: `RateLimitedChannelChangeWindow`, two changes of a channel an hour by person, and by value
+  replaced under a HMAC of `kernel.secret`, built from its constants and reached by no configuration; the channels of a
+  replaced address and number (`ReplacedChannelInterface`, `MailToTheReplacedAddressChannel`,
+  `SmsToTheReplacedNumberChannel`), through `MailSender::sendToTheReplaced()` and `SmsSender::sendToTheReplaced()`, the
+  mail encrypted to what the person gave for that address; the notice waits on the lane until the moment the window
+  gives (`DelayStamp`), in the 31 catalogues (`credential_change.channel.changed`).
 - `beffroi/core`: `SealedMessageBody::tenantOf()` reads the tenant a sealed message names, without opening it.
 - `beffroi/core`: a person and a group count a version (`User::$version`, `Group::$version`), at 1 when created and
   raised once by each change, a call that changes nothing raising nothing, for the `meta.version` and the `ETag` of
