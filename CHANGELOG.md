@@ -111,9 +111,16 @@ All notable changes to this project are documented in this file, in reverse chro
   `DeviceApproval` takes an `ApprovalAuthenticationRequirement` as its last, optional argument, which the application
   wires; without it, a session of any age that proves anything approves, as under 0.1.0.
   `ApprovalAuthenticationRequirement` takes any `ApprovableRequestInterface`, which `BackchannelAuthenticationRecord`
-  and `DeviceAuthorizationRecord` implement.
+  and `DeviceAuthorizationRecord` implement. `approve()` of `BackchannelApproval` and of `DeviceApproval` takes, as
+  its last, optional argument, the moment the person was sent to sign in again for that approval: a proof given since
+  then meets the default of the client, whatever it is.
+- `beffroi/oidc`: an authorization request that carries `acr_values` beside an `acr` claim request naming no value
+  (`{"acr": null}`, `{"acr": {}}`, `{"acr": {"essential": true}}`) is read with those `acr_values`, voluntary, for every
+  client: 0.1.0 read such a request as naming no class.
 - `beffroi/beffroi`: `LoginTarget::sendToLogin()` takes the `LoginRequirement` the login page names as its last,
-  optional argument, and keeps it with the page it waits for.
+  optional argument, and keeps it with the page it waits for. `LoginTarget::sendToSignInAgain()` sends a person whose
+  session is too old for an approval to the login and keeps the moment for that approval alone, which
+  `askedToSignInAgainAt()` reads back.
 
 ### Deprecated
 
