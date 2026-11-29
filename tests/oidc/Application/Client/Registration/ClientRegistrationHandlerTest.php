@@ -237,6 +237,30 @@ final class ClientRegistrationHandlerTest extends TestCase
     }
 
     /**
+     * OIDC Registration §2, RFC 7591 §3.2.1
+     */
+    #[Test]
+    public function aClientIsAnsweredTheDefaultsOfItsAuthenticationRequestsItRegistered(): void
+    {
+        // Given
+        $this->issue();
+
+        // When
+        $response = $this->handle(self::request([
+            'redirect_uris' => ['https://rp.example/cb'],
+            'default_max_age' => 3600,
+            'default_acr_values' => ['phr'],
+            'require_auth_time' => true,
+        ]));
+
+        // Then
+        $parameters = $response->parameters();
+        static::assertSame(3600, $parameters['default_max_age']);
+        static::assertSame(['phr'], $parameters['default_acr_values']);
+        static::assertTrue($parameters['require_auth_time']);
+    }
+
+    /**
      * RFC 7591 §2, §3.2.1
      */
     #[Test]

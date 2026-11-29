@@ -65,11 +65,13 @@ final readonly class AuthorizationRequest implements ClassifiedFieldsInterface
     }
 
     /**
-     * OIDC Core §3.1.2.1
+     * OIDC Core §3.1.2.1, OIDC Registration §2: the max_age of the request, or else the default_max_age of its client.
      */
     public function maxAgeExceededBy(AuthenticationSession $session, DateTimeImmutable $now): bool
     {
-        return $this->maxAge !== null && $session->authenticatedAt()->modify(sprintf('+%d seconds', $this->maxAge)) < $now;
+        $maxAge = $this->maxAge ?? $this->client->registration->defaultMaxAge;
+
+        return $maxAge !== null && $session->authenticatedAt()->modify(sprintf('+%d seconds', $maxAge)) < $now;
     }
 
     /**

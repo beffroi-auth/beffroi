@@ -21,8 +21,10 @@ use function preg_match;
 final readonly class RequestedInteraction
 {
     /**
-     * At most 18 digits, so that it fits a PHP integer.
+     * In seconds: at most 18 digits, so that it fits a PHP integer.
      */
+    public const int LONGEST_MAX_AGE = 999_999_999_999_999_999;
+
     private const string MAX_AGE_PATTERN = '/^(?:0|[1-9][0-9]{0,17})$/D';
 
     /**

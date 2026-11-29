@@ -20,6 +20,7 @@ use Beffroi\Core\Exception\UnsupportedAlgorithmException;
 use Beffroi\Core\Port\ContentEncryptionAlgorithmsInterface;
 use Beffroi\Core\Port\KeyEncryptionAlgorithmsInterface;
 use Beffroi\Core\Port\SignatureAlgorithmsInterface;
+use Beffroi\Oidc\Application\Authorization\RequestedInteraction;
 use Beffroi\Oidc\Application\Ciba\DeliveryModeNames;
 use Beffroi\Oidc\Application\Key\AlgorithmNames;
 use Beffroi\Oidc\Application\Token\GrantNames;
@@ -76,6 +77,7 @@ use function implode;
 use function in_array;
 use function is_array;
 use function is_bool;
+use function is_int;
 use function is_string;
 use function sprintf;
 
@@ -153,6 +155,10 @@ final readonly class ClientMetadataReader
         'software_version',
         'application_type',
         'token_endpoint_auth_signing_alg',
+        'default_max_age',
+        'default_acr_values',
+        // Read and kept: every ID token carries "auth_time", so a client that requires it is served as any other.
+        'require_auth_time',
         // Never read as metadata: kept as sent, so that a registration answers unmodified the statement it was read
         // with (RFC 7591 section 3.2.1).
         'software_statement',
@@ -231,6 +237,7 @@ final readonly class ClientMetadataReader
         );
 
         $jwks = $this->jwks($clientId, $metadata);
+        $this->flag($clientId, 'require_auth_time', $metadata);
 
         try {
             $registration = new ClientRegistration(
@@ -276,6 +283,8 @@ final readonly class ClientMetadataReader
                 $introspectionResponse,
                 $this->applicationType($clientId, $metadata),
                 $this->assertionSigningAlgorithm($clientId, $metadata),
+                $this->defaultMaxAge($clientId, $metadata),
+                $this->stringList($clientId, 'default_acr_values', $metadata),
             );
         } catch (InvalidArgumentException $exception) {
             throw $exception instanceof UnreadableClientMetadataException
@@ -355,6 +364,36 @@ final readonly class ClientMetadataReader
         }
 
         return $registered;
+    }
+
+    /**
+     * OIDC Registration §2, OIDC Core §3.1.2.1
+     *
+     * @throws InvalidClientMetadataException
+     *
+     * @return int<0, max>|null
+     */
+    private function defaultMaxAge(string $clientId, ClientMetadata $metadata): ?int
+    {
+        $option = 'default_max_age';
+        if (! $metadata->has($option)) {
+            return null;
+        }
+        $seconds = $metadata->value($option);
+        if (! is_int($seconds) || $seconds < 0 || $seconds > RequestedInteraction::LONGEST_MAX_AGE) {
+            throw new InvalidClientMetadataException(
+                $option,
+                $metadata->sourceOf($option),
+                sprintf(
+                    'The %s option of the client "%s" must be a number of seconds, an integer from 0 to %d (OIDC Registration section 2).',
+                    $option,
+                    $clientId,
+                    RequestedInteraction::LONGEST_MAX_AGE,
+                ),
+            );
+        }
+
+        return $seconds;
     }
 
     /**

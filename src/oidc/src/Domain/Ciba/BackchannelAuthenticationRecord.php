@@ -137,7 +137,7 @@ final class BackchannelAuthenticationRecord extends GrantRecord implements Resol
      */
     public function requestedAuthenticationContext(): AuthenticationContextRequest
     {
-        return new AuthenticationContextRequest($this->acrValues);
+        return AuthenticationContextRequest::voluntary($this->acrValues, $this->client->registration);
     }
 
     /**

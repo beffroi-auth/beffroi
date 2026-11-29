@@ -7,6 +7,7 @@ namespace Beffroi\Oidc\Domain\Authorization;
 use Beffroi\Core\Domain\Session\AuthenticationContextClass;
 use Beffroi\Core\Domain\Session\AuthenticationContextPolicy;
 use Beffroi\Core\Domain\Session\AuthenticationSession;
+use Beffroi\Oidc\Domain\Client\ClientRegistration;
 use function is_string;
 
 /**
@@ -27,10 +28,20 @@ final readonly class AuthenticationContextRequest
     {
         $claim = $request->claims?->idToken['acr'] ?? null;
         if ($claim === null) {
-            return new self($request->acrValues);
+            return self::voluntary($request->acrValues, $request->client->registration);
         }
 
         return new self($claim->values ?? ($claim->value === null ? [] : [$claim->value]), $claim->essential);
+    }
+
+    /**
+     * OIDC Core §3.1.2.1, OIDC Registration §2: the acr_values of a request, or else the default_acr_values of its client.
+     *
+     * @param list<string> $acrValues
+     */
+    public static function voluntary(array $acrValues, ClientRegistration $registration): self
+    {
+        return new self($acrValues === [] ? $registration->defaultAcrValues : $acrValues);
     }
 
     public function namesNoClass(): bool
