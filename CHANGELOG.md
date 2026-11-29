@@ -131,6 +131,13 @@ All notable changes to this project are documented in this file, in reverse chro
   and `DeviceAuthorizationRecord` implement. `approve()` of `BackchannelApproval` and of `DeviceApproval` takes, as
   its last, optional argument, the moment the person was sent to sign in again for that approval: a proof given since
   then meets the default of the client, whatever it is.
+- `beffroi/oidc`: `ClientRegistration` takes `$defaultMaxAge` and `$defaultAcrValues` as its last, optional arguments.
+  `DeviceApproval` takes an `ApprovalAuthenticationRequirement` as its last, optional argument, which the application
+  wires; without it, a session of any age that proves anything approves, as under 0.1.0.
+  `ApprovalAuthenticationRequirement` takes any `ApprovableRequestInterface`, which `BackchannelAuthenticationRecord`
+  and `DeviceAuthorizationRecord` implement. `approve()` of `BackchannelApproval` and of `DeviceApproval` takes, as
+  its last, optional argument, the moment the person was sent to sign in again for that approval: a proof given since
+  then meets the default of the client, whatever it is.
 - `beffroi/oidc`: an authorization request that carries `acr_values` beside an `acr` claim request naming no value
   (`{"acr": null}`, `{"acr": {}}`, `{"acr": {"essential": true}}`) is read with those `acr_values`, voluntary, for every
   client: 0.1.0 read such a request as naming no class.
@@ -140,6 +147,11 @@ All notable changes to this project are documented in this file, in reverse chro
   `askedToSignInAgainAt()` reads back and `forgetAskedToSignInAgain()` clears once that approval is answered.
 - `beffroi/oidc`: `RequestObjectSigningInterface` declares `readsObjectsSignedWith()`, whether an object signed with
   a wired algorithm is read, which an implementation of another package adds.
+- `beffroi/oidc`: `ClientConfigurationReader` and `ClientConfigurationReplacement` take a
+  `RegistrationAccessTokenRenewal` as their last, optional argument, and answer no registration access token without
+  it. `ClientRecord::$registrationAccessTokenDigest` is no longer read only: `renewRegistrationAccessToken()` replaces
+  it. A store of the clients that registered themselves implements `RenewedRegistrationStoreInterface` as well, which
+  `DoctrineClientRepository` and `InMemoryClientStore` do.
 
 ### Deprecated
 
@@ -208,6 +220,11 @@ All notable changes to this project are documented in this file, in reverse chro
 - `beffroi/oidc`: an authorization request whose `max_age` has 14 digits or more is held to it. The age of the session
   was added to its moment by `DateTimeImmutable::modify()`, which misreads such a number without an error: a
   `max_age` of 10^13 seconds asked a sign-in every time, and `prompt=none` answered `login_required`.
+- `beffroi/oidc`, `beffroi/beffroi`: a read and a replacement of a client that registered itself answer a
+  `registration_access_token`, as RFC 7592 section 3 requires; they answered none. It is drawn anew each time, the
+  provider keeping only the digest of the one it answered, and the token presented is refused afterwards: a client
+  carries the one it was last answered. Of two requests presenting the same token, one renews it and the other is
+  answered the `401` of any invalid token, and a replacement that loses writes nothing.
 
 ## 0.1.0 - 2026-11-26
 
