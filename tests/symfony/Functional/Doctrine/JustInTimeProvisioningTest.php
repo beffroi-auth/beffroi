@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Symfony\Functional\Doctrine;
 
+use Beffroi\Core\Application\Notification\ChannelChangeNotice;
 use Beffroi\Core\Tests\Fixture\AddressesOneAtATime;
 use Beffroi\Core\Application\Identity\HeldAddresses;
 use Beffroi\Core\Application\Group\UpstreamMemberships;
@@ -78,6 +79,7 @@ final class JustInTimeProvisioningTest extends DatabaseTestCase
             new SymfonyUuidGenerator(),
             self::service('test.beffroi.upstream_memberships', UpstreamMemberships::class),
             self::service('test.beffroi.users', ReservedUsernamesInterface::class),
+            self::service('test.beffroi.channel_change_notice', ChannelChangeNotice::class),
             new HeldAddresses(self::users(), new AddressesOneAtATime()),
         );
 
@@ -300,6 +302,7 @@ final class JustInTimeProvisioningTest extends DatabaseTestCase
             new SymfonyUuidGenerator(),
             $memberships ?? self::service('test.beffroi.upstream_memberships', UpstreamMemberships::class),
             self::service('test.beffroi.users', ReservedUsernamesInterface::class),
+            self::service('test.beffroi.channel_change_notice', ChannelChangeNotice::class),
             new HeldAddresses($users, new AddressesOneAtATime()),
         );
     }

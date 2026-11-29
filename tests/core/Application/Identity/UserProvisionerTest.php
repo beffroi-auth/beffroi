@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Beffroi\Core\Tests\Application\Identity;
 
+use Beffroi\Core\Tests\Fixture\ChannelChangeNotices;
+use Beffroi\Core\Tests\Fixture\RecordingCredentialChangeNotifier;
 use Beffroi\Core\Domain\Identity\UpstreamProvider;
 use Beffroi\Core\Domain\Identity\EmailDomain;
 use Beffroi\Core\Bridge\InMemory\InMemoryUpstreamProviders;
@@ -74,6 +76,8 @@ final class UserProvisionerTest extends TestCase
 
     private FixedClaims $claims;
 
+    private RecordingCredentialChangeNotifier $notifier;
+
     protected function setUp(): void
     {
         $this->tenant = Fixtures::tenant();
@@ -83,6 +87,7 @@ final class UserProvisionerTest extends TestCase
         $this->clock = new MockClock('2026-09-15T12:00:00+00:00');
         $this->upstreamProviders = new InMemoryUpstreamProviders();
         $this->claims = new FixedClaims([new Zoneinfo(), new Locale(self::KNOWN_LOCALES)]);
+        $this->notifier = new RecordingCredentialChangeNotifier();
         $breaches = BreachedPasswordsOfARecord::holding([self::BREACHED]);
         $this->provisioner = $this->provisionerAsking($breaches);
     }
@@ -262,6 +267,58 @@ final class UserProvisionerTest extends TestCase
         static::assertNull($user->phoneNumber);
         static::assertFalse($user->phoneNumberVerified);
         static::assertNull($user->address);
+    }
+
+    /**
+     * Decision 0049, NIST SP 800-63A-4 §5.3, CNIL délibération n° 2022-100 point 55
+     */
+    #[Test]
+    public function aNumberTheOperatorChangesIsToldToTheOneItReplaced(): void
+    {
+        // Given
+        $user = $this->provisioner->create($this->tenant, 'alice');
+        $user->changePhoneNumber('+44 1865 000000', true, $this->clock->now());
+
+        // When
+        $this->provisioner->setProfile($user, Profile::empty(), '+44 1865 999999');
+
+        // Then
+        static::assertSame(['+44 1865 000000'], $this->notifier->replacedValues());
+    }
+
+    /**
+     * Decision 0049, NIST SP 800-63A-4 §5.3
+     */
+    #[Test]
+    public function aVerificationTheOperatorTakesAwayThenAChangeTellsTheNumberThatWasVerified(): void
+    {
+        // Given
+        $user = $this->provisioner->create($this->tenant, 'alice');
+        $user->changePhoneNumber('+44 1865 000000', true, $this->clock->now());
+        $this->provisioner->setProfile($user, Profile::empty(), '+44 1865 000000');
+
+        // When
+        $this->provisioner->setProfile($user, Profile::empty(), '+44 1865 999999');
+
+        // Then
+        static::assertSame(['+44 1865 000000'], $this->notifier->replacedValues());
+    }
+
+    /**
+     * Decision 0049
+     */
+    #[Test]
+    public function aProfileThatLeavesTheNumberAsItWasTellsNothing(): void
+    {
+        // Given
+        $user = $this->provisioner->create($this->tenant, 'alice');
+        $user->changePhoneNumber('+44 1865 000000', true, $this->clock->now());
+
+        // When
+        $this->provisioner->setProfile($user, new Profile(givenName: 'Alice'), '+44 1865 000000', true);
+
+        // Then
+        static::assertSame([[], []], [$this->notifier->told, $this->notifier->toldTheReplaced]);
     }
 
     #[Test]
@@ -741,6 +798,7 @@ final class UserProvisionerTest extends TestCase
             new SymfonyUuidGenerator(),
             $this->clock,
             $this->claims,
+            ChannelChangeNotices::recordedBy($this->notifier),
         );
     }
 }

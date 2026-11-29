@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Beffroi\Core\Tests\Application\Identity;
 
+use Beffroi\Core\Tests\Fixture\ChannelChangeNotices;
 use function implode;
 use function array_map;
 use Beffroi\Core\Domain\Author\AuthorInterface;
@@ -18,6 +19,7 @@ use Beffroi\Core\Application\Identity\AddressAlreadyHeldException;
 use Beffroi\Core\Application\Identity\HeldAddresses;
 use Beffroi\Core\Application\Identity\PersonDescription;
 use Beffroi\Core\Application\Identity\UserAlreadyExistsException;
+use Beffroi\Core\Application\Notification\ChannelChangeNotice;
 use Beffroi\Core\Bridge\InMemory\InMemoryClaimHistory;
 use Beffroi\Core\Bridge\InMemory\InMemoryUserRepository;
 use Beffroi\Core\Domain\Event\PersonDescribed;
@@ -35,6 +37,7 @@ use Beffroi\Core\Domain\Tenant\Tenant;
 use Beffroi\Core\Exception\InvalidArgumentException;
 use Beffroi\Core\Tests\Fixture\FixedClaims;
 use Beffroi\Core\Tests\Fixture\Fixtures;
+use Beffroi\Core\Tests\Fixture\RecordingCredentialChangeNotifier;
 use Beffroi\Core\Tests\Fixture\RecordingEventDispatcher;
 use Beffroi\Core\Tests\Fixture\WritesAsTheyCome;
 use Beffroi\Core\Tests\Fixture\AddressesOneAtATime;
@@ -63,6 +66,7 @@ final class PersonDescriptionTest extends TestCase
 
     private WritesAsTheyCome $writes;
 
+    private RecordingCredentialChangeNotifier $notifier;
     private AddressesOneAtATime $sections;
 
     private HeldAddresses $addresses;
@@ -73,6 +77,7 @@ final class PersonDescriptionTest extends TestCase
         $this->history = new InMemoryClaimHistory();
         $this->events = new RecordingEventDispatcher();
         $this->writes = new WritesAsTheyCome();
+        $this->notifier = new RecordingCredentialChangeNotifier();
         $this->sections = new AddressesOneAtATime($this->writes);
         $this->addresses = new HeldAddresses($this->users, $this->sections);
     }
@@ -446,6 +451,82 @@ final class PersonDescriptionTest extends TestCase
     }
 
     /**
+     * Decision 0049, NIST SP 800-63A-4 §5.3, CNIL délibération n° 2022-100 point 55
+     */
+    #[Test]
+    public function anAddressAnAdministratorChangesIsToldToTheOneItReplaced(): void
+    {
+        // Given
+        $alice = $this->alice();
+        $alice->changeEmail(new EmailAddress('alice@acme.example'), true, Fixtures::now());
+
+        // When
+        $this->describe($alice, ['email' => 'alice@elsewhere.example', 'email_verified' => true]);
+
+        // Then
+        static::assertSame(['alice@acme.example'], $this->notifier->replacedValues());
+    }
+
+    /**
+     * Decision 0049, NIST SP 800-63A-4 §5.3
+     */
+    #[Test]
+    public function aVerificationAnAdministratorTakesAwayThenAChangeTellsTheAddressThatWasVerified(): void
+    {
+        // Given
+        $alice = $this->alice();
+        $alice->changeEmail(new EmailAddress('alice@acme.example'), true, Fixtures::now());
+        $this->describe($alice, ['email_verified' => false]);
+
+        // When
+        $this->describe($alice, ['email' => 'mallory@elsewhere.example', 'email_verified' => true]);
+
+        // Then
+        static::assertSame(['alice@acme.example'], $this->notifier->replacedValues());
+    }
+
+    /**
+     * Decision 0049
+     */
+    #[Test]
+    public function anAdministratorChangingTheAddressAndTheNumberTellsEachChange(): void
+    {
+        // Given
+        $alice = $this->alice();
+
+        // When
+        $this->describe($alice, ['email' => 'alice@acme.example', 'phone_number' => '+44 1865 000000']);
+
+        // Then
+        static::assertSame(
+            [
+                [ChannelChangeNotice::ACT, 'email'],
+                [ChannelChangeNotice::ACT, 'phone_number'],
+            ],
+            $this->notifier->acts(),
+        );
+    }
+
+    /**
+     * Decision 0049
+     */
+    #[Test]
+    public function aDescriptionRefusedTellsNothing(): void
+    {
+        // Given
+        $alice = $this->aliceOfTheWorkforce();
+
+        // When
+        try {
+            $this->describe($alice, ['email' => 'alice@elsewhere.example']);
+        } catch (InvalidArgumentException) {
+        }
+
+        // Then
+        static::assertSame([[], []], [$this->notifier->told, $this->notifier->toldTheReplaced]);
+    }
+
+    /**
      * A person the upstream provider "workforce" created, which holds her email address and her nickname.
      */
     private function ofTheDirectory(Tenant $tenant, string $username, string $address): User
@@ -511,6 +592,7 @@ final class PersonDescriptionTest extends TestCase
             $this->writes,
             $this->events,
             new MockClock(Fixtures::now()),
+            ChannelChangeNotices::recordedBy($this->notifier),
             $this->addresses,
         )->describe($user, $said, $author, Fixtures::context());
     }

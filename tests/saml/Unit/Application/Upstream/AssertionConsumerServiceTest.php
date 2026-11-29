@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Beffroi\Saml\Tests\Unit\Application\Upstream;
 
+use Beffroi\Core\Tests\Fixture\ChannelChangeNotices;
 use Beffroi\Core\Tests\Fixture\AddressesOneAtATime;
 use Beffroi\Core\Application\Identity\HeldAddresses;
 use Beffroi\Core\Application\Credential\ActiveCredentials;
@@ -610,6 +611,7 @@ final class AssertionConsumerServiceTest extends TestCase
                     new SymfonyUuidGenerator(),
                     $this->clock,
                     new FixedClaims(),
+                    ChannelChangeNotices::recordedBy(),
                 ),
                 new IdentityLinker($identities, new SymfonyUuidGenerator(), $this->clock),
                 new RecordingEventDispatcher(),
@@ -618,6 +620,7 @@ final class AssertionConsumerServiceTest extends TestCase
                 new SymfonyUuidGenerator(),
                 new UpstreamMemberships($this->memberships, $this->memberships, new SymfonyUuidGenerator(), $this->clock),
                 new ReservedUsernamesOfARecord(),
+                ChannelChangeNotices::recordedBy(),
                 new HeldAddresses($this->users, new AddressesOneAtATime()),
             ),
         );

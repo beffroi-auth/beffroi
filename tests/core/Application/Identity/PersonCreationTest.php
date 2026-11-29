@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Beffroi\Core\Tests\Application\Identity;
 
+use Beffroi\Core\Tests\Fixture\ChannelChangeNotices;
 use Beffroi\Core\Application\Credential\ActiveCredentials;
 use Beffroi\Core\Application\Credential\ActivePassword;
 use Beffroi\Core\Application\Credential\BreachedPasswordRefusal;
@@ -73,6 +74,7 @@ final class PersonCreationTest extends TestCase
                 new SymfonyUuidGenerator(),
                 $this->clock,
                 new FixedClaims([]),
+                ChannelChangeNotices::recordedBy(),
             ),
             new HeldAddresses($this->users, $this->sections),
             $this->events,

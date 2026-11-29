@@ -8,6 +8,7 @@ use Beffroi\Core\Application\Group\MembershipAlreadyHeldException;
 use Beffroi\Core\Domain\Author\AnUpstreamProvider;
 use Beffroi\Core\Application\Group\UpstreamMembershipChange;
 use Beffroi\Core\Application\Group\UpstreamMemberships;
+use Beffroi\Core\Application\Notification\ChannelChangeNotice;
 use Beffroi\Core\Domain\Event\PersonProvisioned;
 use Beffroi\Core\Domain\Event\GroupMembershipAdded;
 use Beffroi\Core\Domain\Event\GroupMembershipRemoved;
@@ -20,6 +21,7 @@ use Beffroi\Core\Domain\Identity\Subject;
 use Beffroi\Core\Domain\Identity\UpstreamProvider;
 use Beffroi\Core\Domain\Identity\User;
 use Beffroi\Core\Domain\Precis\UsernameCaseMapped;
+use Beffroi\Core\Domain\Notification\ChannelSnapshot;
 use Beffroi\Core\Domain\Session\RequestContext;
 use Beffroi\Core\Domain\Tenant\Tenant;
 use Beffroi\Core\Exception\InvalidArgumentException;
@@ -51,6 +53,7 @@ final readonly class JustInTimeProvisioning
         private UuidGeneratorInterface $uuids,
         private UpstreamMemberships $memberships,
         private ReservedUsernamesInterface $reservedUsernames,
+        private ChannelChangeNotice $channelChanges,
         private HeldAddresses $addresses,
     ) {
     }
@@ -103,6 +106,8 @@ final readonly class JustInTimeProvisioning
             return $user;
         }
         $author = $groups === null ? null : $provider->author;
+        $channels = ChannelSnapshot::of($user);
+        $now = $this->clock->now();
         $change = $this->addresses->exclusively(
             $tenant,
             $email->value,
@@ -117,9 +122,11 @@ final readonly class JustInTimeProvisioning
                 $phoneNumber,
                 $groups,
                 $asserted,
+                $now,
             ),
         );
         $this->announceMemberships($user, $author, $change, $context);
+        $this->channelChanges->tell($channels, $user, $now);
 
         return $user;
     }
@@ -143,6 +150,7 @@ final readonly class JustInTimeProvisioning
         ?string $phoneNumber,
         ?GroupMapping $groups,
         array $asserted,
+        DateTimeImmutable $now,
     ): ?UpstreamMembershipChange {
         $source = $provider->source($claims, $phoneNumber !== null);
         $profile = $source->rewrite($user->profile, $claims);
@@ -155,7 +163,6 @@ final readonly class JustInTimeProvisioning
         if ($renamed) {
             $this->assertNobodyIsNamed($tenant, $email, $user);
         }
-        $now = $this->clock->now();
         try {
             return $this->writes->atomically(function () use (
                 $user,

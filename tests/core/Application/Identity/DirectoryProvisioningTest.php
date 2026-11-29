@@ -34,6 +34,7 @@ use Beffroi\Core\Exception\InvalidArgumentException;
 use Beffroi\Core\Port\UuidGeneratorInterface;
 use Beffroi\Core\Tests\Fixture\AddressesOneAtATime;
 use Beffroi\Core\Tests\Fixture\BreachedPasswordsOfARecord;
+use Beffroi\Core\Tests\Fixture\ChannelChangeNotices;
 use Beffroi\Core\Tests\Fixture\FixedClaims;
 use Beffroi\Core\Tests\Fixture\Fixtures;
 use Beffroi\Core\Tests\Fixture\RecordingEventDispatcher;
@@ -372,6 +373,7 @@ final class DirectoryProvisioningTest extends TestCase
                 $uuids,
                 $this->clock,
                 $claims,
+                ChannelChangeNotices::recordedBy(),
             ),
             new HeldAddresses($this->users, $this->sections),
             $claims,
