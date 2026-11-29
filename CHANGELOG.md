@@ -83,12 +83,16 @@ All notable changes to this project are documented in this file, in reverse chro
   tag: plain text of at most a hundred characters for a name, which is never empty, and the hosts of the redirect
   URIs for a page the client registers itself. A member carries a hundred languages at most, counted before any is
   read. Once a deployment declares or an authority signs one variant of a member, tagged or not, the variants the
-  client sent itself are ignored, whatever their tag (RFC 7591 section 3.1.1). A tag on any other member, or one that
-  is not well formed, is a member the provider does not understand. Every page that shows a client to a person, and
-  the texts of a backchannel request, show it in the language of the person, looked up as RFC 4647 section 3.4 says,
-  then without a tag; the search of the consents of the account matches that name as well as the one without a tag.
+  client sent itself are ignored, whatever their tag (RFC 7591 section 3.1.1): a registration leaves them out of what
+  it keeps and answers, and the channel `registration` names them. A tag on any other member, or one that is not well
+  formed, is a member the provider does not understand. Every page that shows a client to a person, and the texts of
+  a backchannel request, show it in the language of the person, looked up as RFC 4647 section 3.4 says, then in the
+  first tag of that language, since the provider serves languages without a region and a lookup never shortens a
+  tag, then without a tag; the search of the consents of the account matches that name as well as the one without a
+  tag.
   `ClientPresentation` carries each of its values per language (`LanguageTagged`, `LanguageTag`) and is read in a
-  locale with `in()`; `ConsentQuestion` takes that locale as its last, optional argument; the filter `client_name`
+  locale with `in()`; `ClientMetadataReader::overriddenIn()` names the variants a registration leaves out;
+  `ConsentQuestion` takes that locale as its last, optional argument; the filter `client_name`
   of the templates names a client in the language of the page, and `trans_with_client` takes a `ClientPresentation`
   as well as a name. `PendingApproval` takes the names of the client
   in each language as its last, optional argument: an approval queued by 0.1.0 reads back naming the client without a
