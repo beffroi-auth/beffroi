@@ -8,13 +8,9 @@ use Beffroi\Scim\Domain\Error\ScimError;
 use Beffroi\Scim\Domain\Error\ScimType;
 use Beffroi\Scim\Domain\Schema\SchemaInterface;
 use Beffroi\Scim\Exception\ScimRefusedException;
-use function iterator_to_array;
 use function preg_match;
 use function str_starts_with;
-use function strlen;
 use function strtolower;
-use function substr;
-use function usort;
 
 /**
  * P-21, RFC 7643 §2.1, RFC 7644 §3.10: the schemas a name of a body is resolved against, the longest URN first, so
@@ -41,19 +37,14 @@ final readonly class Schemas
      */
     private const string PATH = '/^(?:\$ref|([a-z][a-z0-9$_-]*)(?:\.(\$ref|[a-z][a-z0-9$_-]*))?)$/D';
 
-    /**
-     * @var list<SchemaInterface>
-     */
-    private array $longestFirst;
+    private SchemaUrns $urns;
 
     /**
      * @param iterable<SchemaInterface> $schemas
      */
     public function __construct(iterable $schemas)
     {
-        $longestFirst = iterator_to_array($schemas, false);
-        usort($longestFirst, static fn (SchemaInterface $one, SchemaInterface $other): int => strlen($other->urn()) <=> strlen($one->urn()));
-        $this->longestFirst = $longestFirst;
+        $this->urns = new SchemaUrns($schemas);
     }
 
     /**
@@ -70,14 +61,11 @@ final readonly class Schemas
         if (! str_starts_with($folded, self::URN)) {
             return self::path($folded, $base);
         }
-        foreach ($this->longestFirst as $schema) {
-            $urn = strtolower($schema->urn());
-            if ($folded === $urn) {
-                return new AttributeName($schema);
-            }
-            if (str_starts_with($folded, $urn . ':')) {
-                return self::path(substr($folded, strlen($urn) + 1), $schema);
-            }
+        $prefixed = $this->urns->split($folded);
+        if ($prefixed !== null) {
+            [$schema, $rest] = $prefixed;
+
+            return $rest === null ? new AttributeName($schema) : self::path($rest, $schema);
         }
 
         if (preg_match(self::ASSIGNED_NAME, $folded) !== 1) {

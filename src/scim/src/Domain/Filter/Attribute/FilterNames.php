@@ -5,16 +5,14 @@ declare(strict_types=1);
 namespace Beffroi\Scim\Domain\Filter\Attribute;
 
 use Beffroi\Scim\Domain\Filter\FilterRefusal;
+use Beffroi\Scim\Domain\Name\SchemaUrns;
 use Beffroi\Scim\Domain\Resource\ResourceTypeInterface;
 use Beffroi\Scim\Domain\Schema\SchemaInterface;
 use Beffroi\Scim\Exception\ScimRefusedException;
 use function array_find;
 use function preg_match;
 use function str_starts_with;
-use function strlen;
 use function strtolower;
-use function substr;
-use function usort;
 
 /**
  * P-21 for a filter: a name is an attrPath of RFC 7644 §3.4.2.2, Figure 1, folded by ASCII alone, its URN prefix
@@ -52,18 +50,12 @@ final readonly class FilterNames
         if (! str_starts_with($folded, self::URN)) {
             return self::path($folded, $type, [$type->schema(), ...$type->extensions()]);
         }
-        foreach (self::longestFirst($type) as $schema) {
-            $urn = strtolower($schema->urn());
-            // The URN of an extension names its container, and never an attribute of a shorter URN.
-            if ($folded === $urn) {
-                break;
-            }
-            if (str_starts_with($folded, $urn . ':')) {
-                return self::path(substr($folded, strlen($urn) + 1), $type, [$schema]);
-            }
+        $prefixed = new SchemaUrns([$type->schema(), ...$type->extensions()])->split($folded);
+        if ($prefixed === null || $prefixed[1] === null) {
+            throw FilterRefusal::invalid(self::UNKNOWN);
         }
 
-        throw FilterRefusal::invalid(self::UNKNOWN);
+        return self::path($prefixed[1], $type, [$prefixed[0]]);
     }
 
     /**
@@ -120,16 +112,5 @@ final readonly class FilterNames
         }
 
         return $attribute;
-    }
-
-    /**
-     * @return list<SchemaInterface>
-     */
-    private static function longestFirst(ResourceTypeInterface $type): array
-    {
-        $schemas = [$type->schema(), ...$type->extensions()];
-        usort($schemas, static fn (SchemaInterface $one, SchemaInterface $other): int => strlen($other->urn()) <=> strlen($one->urn()));
-
-        return $schemas;
     }
 }
