@@ -67,6 +67,64 @@ final class ClientConfigurationTest extends BrowserTestCase
         static::assertSame([self::REDIRECT_URI], $read['redirect_uris']);
     }
 
+    /**
+     * RFC 7592 §2.1, §3
+     */
+    #[Test]
+    public function aReadAnswersATokenThatReadsTheClientNext(): void
+    {
+        // Given
+        $this->send('GET');
+        $renewed = self::string(self::json($this->browser->getResponse())['registration_access_token']);
+
+        // When
+        $this->browser->request('GET', self::string($this->registered['registration_client_uri']), server: $this->headers($renewed));
+
+        // Then
+        static::assertSame(Response::HTTP_OK, $this->browser->getResponse()->getStatusCode());
+    }
+
+    /**
+     * RFC 7592 §2.1, Decision 0006
+     */
+    #[Test]
+    public function theTokenARenewalReplacedIsRefusedAsAnyOther(): void
+    {
+        // Given
+        $this->send('GET');
+
+        // When
+        $this->send('GET');
+
+        // Then
+        $response = $this->browser->getResponse();
+        static::assertSame(Response::HTTP_UNAUTHORIZED, $response->getStatusCode(), self::string($response->getContent()));
+        static::assertSame('invalid_token', self::json($response)['error']);
+        static::assertStringStartsWith('Bearer error="invalid_token"', self::string($response->headers->get('WWW-Authenticate')));
+    }
+
+    /**
+     * RFC 7592 §2.2, §3
+     */
+    #[Test]
+    public function aReplacementAnswersATokenThatReadsTheClientNext(): void
+    {
+        // Given
+        $this->send('PUT', [
+            'client_id' => $this->registered['client_id'],
+            'redirect_uris' => [self::REDIRECT_URI],
+            'token_endpoint_auth_method' => 'client_secret_basic',
+            'scope' => 'openid profile',
+        ]);
+        $renewed = self::string(self::json($this->browser->getResponse())['registration_access_token']);
+
+        // When
+        $this->browser->request('GET', self::string($this->registered['registration_client_uri']), server: $this->headers($renewed));
+
+        // Then
+        static::assertSame(Response::HTTP_OK, $this->browser->getResponse()->getStatusCode());
+    }
+
     #[Test]
     public function aClientThatReadsItselfIsAnsweredNoSecret(): void
     {
@@ -355,6 +413,45 @@ final class ClientConfigurationTest extends BrowserTestCase
 
         // Then
         static::assertSame(Response::HTTP_METHOD_NOT_ALLOWED, $this->browser->getResponse()->getStatusCode());
+    }
+
+    /**
+     * RFC 7592 §2, RFC 9110 §9.3.2
+     */
+    #[Test]
+    public function aHeadRequestIsAnsweredThatTheEndpointDoesNotServeIt(): void
+    {
+        // When
+        $this->browser->request(
+            'HEAD',
+            self::string($this->registered['registration_client_uri']),
+            server: $this->headers(self::string($this->registered['registration_access_token'])),
+        );
+
+        // Then
+        $response = $this->browser->getResponse();
+        static::assertSame(Response::HTTP_METHOD_NOT_ALLOWED, $response->getStatusCode());
+        static::assertSame('DELETE, GET, PUT', $response->headers->get('Allow'));
+    }
+
+    /**
+     * RFC 7592 §2.1
+     */
+    #[Test]
+    public function aHeadRequestRenewsNothing(): void
+    {
+        // Given
+        $this->browser->request(
+            'HEAD',
+            self::string($this->registered['registration_client_uri']),
+            server: $this->headers(self::string($this->registered['registration_access_token'])),
+        );
+
+        // When
+        $this->send('GET');
+
+        // Then
+        static::assertSame(Response::HTTP_OK, $this->browser->getResponse()->getStatusCode());
     }
 
     private function anotherClient(): string

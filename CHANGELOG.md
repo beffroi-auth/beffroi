@@ -131,6 +131,13 @@ All notable changes to this project are documented in this file, in reverse chro
   and `DeviceAuthorizationRecord` implement. `approve()` of `BackchannelApproval` and of `DeviceApproval` takes, as
   its last, optional argument, the moment the person was sent to sign in again for that approval: a proof given since
   then meets the default of the client, whatever it is.
+- `beffroi/oidc`: `ClientRegistration` takes `$defaultMaxAge` and `$defaultAcrValues` as its last, optional arguments.
+  `DeviceApproval` takes an `ApprovalAuthenticationRequirement` as its last, optional argument, which the application
+  wires; without it, a session of any age that proves anything approves, as under 0.1.0.
+  `ApprovalAuthenticationRequirement` takes any `ApprovableRequestInterface`, which `BackchannelAuthenticationRecord`
+  and `DeviceAuthorizationRecord` implement. `approve()` of `BackchannelApproval` and of `DeviceApproval` takes, as
+  its last, optional argument, the moment the person was sent to sign in again for that approval: a proof given since
+  then meets the default of the client, whatever it is.
 - `beffroi/oidc`: an authorization request that carries `acr_values` beside an `acr` claim request naming no value
   (`{"acr": null}`, `{"acr": {}}`, `{"acr": {"essential": true}}`) is read with those `acr_values`, voluntary, for every
   client: 0.1.0 read such a request as naming no class.
@@ -140,6 +147,14 @@ All notable changes to this project are documented in this file, in reverse chro
   `askedToSignInAgainAt()` reads back and `forgetAskedToSignInAgain()` clears once that approval is answered.
 - `beffroi/oidc`: `RequestObjectSigningInterface` declares `readsObjectsSignedWith()`, whether an object signed with
   a wired algorithm is read, which an implementation of another package adds.
+- `beffroi/oidc`: `ClientConfigurationReader` and `ClientConfigurationReplacement` take a
+  `RegistrationAccessTokenRenewal` as their last, optional argument, and answer no registration access token without
+  it. `ClientRecord::$registrationAccessTokenDigest` is no longer read only: `renewRegistrationAccessToken()` replaces
+  it. `RenewedRegistrationStoreInterface` extends `ClientStoreInterface` with the renewal, and `DoctrineClientRepository`
+  and `InMemoryClientStore` implement it; the application aliases it to the store of `ClientStoreInterface`, so a
+  deployment that replaces that store replaces it with one that renews. `ClientConfigurationAccess::grantedConfiguration()`
+  answers the client with the digest of the token presented. `InMemoryClientStore` keeps a copy of each record it is
+  handed and hands out copies, as a database keeps rows: a record changed and never saved changes nothing it stores.
 
 ### Deprecated
 
@@ -208,6 +223,16 @@ All notable changes to this project are documented in this file, in reverse chro
 - `beffroi/oidc`: an authorization request whose `max_age` has 14 digits or more is held to it. The age of the session
   was added to its moment by `DateTimeImmutable::modify()`, which misreads such a number without an error: a
   `max_age` of 10^13 seconds asked a sign-in every time, and `prompt=none` answered `login_required`.
+- `beffroi/oidc`, `beffroi/beffroi`: a read and a replacement of a client that registered itself answer a
+  `registration_access_token`, as RFC 7592 section 3 requires; they answered none. It is drawn anew each time, the
+  provider keeping only the digest of the one it answered, and the token presented is refused afterwards: a client
+  carries the one it was last answered. Two reads, two replacements, or a read and a replacement, presenting the same
+  token never both renew it: one does, and the other is answered the `401` of any invalid token and writes nothing. A
+  deletion is not held to that: one that presents a token a concurrent read or replacement has just renewed still
+  deletes the client. A client that does not receive the answer of a read or a replacement, a response lost on the
+  way, a client that stops before reading it, or an HTTP client that retries the request, has lost its registration
+  access token: its configuration endpoint refuses it from then on. `HEAD` on that endpoint is answered `405`, since it
+  would renew the token and answer no body to carry it.
 
 ## 0.1.0 - 2026-11-26
 

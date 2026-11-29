@@ -22,7 +22,10 @@ use function is_string;
 use function sprintf;
 
 /**
- * RFC 7592 §2.2
+ * RFC 7592 §2.2, §3
+ *
+ * The replacement is written with the registration access token it answers, drawn anew, in one write: a request that
+ * lost the token to another writes nothing. Built without a renewal, it answers no token.
  *
  * A signed statement's members still outrank the replacement: an attested client keeps what its authority signed, and a
  * client keeps what the initial access token that registered it gave.
@@ -50,6 +53,7 @@ final readonly class ClientConfigurationReplacement
         private RegistrationUnderThePolicy $registrations,
         private ClientStoreInterface $clients,
         private ClientConfigurationEndpointInterface $endpoints,
+        private ?RegistrationAccessTokenRenewal $renewal = null,
     ) {
     }
 
@@ -59,7 +63,8 @@ final readonly class ClientConfigurationReplacement
      */
     public function replace(Tenant $tenant, string $clientId, RegistrationRequest $request): ClientInformationResponse
     {
-        $record = $this->access->granted($tenant, $clientId, $request->authorizationHeader);
+        $granted = $this->access->grantedConfiguration($tenant, $clientId, $request->authorizationHeader);
+        $record = $granted->record;
         $members = $request->members();
         self::assertItNamesItself($record, $members);
         self::assertItWritesNothingTheProviderAssigned($record, $members);
@@ -77,14 +82,14 @@ final readonly class ClientConfigurationReplacement
             $record->administration,
         );
         $record->replaceWith($kept->metadata, $kept->assigned, $kept->secret);
-        $this->clients->save($record);
+        $endpoint = $this->endpoints->clientConfigurationFor($tenant, $record->clientId);
+        // Last: once the token is renewed, nothing but the answer that carries it may fail.
+        $token = $this->renewal?->renew($record, $granted->presentedDigest);
+        if ($token === null) {
+            $this->clients->save($record);
+        }
 
-        return new ClientInformationResponse(
-            ClientInformationResponse::INFORMED,
-            $record,
-            $this->endpoints->clientConfigurationFor($tenant, $record->clientId),
-            $kept->drawnSecret,
-        );
+        return new ClientInformationResponse(ClientInformationResponse::INFORMED, $record, $endpoint, $kept->drawnSecret, $token);
     }
 
     /**

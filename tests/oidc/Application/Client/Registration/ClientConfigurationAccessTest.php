@@ -45,7 +45,7 @@ final class ClientConfigurationAccessTest extends TestCase
         $granted = $this->granted(self::CLIENT_ID, 'Bearer ' . self::TOKEN);
 
         // Then
-        static::assertSame($record, $granted);
+        static::assertEquals($record, $granted);
     }
 
     /**

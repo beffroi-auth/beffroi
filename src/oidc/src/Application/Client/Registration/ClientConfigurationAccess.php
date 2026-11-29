@@ -34,13 +34,22 @@ final readonly class ClientConfigurationAccess
      */
     public function granted(Tenant $tenant, string $clientId, #[SensitiveParameter] ?string $authorizationHeader): ClientRecord
     {
+        return $this->grantedConfiguration($tenant, $clientId, $authorizationHeader)->record;
+    }
+
+    /**
+     * @throws UnauthorizedClientConfigurationException
+     */
+    public function grantedConfiguration(Tenant $tenant, string $clientId, #[SensitiveParameter] ?string $authorizationHeader): GrantedClientConfiguration
+    {
         $presented = self::presented($authorizationHeader);
-        $record = $presented === null ? null : $this->clients->findRecord($tenant, $clientId);
-        if ($presented === null || $record === null || ! $record->belongsTo($tenant) || ! $record->isReadWith(DrawnSecret::digestOf($presented))) {
+        $digest = $presented === null ? null : DrawnSecret::digestOf($presented);
+        $record = $digest === null ? null : $this->clients->findRecord($tenant, $clientId);
+        if ($digest === null || $record === null || ! $record->belongsTo($tenant) || ! $record->isReadWith($digest)) {
             throw new UnauthorizedClientConfigurationException();
         }
 
-        return $record;
+        return new GrantedClientConfiguration($record, $digest);
     }
 
     private static function presented(#[SensitiveParameter] ?string $header): ?string

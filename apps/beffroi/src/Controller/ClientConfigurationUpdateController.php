@@ -23,13 +23,15 @@ final readonly class ClientConfigurationUpdateController
 {
     public const string ROUTE = 'beffroi_protocol_client_configuration_update';
 
+    public const string METHOD = Request::METHOD_PUT;
+
     public function __construct(
         private TenantProvider $tenants,
         private ClientConfigurationReplacement $replacement,
     ) {
     }
 
-    #[Route(ClientConfigurationReadController::PATH, name: self::ROUTE, methods: ['PUT'])]
+    #[Route(ClientConfigurationReadController::PATH, name: self::ROUTE, methods: [self::METHOD])]
     public function __invoke(Request $request, string $client_id): Response
     {
         try {
