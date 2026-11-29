@@ -107,14 +107,14 @@ final class MailSenderTest extends TestCase
     }
 
     /**
-     * RFC 5322 §3.4.1
+     * RFC 5322 §3.2.4
      */
     #[Test]
     public function aVerifiedAddressTheMailCannotCarryIsWrittenNothing(): void
     {
         // Given
         $user = Fixtures::user();
-        $user->changeEmail(new EmailAddress('very.unusual."@".unusual.com@example.com'), true, Fixtures::now());
+        $user->changeEmail(new EmailAddress('"alice\\\\"@example.com'), true, Fixtures::now());
 
         // When
         $sent = $this->sender()->send($user, 'A sign-in is waiting', 'Open your account to answer.');
