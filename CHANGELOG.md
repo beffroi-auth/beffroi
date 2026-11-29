@@ -70,10 +70,12 @@ All notable changes to this project are documented in this file, in reverse chro
 - `beffroi/oidc`: a registration reads `backchannel_authentication_request_signing_alg` and
   `backchannel_user_code_parameter` (CIBA Core 1.0 section 4), and answers them as registered. The algorithm is one
   the provider announces, never `none`, is registered with a backchannel token delivery mode, needs published keys,
-  and must be one the client's `request_object_signing_alg` reads objects signed with; a signed backchannel
-  authentication request of that client signed with another one is refused
-  (`ClientRegistration::$backchannelAuthenticationRequestSigning`, a new last optional argument). A client that
-  registers none is read as before. `backchannel_user_code_parameter` is a boolean without effect while the provider
+  and must be one the client's `request_object_signing_alg` reads objects signed with, a backchannel authentication
+  request being read as a request object under both; each refusal names the member. A backchannel authentication
+  request of that client that is not signed, or is signed with another algorithm, is refused with `invalid_request`,
+  whatever `require_signed_request_object` says (decision 0006), and a request refused for its algorithm leaves its
+  `jti` unused (`ClientRegistration::$backchannelAuthenticationRequestSigning`, a new last optional argument). A
+  client that registers none is read as before. `backchannel_user_code_parameter` is a boolean without effect while the provider
   announces `backchannel_user_code_parameter_supported` false.
 
 ### Changed
