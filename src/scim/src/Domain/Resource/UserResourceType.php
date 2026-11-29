@@ -37,6 +37,7 @@ final readonly class UserResourceType implements ResourceTypeInterface
         $caseless = new CaseInsensitiveStringType();
         $reference = new CaseExactStringType();
         $boolean = new BooleanType();
+        $address = new AddressType();
         $user = [
             ...CommonAttributes::definitions(),
             AttributeDefinition::singular('userName', new UsernameType($usernames))->identifying()->answeredByTheDatabase([ComparisonOperator::Equal], true),
@@ -62,7 +63,11 @@ final readonly class UserResourceType implements ResourceTypeInterface
             AttributeDefinition::singular('timezone', $caseless),
             AttributeDefinition::singular('active', $boolean)->answeredByTheDatabase([ComparisonOperator::Equal, ComparisonOperator::NotEqual], true),
             AttributeDefinition::refused('password', FilterNames::PASSWORD),
-            self::typed('emails', new AddressType(), [ComparisonOperator::Equal]),
+            self::typed(
+                'emails',
+                $address,
+                AttributeDefinition::singular('value', $address)->answeredByTheDatabase([ComparisonOperator::Equal], false)->personal(),
+            ),
             self::typed('phoneNumbers', $caseless),
             self::typed('ims', $caseless),
             self::typed('photos', $reference),
@@ -83,12 +88,12 @@ final readonly class UserResourceType implements ResourceTypeInterface
             AttributeDefinition::complex(
                 'groups',
                 [
-                    AttributeDefinition::singular('value', $caseless)->answeredByTheDatabase([ComparisonOperator::Equal], false),
+                    AttributeDefinition::singular('value', $caseless)->answeredByTheDatabase([ComparisonOperator::Equal], false)->personal(),
                     AttributeDefinition::singular('display', $caseless),
                     AttributeDefinition::singular('type', $caseless),
                 ],
                 true,
-            ),
+            )->countedByTheDatabase(),
             self::typed('entitlements', $caseless),
             self::typed('roles', $caseless),
             self::typed('x509Certificates', new BinaryType()),
@@ -139,16 +144,16 @@ final readonly class UserResourceType implements ResourceTypeInterface
     /**
      * RFC 7643 §2.4: the sub-attributes of a multi-valued attribute that defines no others.
      *
-     * @param list<ComparisonOperator> $databaseOperators what the database answers of its "value"
+     * @param AttributeDefinition|null $value its "value", when it is no plain one of its kind
      */
-    private static function typed(string $name, ValueKindInterface $value, array $databaseOperators = []): AttributeDefinition
+    private static function typed(string $name, ValueKindInterface $kind, ?AttributeDefinition $value = null): AttributeDefinition
     {
         $caseless = new CaseInsensitiveStringType();
 
         return AttributeDefinition::complex(
             $name,
             [
-                AttributeDefinition::singular('value', $value)->answeredByTheDatabase($databaseOperators, false),
+                $value ?? AttributeDefinition::singular('value', $kind),
                 AttributeDefinition::singular('display', $caseless),
                 AttributeDefinition::singular('type', $caseless),
                 AttributeDefinition::singular('primary', new BooleanType()),

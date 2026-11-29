@@ -29,17 +29,22 @@ final readonly class NullComparison implements FilterInterface
         return ! ($this->path->leaf()->identifier && $this->operator === ComparisonOperator::Equal);
     }
 
-    public function valuesCompared(): int
+    public function valuesCompared(): ValuesCompared
     {
-        return $this->path->mostValues();
+        return ValuesCompared::ofAComparisonOn($this->path);
     }
 
-    public function exactCondition(): ?DatabaseConditionInterface
+    public function paths(): array
+    {
+        return [$this->path->outsideAValuePath()];
+    }
+
+    public function exactCondition(bool $counted = false): ?DatabaseConditionInterface
     {
         return null;
     }
 
-    public function candidateCondition(): ?DatabaseConditionInterface
+    public function candidateCondition(bool $counted = false): ?DatabaseConditionInterface
     {
         return null;
     }

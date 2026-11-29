@@ -56,10 +56,11 @@ final class CountedColours implements ResourceTypeInterface, ValueKindInterface
         return new CaseInsensitiveStringType()->operand($literal);
     }
 
-    public function value(mixed $value): ComparableInterface
+    public function value(mixed $value): ?ComparableInterface
     {
         ++$this->valuesRead;
+        $string = new CaseInsensitiveStringType()->value($value);
 
-        return new CountedComparison(new CaseInsensitiveStringType()->value($value), $this);
+        return $string === null ? null : new CountedComparison($string, $this);
     }
 }

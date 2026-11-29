@@ -87,6 +87,7 @@ final class CaselessStringTest extends TestCase
         yield 'a later occurrence no mark follows' => ['été en mer', 'e', true];
         yield 'the empty string' => ['café', '', true];
         yield 'a string longer than the value' => ['caf', 'café', false];
+        yield 'a letter a mark of Unicode 16 follows' => ["x\u{10D69}", 'X', false];
     }
 
     /**

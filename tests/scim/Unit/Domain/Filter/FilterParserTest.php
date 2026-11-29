@@ -16,6 +16,7 @@ use Beffroi\Scim\Tests\Fixture\Refusals;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use function str_repeat;
 
 /**
  * spec/scim.md sections 6.7, 6.8, 6.12
@@ -191,6 +192,19 @@ final class FilterParserTest extends TestCase
         yield 'a value path in a value path' => ['emails[type[value eq "work"]]', FilterParser::NESTED_VALUE_PATH];
         yield 'a value path on a simple attribute' => ['userName[value eq "bjensen"]', FilterParser::VALUE_PATH_OF_A_SIMPLE_ATTRIBUTE];
         yield 'a URN inside a value path' => ['emails[urn:ietf:params:scim:schemas:core:2.0:User:type eq "work"]', FilterNames::NOT_A_NAME];
+    }
+
+    /**
+     * P-9, section 6.8, UAX #15 §13: no string of a filter costs its normalization the square of its length
+     */
+    #[Test]
+    public function aStringThatIsNotStreamSafeIsRefused(): void
+    {
+        // When
+        $error = Refusals::of(static fn () => FilterParser::parse('title co "a' . str_repeat('\u0301', 31) . '"', ExampleDirectory::users()));
+
+        // Then
+        static::assertSame([ScimType::InvalidFilter, FilterParser::NOT_STREAM_SAFE], [$error->scimType, $error->detail]);
     }
 
     /**

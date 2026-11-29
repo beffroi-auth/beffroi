@@ -6,7 +6,6 @@ namespace Beffroi\Scim\Domain\Filter\Value;
 
 use Beffroi\Scim\Domain\Filter\FilterRefusal;
 use Beffroi\Scim\Domain\Filter\Literal;
-use Beffroi\Scim\Exception\LogicException;
 
 /**
  * RFC 7643 §2.3.6
@@ -20,8 +19,13 @@ final readonly class BinaryType implements ValueKindInterface
         return Octets::ofBase64(JsonTypes::stringOperand($literal)) ?? throw FilterRefusal::invalid(self::NOT_BASE64);
     }
 
-    public function value(mixed $value): Octets
+    /**
+     * A value of the record is written by Octets::ofBase64() too, so that what it refuses never reaches a resource.
+     */
+    public function value(mixed $value): ?Octets
     {
-        return Octets::ofBase64(JsonTypes::string($value)) ?? throw new LogicException('A resource holds a binary value that is not base64.');
+        $string = JsonTypes::string($value);
+
+        return $string === null ? null : Octets::ofBase64($string);
     }
 }

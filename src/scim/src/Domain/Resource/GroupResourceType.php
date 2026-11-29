@@ -20,11 +20,6 @@ final readonly class GroupResourceType implements ResourceTypeInterface
     public const string NAME = 'Group';
 
     /**
-     * Section 7: the members an answer carries, past which a group is read without them (section 6.5).
-     */
-    public const int MEMBERS_OF_AN_ANSWER = 10_000;
-
-    /**
      * @var list<AttributeDefinition>
      */
     private array $group;
@@ -38,12 +33,12 @@ final readonly class GroupResourceType implements ResourceTypeInterface
             AttributeDefinition::complex(
                 'members',
                 [
-                    AttributeDefinition::singular('value', $caseless)->answeredByTheDatabase([ComparisonOperator::Equal], false),
+                    AttributeDefinition::singular('value', $caseless)->answeredByTheDatabase([ComparisonOperator::Equal], false)->personal(),
                     AttributeDefinition::singular('type', $caseless),
                     AttributeDefinition::refused('display', FilterNames::NOT_KEPT),
                 ],
                 true,
-            )->holdingAtMost(self::MEMBERS_OF_AN_ANSWER),
+            )->countedByTheDatabase(),
         ];
     }
 

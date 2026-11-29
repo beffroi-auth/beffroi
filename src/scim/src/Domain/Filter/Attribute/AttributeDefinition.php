@@ -13,8 +13,9 @@ use function strtolower;
 
 /**
  * An attribute of RFC 7643 §3.1, §4 and §8.7.1 as a filter reads it: its name, how its values compare, its
- * sub-attributes, what the database answers of it (spec/scim.md section 6.8), and whether it identifies a resource
- * (P-11) or is no filter attribute at all (P-8, sections 6.4, 6.5).
+ * sub-attributes, what the database answers of it (spec/scim.md section 6.8), whether it identifies a resource or is
+ * a value of a person no bound is counted on (P-11), how many values a resource holds of it (section 7), or whether it
+ * is no filter attribute at all (P-8, sections 6.4, 6.5).
  */
 final readonly class AttributeDefinition
 {
@@ -26,17 +27,21 @@ final readonly class AttributeDefinition
     /**
      * @param list<AttributeDefinition> $subAttributes
      * @param list<ComparisonOperator>  $databaseOperators the comparisons the database answers on it
-     * @param int                       $mostValues        the values a resource holds of it at most
+     * @param int|null                  $mostValues        the values a resource holds of it at most, null when the
+     *                                                      database counts them, which section 7 does not bound
+     * @param bool                      $personal          a value of a person, sealed or a membership, which no bound is
+     *                                                      counted on (P-11)
      */
     private function __construct(
         public string $name,
         private ?ValueKindInterface $kind,
         private array $subAttributes,
         public bool $multiValued,
-        public int $mostValues,
+        public ?int $mostValues,
         public bool $identifier = false,
         private array $databaseOperators = [],
         public bool $presenceInTheDatabase = false,
+        public bool $personal = false,
         public ?string $refusal = null,
     ) {
     }
@@ -79,7 +84,7 @@ final readonly class AttributeDefinition
      */
     public function identifying(): self
     {
-        return $this->with(identifier: true);
+        return $this->with($this->mostValues, true, $this->databaseOperators, $this->presenceInTheDatabase);
     }
 
     /**
@@ -90,35 +95,53 @@ final readonly class AttributeDefinition
      */
     public function answeredByTheDatabase(array $operators, bool $presence): self
     {
-        return $this->with(databaseOperators: $operators, presenceInTheDatabase: $presence);
+        return $this->with($this->mostValues, $this->identifier, $operators, $presence);
     }
 
     /**
-     * A multi-valued attribute that section 7 bounds otherwise than a list of a User.
+     * P-11: a value of a person the database answers an equality on, sealed under a blind index or a membership of a
+     * group, which never decides whether a filter is refused.
      */
-    public function holdingAtMost(int $values): self
+    public function personal(): self
     {
-        return $this->with(mostValues: $values);
-    }
-
-    /**
-     * @param list<ComparisonOperator>|null $databaseOperators
-     */
-    private function with(
-        ?int $mostValues = null,
-        ?bool $identifier = null,
-        ?array $databaseOperators = null,
-        ?bool $presenceInTheDatabase = null,
-    ): self {
         return new self(
             $this->name,
             $this->kind,
             $this->subAttributes,
             $this->multiValued,
-            $mostValues ?? $this->mostValues,
-            $identifier ?? $this->identifier,
-            $databaseOperators ?? $this->databaseOperators,
-            $presenceInTheDatabase ?? $this->presenceInTheDatabase,
+            $this->mostValues,
+            $this->identifier,
+            $this->databaseOperators,
+            $this->presenceInTheDatabase,
+            true,
+            $this->refusal,
+        );
+    }
+
+    /**
+     * Section 7: a multi-valued attribute no bound holds, the memberships, whose values the database counts before a
+     * candidate is opened.
+     */
+    public function countedByTheDatabase(): self
+    {
+        return $this->with(null, $this->identifier, $this->databaseOperators, $this->presenceInTheDatabase);
+    }
+
+    /**
+     * @param list<ComparisonOperator> $databaseOperators
+     */
+    private function with(?int $mostValues, bool $identifier, array $databaseOperators, bool $presenceInTheDatabase): self
+    {
+        return new self(
+            $this->name,
+            $this->kind,
+            $this->subAttributes,
+            $this->multiValued,
+            $mostValues,
+            $identifier,
+            $databaseOperators,
+            $presenceInTheDatabase,
+            $this->personal,
             $this->refusal,
         );
     }

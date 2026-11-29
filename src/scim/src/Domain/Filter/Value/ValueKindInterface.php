@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Beffroi\Scim\Domain\Filter\Value;
 
 use Beffroi\Scim\Domain\Filter\Literal;
-use Beffroi\Scim\Exception\LogicException;
 use Beffroi\Scim\Exception\ScimRefusedException;
 
 /**
@@ -22,7 +21,8 @@ interface ValueKindInterface
     public function operand(Literal $literal): ?ComparableInterface;
 
     /**
-     * @throws LogicException when the resource holds a value of another type than its attribute
+     * @return ComparableInterface|null null when the resource holds a value the attribute cannot hold, which matches
+     *                                  nothing, as an unassigned one (section 6.7)
      */
-    public function value(mixed $value): ComparableInterface;
+    public function value(mixed $value): ?ComparableInterface;
 }

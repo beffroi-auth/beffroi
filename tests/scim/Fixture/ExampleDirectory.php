@@ -6,6 +6,7 @@ namespace Beffroi\Scim\Tests\Fixture;
 
 use Beffroi\Scim\Bridge\InMemory\InMemoryResources;
 use Beffroi\Scim\Domain\Filter\Candidate;
+use Beffroi\Scim\Domain\Filter\Value\PrecisUsernames;
 use Beffroi\Scim\Domain\Resource\GroupResourceType;
 use Beffroi\Scim\Domain\Resource\UserResourceType;
 use Beffroi\Scim\Domain\Schema\EnterpriseUserSchema;
@@ -29,7 +30,7 @@ final class ExampleDirectory
 
     public static function users(): UserResourceType
     {
-        return new UserResourceType(new LowercasedUsernames());
+        return new UserResourceType(new PrecisUsernames());
     }
 
     public static function resources(): InMemoryResources

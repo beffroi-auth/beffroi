@@ -37,9 +37,9 @@ final readonly class AttributePath
 
     /**
      * The values one resource holds at this path at most: one inside a value path, which reads one value of its
-     * parent at a time.
+     * parent at a time; null for the memberships, which the database counts.
      */
-    public function mostValues(): int
+    public function mostValues(): ?int
     {
         return $this->insideAValuePath ? 1 : $this->attribute->mostValues;
     }
@@ -99,13 +99,19 @@ final readonly class AttributePath
     }
 
     /**
-     * RFC 7644 §3.4.2.2, Table 3, pr: a value that is neither null nor empty, or a complex value that holds one.
+     * RFC 7644 §3.4.2.2, Table 3, pr: the values that are neither null nor empty, a string empty when it holds no
+     * character, and a complex value present when it holds one, every value read whatever the first ones are.
      *
      * @param array<array-key, mixed> $object
      */
-    public function isPresentIn(array $object): bool
+    public function presentValues(array $object): int
     {
-        return array_any($this->values($object), fn ($value) => self::isPresent($value));
+        $present = 0;
+        foreach ($this->values($object) as $value) {
+            $present += self::isPresent($value) ? 1 : 0;
+        }
+
+        return $present;
     }
 
     private static function isPresent(mixed $value): bool
@@ -113,7 +119,12 @@ final readonly class AttributePath
         if (! is_array($value)) {
             return $value !== null && $value !== '';
         }
-        return array_any($value, fn ($member) => self::isPresent($member));
+        $present = false;
+        foreach ($value as $member) {
+            $present = self::isPresent($member) || $present;
+        }
+
+        return $present;
     }
 
     /**

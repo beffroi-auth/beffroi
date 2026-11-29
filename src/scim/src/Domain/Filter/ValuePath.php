@@ -39,21 +39,26 @@ final readonly class ValuePath implements FilterInterface
     /**
      * Its filter is evaluated on each value of its attribute.
      */
-    public function valuesCompared(): int
+    public function valuesCompared(): ValuesCompared
     {
-        return $this->path->mostValues() * $this->filter->valuesCompared();
+        return ValuesCompared::onEachValueOf($this->path, $this->filter->valuesCompared());
+    }
+
+    public function paths(): array
+    {
+        return [$this->path, ...$this->filter->paths()];
     }
 
     /**
      * Section 6.8: the database knows of a value of an attribute, never of which value matched which comparison.
      */
-    public function exactCondition(): ?DatabaseConditionInterface
+    public function exactCondition(bool $counted = false): ?DatabaseConditionInterface
     {
         return null;
     }
 
-    public function candidateCondition(): ?DatabaseConditionInterface
+    public function candidateCondition(bool $counted = false): ?DatabaseConditionInterface
     {
-        return $this->filter->candidateCondition();
+        return $this->filter->candidateCondition($counted);
     }
 }

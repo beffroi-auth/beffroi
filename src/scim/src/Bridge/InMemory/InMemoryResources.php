@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Beffroi\Scim\Bridge\InMemory;
 
+use Beffroi\Scim\Domain\Filter\Attribute\AttributePath;
 use Beffroi\Scim\Domain\Filter\Candidate;
 use Beffroi\Scim\Domain\Filter\Database\DatabaseConditionInterface;
 use Beffroi\Scim\Domain\Resource\ResourceTypeInterface;
@@ -35,6 +36,16 @@ final class InMemoryResources implements ResourceIndexInterface, ResourceCandida
         return count($this->meeting($directory, $type, $condition));
     }
 
+    public function countValues(string $directory, ResourceTypeInterface $type, ?DatabaseConditionInterface $condition, AttributePath $attribute): int
+    {
+        $values = 0;
+        foreach ($this->meeting($directory, $type, $condition) as $resource) {
+            $values += count($attribute->nodes($resource->representation));
+        }
+
+        return $values;
+    }
+
     public function page(string $directory, ResourceTypeInterface $type, DatabaseConditionInterface $condition, int $offset, int $limit): array
     {
         return array_map(
@@ -43,7 +54,7 @@ final class InMemoryResources implements ResourceIndexInterface, ResourceCandida
         );
     }
 
-    public function open(string $directory, ResourceTypeInterface $type, ?DatabaseConditionInterface $condition): iterable
+    public function open(string $directory, ResourceTypeInterface $type, ?DatabaseConditionInterface $condition, array $paths): iterable
     {
         return $this->meeting($directory, $type, $condition);
     }

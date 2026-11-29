@@ -24,6 +24,8 @@ interface DatabaseConditionVisitorInterface
     public function comparison(AttributePath $path, ComparisonOperator $operator, ComparableInterface $operand): mixed;
 
     /**
+     * RFC 7644 §3.4.2.2, Table 3: a value that is neither null, nor an empty string, nor an empty list.
+     *
      * @return T
      */
     public function presence(AttributePath $path): mixed;

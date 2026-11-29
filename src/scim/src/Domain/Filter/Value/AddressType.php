@@ -16,8 +16,10 @@ final readonly class AddressType implements SubstringKindInterface, OrderedKindI
         return Address::of(JsonTypes::stringOperand($literal));
     }
 
-    public function value(mixed $value): Address
+    public function value(mixed $value): ?Address
     {
-        return Address::of(JsonTypes::string($value));
+        $string = JsonTypes::string($value);
+
+        return $string === null ? null : Address::of($string);
     }
 }

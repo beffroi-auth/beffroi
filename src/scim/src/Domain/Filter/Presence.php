@@ -28,23 +28,33 @@ final readonly class Presence implements FilterInterface
         return ! $this->path->leaf()->identifier;
     }
 
-    public function valuesCompared(): int
+    public function valuesCompared(): ValuesCompared
     {
-        return $this->path->mostValues();
+        return ValuesCompared::ofAComparisonOn($this->path);
     }
 
-    public function exactCondition(): ?DatabaseConditionInterface
+    public function paths(): array
     {
-        return $this->path->insideAValuePath ? null : $this->condition();
+        return [$this->path->outsideAValuePath()];
     }
 
-    public function candidateCondition(): ?DatabaseConditionInterface
+    public function exactCondition(bool $counted = false): ?DatabaseConditionInterface
     {
-        return $this->condition();
+        return $this->path->insideAValuePath ? null : $this->condition($counted);
     }
 
-    private function condition(): ?DatabaseConditionInterface
+    public function candidateCondition(bool $counted = false): ?DatabaseConditionInterface
     {
-        return $this->path->leaf()->presenceInTheDatabase ? new PresentInTheDatabase($this->path->outsideAValuePath()) : null;
+        return $this->condition($counted);
+    }
+
+    /**
+     * @param bool $counted whether the condition is the one a bound is counted on, which no personal value decides
+     */
+    private function condition(bool $counted): ?DatabaseConditionInterface
+    {
+        $leaf = $this->path->leaf();
+
+        return $leaf->presenceInTheDatabase && ! ($counted && $leaf->personal) ? new PresentInTheDatabase($this->path->outsideAValuePath()) : null;
     }
 }

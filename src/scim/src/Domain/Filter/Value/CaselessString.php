@@ -10,11 +10,11 @@ use const MB_CASE_FOLD;
 use function mb_convert_case;
 use Normalizer;
 use function preg_match;
-use function preg_quote;
 use function str_ends_with;
 use function str_starts_with;
 use function strcmp;
 use function strlen;
+use function strpos;
 use function strtolower;
 
 /**
@@ -56,21 +56,35 @@ final readonly class CaselessString implements SubstringInterface, OrderedInterf
     }
 
     /**
-     * Section 6.7: an occurrence a combining mark follows is none, so that "e" is no substring of "é". One scan of
-     * the form, whatever the occurrences it meets.
+     * Section 6.7: an occurrence a combining mark follows is none, so that "e" is no substring of "é".
      */
     public function contains(ComparableInterface $other): bool
     {
         if (! $other instanceof self) {
             return false;
         }
+        if ($other->form === '') {
+            return true;
+        }
+        $length = strlen($other->form);
+        $from = 0;
+        while (($found = strpos($this->form, $other->form, $from)) !== false) {
+            if (! CombiningMark::beginsAt($this->form, $found + $length)) {
+                return true;
+            }
+            $from = $found + 1;
+        }
 
-        return $other->form === '' || preg_match('/' . preg_quote($other->form, '/') . '(?!\p{M})/u', $this->form) === 1;
+        return false;
     }
 
     public function startsWith(ComparableInterface $other): bool
     {
-        return $other instanceof self && str_starts_with($this->form, $other->form) && ($other->form === '' || ! $this->markAt(strlen($other->form)));
+        return (
+            $other instanceof self
+            && str_starts_with($this->form, $other->form)
+            && ($other->form === '' || ! CombiningMark::beginsAt($this->form, strlen($other->form)))
+        );
     }
 
     public function endsWith(ComparableInterface $other): bool
@@ -85,14 +99,6 @@ final readonly class CaselessString implements SubstringInterface, OrderedInterf
         }
 
         return strcmp($this->form, $other->form);
-    }
-
-    /**
-     * The offset is the end of an occurrence of a string of UTF-8, so the first byte of a code point or the end.
-     */
-    private function markAt(int $offset): bool
-    {
-        return preg_match('/\p{M}/Au', $this->form, offset: $offset) === 1;
     }
 
     private static function decomposed(string $value): string

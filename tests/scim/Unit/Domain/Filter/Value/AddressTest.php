@@ -32,8 +32,10 @@ final class AddressTest extends TestCase
     {
         yield 'in another case' => ['Barbara.Jensen@Example.COM', 'barbara.jensen@example.com'];
         yield 'a domain outside ASCII and its A-label' => ['bjensen@bücher.example', 'bjensen@xn--bcher-kva.example'];
+        yield 'spaces around it' => [' bjensen@example.com ', 'bjensen@example.com'];
         yield 'a local part composed and decomposed' => ["ren\u{E9}e@example.com", "rene\u{301}e@example.com"];
-        yield 'a value whose domain is no name of the DNS, by its caseless form' => ['Babs', 'BABS'];
+        yield 'a value without a domain, in lower case' => ['Babs', 'BABS'];
+        yield 'a domain the IDNA refuses, in lower case' => ['bjensen@EXAMPLE_ORG', 'bjensen@example_org'];
     }
 
     /**

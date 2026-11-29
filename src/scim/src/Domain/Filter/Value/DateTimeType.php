@@ -6,7 +6,6 @@ namespace Beffroi\Scim\Domain\Filter\Value;
 
 use Beffroi\Scim\Domain\Filter\FilterRefusal;
 use Beffroi\Scim\Domain\Filter\Literal;
-use Beffroi\Scim\Exception\LogicException;
 
 /**
  * RFC 7643 §2.3.5, compared in time (RFC 7644 §3.4.2.2, Table 3).
@@ -20,8 +19,10 @@ final readonly class DateTimeType implements OrderedKindInterface
         return Instant::parse(JsonTypes::stringOperand($literal)) ?? throw FilterRefusal::invalid(self::NOT_A_DATE_TIME);
     }
 
-    public function value(mixed $value): Instant
+    public function value(mixed $value): ?Instant
     {
-        return Instant::parse(JsonTypes::string($value)) ?? throw new LogicException('A resource holds a dateTime the provider did not write.');
+        $string = JsonTypes::string($value);
+
+        return $string === null ? null : Instant::parse($string);
     }
 }

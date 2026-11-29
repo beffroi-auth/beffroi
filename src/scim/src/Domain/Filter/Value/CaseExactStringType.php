@@ -16,8 +16,10 @@ final readonly class CaseExactStringType implements SubstringKindInterface, Orde
         return new ExactString(JsonTypes::stringOperand($literal));
     }
 
-    public function value(mixed $value): ExactString
+    public function value(mixed $value): ?ExactString
     {
-        return new ExactString(JsonTypes::string($value));
+        $string = JsonTypes::string($value);
+
+        return $string === null ? null : new ExactString($string);
     }
 }

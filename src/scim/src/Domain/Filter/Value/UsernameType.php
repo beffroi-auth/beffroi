@@ -28,10 +28,10 @@ final readonly class UsernameType implements SubstringKindInterface, OrderedKind
      * A directory writes no username the profile refuses; one written before it applied is compared as written, as
      * the core compares it.
      */
-    public function value(mixed $value): ExactString
+    public function value(mixed $value): ?ExactString
     {
         $username = JsonTypes::string($value);
 
-        return new ExactString($this->usernames->enforced($username) ?? $username);
+        return $username === null ? null : new ExactString($this->usernames->enforced($username) ?? $username);
     }
 }

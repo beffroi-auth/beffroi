@@ -34,15 +34,20 @@ final readonly class Disjunction implements FilterInterface
         return $this->left->comparesBeyondIdentifiers() || $this->right->comparesBeyondIdentifiers();
     }
 
-    public function valuesCompared(): int
+    public function valuesCompared(): ValuesCompared
     {
-        return $this->left->valuesCompared() + $this->right->valuesCompared();
+        return $this->left->valuesCompared()->plus($this->right->valuesCompared());
     }
 
-    public function exactCondition(): ?DatabaseConditionInterface
+    public function paths(): array
     {
-        $left = $this->left->exactCondition();
-        $right = $this->right->exactCondition();
+        return [...$this->left->paths(), ...$this->right->paths()];
+    }
+
+    public function exactCondition(bool $counted = false): ?DatabaseConditionInterface
+    {
+        $left = $this->left->exactCondition($counted);
+        $right = $this->right->exactCondition($counted);
 
         return $left === null || $right === null ? null : new AnyOf($left, $right);
     }
@@ -50,10 +55,10 @@ final readonly class Disjunction implements FilterInterface
     /**
      * Section 6.8: an or that holds a comparison evaluated in memory takes every resource for candidates.
      */
-    public function candidateCondition(): ?DatabaseConditionInterface
+    public function candidateCondition(bool $counted = false): ?DatabaseConditionInterface
     {
-        $left = $this->left->candidateCondition();
-        $right = $this->right->candidateCondition();
+        $left = $this->left->candidateCondition($counted);
+        $right = $this->right->candidateCondition($counted);
 
         return $left === null || $right === null ? null : new AnyOf($left, $right);
     }

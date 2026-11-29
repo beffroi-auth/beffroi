@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace Beffroi\Scim\Tests\Unit\Application\Filter;
 
 use Beffroi\Scim\Application\Filter\ResourceFilter;
+use Beffroi\Scim\Domain\Filter\Attribute\AttributePath;
 use Beffroi\Scim\Tests\Fixture\ExampleDirectory;
 use Beffroi\Scim\Tests\Fixture\RecordingResources;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use function array_map;
 
 /**
  * spec/scim.md P-12, section 6.8
@@ -59,6 +61,22 @@ final class FilterPlanningTest extends TestCase
     }
 
     /**
+     * P-12: a candidate is opened for the attributes the filter reads
+     */
+    #[Test]
+    public function aCandidateIsOpenedForTheAttributesTheFilterReads(): void
+    {
+        // Given
+        $resources = new RecordingResources(ExampleDirectory::resources());
+
+        // When
+        new ResourceFilter($resources, $resources)->filter(ExampleDirectory::NAME, ExampleDirectory::users(), 'title co "Guide" or emails[type eq "work"]');
+
+        // Then
+        static::assertSame(['title', 'emails', 'emails.type'], array_map(static fn (AttributePath $path): string => $path->name(), $resources->opened));
+    }
+
+    /**
      * P-12, section 6.8: nothing but the comparisons of section 6.8 reaches the database, and what holds a comparison
      * evaluated in memory takes the candidates of the side the database answers, or every resource
      *
@@ -88,13 +106,17 @@ final class FilterPlanningTest extends TestCase
             'userName eq "bjensen" and title co "Guide"',
             ['count: userName eq', 'open: userName eq'],
         ];
-        yield 'a value path, on the candidates of the equality it holds' => [
+        yield 'a value path, counted on every resource and opened on the candidates of the equality it holds' => [
             'emails[type eq "work" and value eq "bjensen@example.com"]',
-            ['count: emails.value eq', 'open: emails.value eq'],
+            ['count: every resource', 'open: emails.value eq'],
         ];
         yield 'an or of two comparisons the database answers in a value path' => [
             'emails[value eq "bjensen@example.com" or value eq "babs@jensen.org"]',
-            ['count: emails.value eq, emails.value eq', 'open: emails.value eq, emails.value eq'],
+            ['count: every resource', 'open: emails.value eq, emails.value eq'],
+        ];
+        yield 'a membership beside a state, counted on the state' => [
+            'groups.value eq "' . ExampleDirectory::GROUP . '" and active eq true and title co "Guide"',
+            ['count: active eq', 'count the values of groups: active eq', 'open: groups.value eq, active eq'],
         ];
         yield 'a not in a value path, on every resource' => [
             'emails[not (value eq "bjensen@example.com")]',
@@ -118,6 +140,13 @@ final class FilterPlanningTest extends TestCase
         ];
         yield 'eq null, evaluated in memory' => ['externalId eq null', ['count: every resource', 'open: every resource']];
         yield 'a username PRECIS refuses, which no index is asked of' => ['userName eq "b jensen"', ['count: nothing']];
-        yield 'an address, whose persons are acts' => ['emails.value eq "bjensen@example.com"', ['count: emails.value eq', 'page: emails.value eq']];
+        yield 'an address, whose persons are acts, counted on every resource' => [
+            'emails.value eq "bjensen@example.com"',
+            ['count: every resource', 'page: emails.value eq'],
+        ];
+        yield 'the memberships a filter reads, counted by the database' => [
+            'groups.display co "Tour"',
+            ['count: every resource', 'count the values of groups: every resource', 'open: every resource'],
+        ];
     }
 }

@@ -27,14 +27,19 @@ final readonly class Negation implements FilterInterface
         return $this->filter->comparesBeyondIdentifiers();
     }
 
-    public function valuesCompared(): int
+    public function valuesCompared(): ValuesCompared
     {
         return $this->filter->valuesCompared();
     }
 
-    public function exactCondition(): ?DatabaseConditionInterface
+    public function paths(): array
     {
-        $condition = $this->filter->exactCondition();
+        return $this->filter->paths();
+    }
+
+    public function exactCondition(bool $counted = false): ?DatabaseConditionInterface
+    {
+        $condition = $this->filter->exactCondition($counted);
 
         return $condition === null ? null : new NoneOf($condition);
     }
@@ -43,8 +48,8 @@ final readonly class Negation implements FilterInterface
      * Section 6.8: what a not matches is no subset of anything its filter has candidates for, unless the database
      * answers that filter whole.
      */
-    public function candidateCondition(): ?DatabaseConditionInterface
+    public function candidateCondition(bool $counted = false): ?DatabaseConditionInterface
     {
-        return $this->exactCondition();
+        return $this->exactCondition($counted);
     }
 }

@@ -11,6 +11,7 @@ use Beffroi\Scim\Tests\Fixture\ExampleDirectory;
 use Beffroi\Scim\Tests\Fixture\LargeDirectory;
 use Beffroi\Scim\Tests\Fixture\RecordingResources;
 use Beffroi\Scim\Tests\Fixture\Refusals;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -49,7 +50,7 @@ final class FilterBoundOfCandidatesTest extends TestCase
         $error = Refusals::of(static fn () => new ResourceFilter($index, $candidates)->filter(
             ExampleDirectory::NAME,
             ExampleDirectory::users(),
-            'title co "engineer"',
+            'externalId eq null',
         ));
 
         // Then
@@ -62,15 +63,15 @@ final class FilterBoundOfCandidatesTest extends TestCase
     }
 
     /**
-     * P-12, section 7: opened one at a time, and never more than the bound, were more to come than were counted
+     * P-11, section 7: a filter that makes acts of the persons it matches opens no more of them than it can write acts
+     * of, counted before one is opened
      */
     #[Test]
-    public function theCandidatesOpenedPastTheBoundAreAnsweredTooMany(): void
+    public function aFilterEvaluatedInMemoryPastTheBoundOfItsActsIsAnsweredTooMany(): void
     {
         // Given
-        $index = static::createStub(ResourceIndexInterface::class);
-        $index->method('count')->willReturn(1);
-        $candidates = LargeDirectory::of(1001);
+        $index = LargeDirectory::of(1001);
+        $candidates = new RecordingResources(LargeDirectory::of(1001));
 
         // When
         $error = Refusals::of(static fn () => new ResourceFilter($index, $candidates)->filter(
@@ -80,7 +81,36 @@ final class FilterBoundOfCandidatesTest extends TestCase
         ));
 
         // Then
-        static::assertSame([ScimType::TooMany, ResourceFilter::TOO_MANY_CANDIDATES], [$error->scimType, $error->detail]);
+        static::assertSame([ScimType::TooMany, ResourceFilter::TOO_MANY_ACTS, []], [$error->scimType, $error->detail, $candidates->asked]);
+    }
+
+    /**
+     * P-11, P-12, section 7: opened one at a time, and never more than either bound, were more to come than were
+     * counted
+     */
+    #[Test]
+    #[DataProvider('provideFiltersOpenedPastTheirBound')]
+    public function theCandidatesOpenedPastTheBoundAreAnsweredTooMany(string $filter, string $detail): void
+    {
+        // Given
+        $index = static::createStub(ResourceIndexInterface::class);
+        $index->method('count')->willReturn(1);
+        $candidates = LargeDirectory::of(1001);
+
+        // When
+        $error = Refusals::of(static fn () => new ResourceFilter($index, $candidates)->filter(ExampleDirectory::NAME, ExampleDirectory::users(), $filter));
+
+        // Then
+        static::assertSame([ScimType::TooMany, $detail], [$error->scimType, $error->detail]);
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function provideFiltersOpenedPastTheirBound(): iterable
+    {
+        yield 'a filter whose matches are acts' => ['title co "engineer"', ResourceFilter::TOO_MANY_ACTS];
+        yield 'a filter on identifiers' => ['externalId eq null', ResourceFilter::TOO_MANY_CANDIDATES];
     }
 
     /**

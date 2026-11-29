@@ -6,7 +6,6 @@ namespace Beffroi\Scim\Domain\Filter\Value;
 
 use Beffroi\Scim\Domain\Filter\FilterRefusal;
 use Beffroi\Scim\Domain\Filter\Literal;
-use Beffroi\Scim\Exception\LogicException;
 use Beffroi\Scim\Exception\ScimRefusedException;
 use function is_bool;
 use function is_string;
@@ -34,19 +33,13 @@ final readonly class JsonTypes
         return $literal->asBoolean() ?? throw FilterRefusal::invalid(self::NOT_OF_ITS_TYPE);
     }
 
-    /**
-     * @throws LogicException
-     */
-    public static function string(mixed $value): string
+    public static function string(mixed $value): ?string
     {
-        return is_string($value) ? $value : throw new LogicException('A resource holds a string where its attribute is one.');
+        return is_string($value) ? $value : null;
     }
 
-    /**
-     * @throws LogicException
-     */
-    public static function boolean(mixed $value): bool
+    public static function boolean(mixed $value): ?bool
     {
-        return is_bool($value) ? $value : throw new LogicException('A resource holds a boolean where its attribute is one.');
+        return is_bool($value) ? $value : null;
     }
 }

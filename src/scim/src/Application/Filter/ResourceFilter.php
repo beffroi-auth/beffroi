@@ -4,14 +4,16 @@ declare(strict_types=1);
 
 namespace Beffroi\Scim\Application\Filter;
 
+use Beffroi\Scim\Domain\Filter\FilterInterface;
 use Beffroi\Scim\Domain\Filter\FilterParser;
 use Beffroi\Scim\Domain\Filter\FilterRefusal;
 use Beffroi\Scim\Domain\Filter\Representation;
+use Beffroi\Scim\Domain\Filter\ValuesCompared;
 use Beffroi\Scim\Domain\Resource\ResourceTypeInterface;
-use Beffroi\Scim\Exception\LogicException;
 use Beffroi\Scim\Exception\ScimRefusedException;
 use Beffroi\Scim\Port\ResourceCandidatesInterface;
 use Beffroi\Scim\Port\ResourceIndexInterface;
+use function count;
 
 /**
  * P-12, spec/scim.md section 6.8: a filter read within its bounds, then answered by the database when it answers
@@ -42,51 +44,82 @@ final readonly class ResourceFilter
      * @param string $directory the name the deployment declares the directory under
      *
      * @throws ScimRefusedException invalidFilter or tooMany
-     * @throws LogicException       when a candidate holds a value of another type than its attribute
      */
     public function filter(string $directory, ResourceTypeInterface $type, string $filter): FilteredResourcesInterface
     {
         $parsed = FilterParser::parse($filter, $type);
         $acts = $type->isAPerson() && $parsed->comparesBeyondIdentifiers();
         $exact = $parsed->exactCondition();
-        if ($exact !== null) {
-            $total = $this->index->count($directory, $type, $exact);
-            if (! $acts) {
-                return new AnsweredByTheDatabase($this->index, $directory, $type, $exact, $total);
-            }
-            if ($total > self::ACTS) {
-                throw FilterRefusal::tooMany(self::TOO_MANY_ACTS);
-            }
-
-            return new MatchedResources($this->index->page($directory, $type, $exact, 0, $total), true);
+        if ($exact !== null && ! $acts) {
+            return new AnsweredByTheDatabase($this->index, $directory, $type, $exact, $this->index->count($directory, $type, $exact));
         }
-        $candidates = $parsed->candidateCondition();
-        $count = $this->index->count($directory, $type, $candidates);
-        if ($count > self::CANDIDATES) {
+        // P-11: every bound is counted on what the database keeps in clear and on the identifiers, never on a personal
+        // value, so that a refusal tells nothing of one.
+        $counted = $parsed->candidateCondition(true);
+        $resources = $this->index->count($directory, $type, $counted);
+        if ($acts && $resources > self::ACTS) {
+            throw FilterRefusal::tooMany(self::TOO_MANY_ACTS);
+        }
+        if ($exact !== null) {
+            return new MatchedResources($this->index->page($directory, $type, $exact, 0, self::ACTS), true);
+        }
+        if ($resources > self::CANDIDATES) {
             throw FilterRefusal::tooMany(self::TOO_MANY_CANDIDATES);
         }
         // Counted before a candidate is opened: a budget spent while comparing would tell, by its refusal, what the
         // values it compared are not, and no act would say so.
         $values = $parsed->valuesCompared();
-        if (($count * $values) > self::VALUES_COMPARED) {
+        $memberships = 0;
+        $compared = $resources * $values->perResource;
+        foreach ($values->perValue as [$attribute, $comparisons]) {
+            $held = $this->index->countValues($directory, $type, $counted, $attribute);
+            $memberships += $held;
+            $compared += $held * $comparisons;
+        }
+        if ($compared > self::VALUES_COMPARED) {
             throw FilterRefusal::tooMany(self::TOO_MANY_VALUES);
         }
+
+        return new MatchedResources($this->evaluated($directory, $type, $parsed, $acts, $values, $memberships), $acts);
+    }
+
+    /**
+     * @return list<string>
+     *
+     * @throws ScimRefusedException tooMany
+     */
+    private function evaluated(
+        string $directory,
+        ResourceTypeInterface $type,
+        FilterInterface $parsed,
+        bool $acts,
+        ValuesCompared $values,
+        int $memberships,
+    ): array {
         $matched = [];
         $opened = 0;
-        foreach ($this->candidates->open($directory, $type, $candidates) as $candidate) {
-            // A resource created between the count and the reading is no reason to go past either bound.
+        $read = 0;
+        foreach ($this->candidates->open($directory, $type, $parsed->candidateCondition(), $parsed->paths()) as $candidate) {
+            // A resource or a membership written between the count and the reading is no reason to go past a bound.
             ++$opened;
+            if ($acts && $opened > self::ACTS) {
+                throw FilterRefusal::tooMany(self::TOO_MANY_ACTS);
+            }
             if ($opened > self::CANDIDATES) {
                 throw FilterRefusal::tooMany(self::TOO_MANY_CANDIDATES);
             }
-            if (($opened * $values) > self::VALUES_COMPARED) {
+            $representation = new Representation($candidate->representation);
+            foreach ($values->perValue as [$attribute]) {
+                $read += count($representation->nodes($attribute));
+            }
+            if (($opened * $values->perResource) > self::VALUES_COMPARED || $read > $memberships) {
                 throw FilterRefusal::tooMany(self::TOO_MANY_VALUES);
             }
-            if ($parsed->matches(new Representation($candidate->representation))) {
+            if ($parsed->matches($representation)) {
                 $matched[] = $candidate->id;
             }
         }
 
-        return new MatchedResources($matched, $acts);
+        return $matched;
     }
 }

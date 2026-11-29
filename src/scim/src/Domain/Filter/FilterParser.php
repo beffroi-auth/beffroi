@@ -7,6 +7,7 @@ namespace Beffroi\Scim\Domain\Filter;
 use Beffroi\Scim\Domain\Filter\Attribute\AttributePath;
 use Beffroi\Scim\Domain\Filter\Attribute\FilterNames;
 use Beffroi\Scim\Domain\Resource\ResourceTypeInterface;
+use Beffroi\Scim\Domain\Text\StreamSafeText;
 use Beffroi\Scim\Exception\ScimRefusedException;
 use function is_string;
 use const JSON_THROW_ON_ERROR;
@@ -38,6 +39,8 @@ final class FilterParser
     public const string VALUE_PATH_OF_A_SIMPLE_ATTRIBUTE = 'A value path filters the values of a complex attribute (RFC 7644 §3.4.2.2, Table 5).';
 
     public const string NESTED_VALUE_PATH = 'A value path holds no value path: a complex attribute has no complex sub-attribute (RFC 7643 §2.3.8).';
+
+    public const string NOT_STREAM_SAFE = 'A string of a filter is in the Stream-Safe Text Format of UAX #15 §13, no run of more than 30 non-starters (spec/scim.md P-9, section 6.8).';
 
     public const string VALUE_PATH_FOLLOWED = 'A value path followed by a sub-attribute is the path of a PATCH, not a filter (RFC 7644 §3.4.2.2, spec/scim.md section 6.8).';
 
@@ -254,7 +257,12 @@ final class FilterParser
             throw FilterRefusal::invalid(self::NOT_A_LITERAL);
         }
 
-        return is_string($decoded) ? $decoded : throw FilterRefusal::invalid(self::NOT_A_LITERAL);
+        if (! is_string($decoded)) {
+            throw FilterRefusal::invalid(self::NOT_A_LITERAL);
+        }
+
+        // Its normalization would cost the square of a run of non-starters, and no value of a resource holds one.
+        return StreamSafeText::holds($decoded) ? $decoded : throw FilterRefusal::invalid(self::NOT_STREAM_SAFE);
     }
 
     /**

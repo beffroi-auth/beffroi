@@ -6,8 +6,9 @@ namespace Beffroi\Scim\Domain\Filter;
 
 use Beffroi\Scim\Domain\Filter\Attribute\AttributePath;
 use Beffroi\Scim\Domain\Filter\Value\ComparableInterface;
-use Beffroi\Scim\Exception\LogicException;
+use function array_filter;
 use function array_map;
+use function array_values;
 
 /**
  * A resource opened for a filter, or a value of the complex attribute a value path filters: the values of each path
@@ -43,15 +44,18 @@ final class Representation
     }
 
     /**
-     * @return list<ComparableInterface>
+     * Section 6.7: a value the attribute cannot hold is left out, and matches nothing, as an unassigned one.
      *
-     * @throws LogicException when the resource holds a value of another type than its attribute
+     * @return list<ComparableInterface>
      */
     public function comparables(AttributePath $path): array
     {
         $kind = $path->leaf()->kind();
 
-        return $this->comparables[self::key($path)] ??= array_map($kind->value(...), $path->values($this->object));
+        return $this->comparables[self::key($path)] ??= array_values(array_filter(
+            array_map($kind->value(...), $path->values($this->object)),
+            static fn (?ComparableInterface $value): bool => $value instanceof ComparableInterface,
+        ));
     }
 
     /**
@@ -64,7 +68,7 @@ final class Representation
 
     public function isPresent(AttributePath $path): bool
     {
-        return $path->isPresentIn($this->object);
+        return $path->presentValues($this->object) > 0;
     }
 
     private static function key(AttributePath $path): string

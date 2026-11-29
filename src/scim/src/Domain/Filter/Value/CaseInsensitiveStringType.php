@@ -16,8 +16,10 @@ final readonly class CaseInsensitiveStringType implements SubstringKindInterface
         return CaselessString::of(JsonTypes::stringOperand($literal));
     }
 
-    public function value(mixed $value): CaselessString
+    public function value(mixed $value): ?CaselessString
     {
-        return CaselessString::of(JsonTypes::string($value));
+        $string = JsonTypes::string($value);
+
+        return $string === null ? null : CaselessString::of($string);
     }
 }

@@ -16,8 +16,10 @@ final readonly class BooleanType implements ValueKindInterface
         return new BooleanValue(JsonTypes::booleanOperand($literal));
     }
 
-    public function value(mixed $value): BooleanValue
+    public function value(mixed $value): ?BooleanValue
     {
-        return new BooleanValue(JsonTypes::boolean($value));
+        $boolean = JsonTypes::boolean($value);
+
+        return $boolean === null ? null : new BooleanValue($boolean);
     }
 }

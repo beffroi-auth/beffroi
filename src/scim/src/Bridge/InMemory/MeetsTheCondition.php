@@ -31,20 +31,21 @@ final readonly class MeetsTheCondition implements DatabaseConditionVisitorInterf
     {
         $kind = $path->leaf()->kind();
         $indexed = [];
+        $holds = false;
         foreach ($path->values($this->representation) as $value) {
             $comparable = $kind->value($value);
-            if ($operator !== ComparisonOperator::Equal && $operator->holds($comparable, $operand)) {
-                return true;
+            if ($comparable instanceof ComparableInterface) {
+                $holds = $operator !== ComparisonOperator::Equal && $operator->holds($comparable, $operand) || $holds;
+                $indexed[] = $comparable->equalityForm();
             }
-            $indexed[] = $comparable->equalityForm();
         }
 
-        return $operator === ComparisonOperator::Equal && in_array($operand->equalityForm(), $indexed, true);
+        return $operator === ComparisonOperator::Equal ? in_array($operand->equalityForm(), $indexed, true) : $holds;
     }
 
     public function presence(AttributePath $path): bool
     {
-        return $path->isPresentIn($this->representation);
+        return $path->presentValues($this->representation) > 0;
     }
 
     public function nothing(): bool
