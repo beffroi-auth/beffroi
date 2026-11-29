@@ -4,14 +4,11 @@ declare(strict_types=1);
 
 namespace Beffroi\Oidc\Application\Discovery;
 
-use function array_merge;
-use function array_unique;
-use function array_values;
 use Beffroi\Core\Port\ContentEncryptionAlgorithmsInterface;
 use Beffroi\Core\Port\KeyEncryptionAlgorithmsInterface;
 use Beffroi\Core\Port\SignatureAlgorithmsInterface;
+use Beffroi\Oidc\Application\Client\AssertionAlgorithmNames;
 use Beffroi\Oidc\Application\Key\AlgorithmNames;
-use Beffroi\Oidc\Domain\Client\AssertionMethodInterface;
 use Beffroi\Oidc\Domain\Client\ClientAuthenticationMethodInterface;
 
 final readonly class AnnouncedAlgorithms
@@ -60,13 +57,6 @@ final readonly class AnnouncedAlgorithms
      */
     public function assertionSigning(array $methods): array
     {
-        $algorithms = [];
-        foreach ($methods as $method) {
-            if ($method instanceof AssertionMethodInterface) {
-                $algorithms = array_merge($algorithms, $method->assertionSigningAlgorithms());
-            }
-        }
-
-        return array_values(array_unique($algorithms));
+        return AssertionAlgorithmNames::of($methods);
     }
 }

@@ -33,6 +33,24 @@ All notable changes to this project are documented in this file, in reverse chro
   `RedirectUri` sends the browser to. `RedirectUri::formActionSource()` names what a `form-action` directive lets a form
   end at, the origin or the scheme of a private-use URI, and `RedirectUri::receivesAFormPost()` whether a form post
   response may be sent there.
+- `beffroi/oidc`: a registration, and the replacement of one, read `application_type` and
+  `token_endpoint_auth_signing_alg` (OIDC Registration section 2), and answer them when the client sent them.
+  - A client that names no application type is a web application, held to the rules of every redirect URI. A native
+    one is sent back to a URI of a private-use scheme (RFC 8252 section 7.1), or in plain HTTP to the loopback
+    interface: a confidential native client to `localhost`, `127.0.0.1` or `[::1]`, a public one to the two IP
+    literals alone (RFC 8252 section 8.3). Any other redirect URI of a native client, one in HTTPS included, is refused
+    with `invalid_redirect_uri`.
+  - The algorithm is one that `token_endpoint_auth_signing_alg_values_supported` announces, never `none`. A client
+    that authenticates with an assertion registers one its method verifies, `HS256` for `client_secret_jwt` and an
+    asymmetric one for `private_key_jwt`, and an inline `jwks` holds a key that verifies under it; an assertion signed
+    with another algorithm is refused wherever the client authenticates, before its `jti` is spent. A client that
+    authenticates otherwise keeps the algorithm, without effect until it registers a method that signs.
+- `beffroi/oidc`: the namespace `Beffroi\Oidc\Domain\Client\ApplicationType`, with `ApplicationTypeInterface`,
+  `WebApplication`, `NativeApplication` and `ApplicationTypes`; `RedirectUri::isOfAPrivateUseScheme()` and
+  `RedirectUri::isLoopbackOrLocalhost()`, `ClientJwks::verifiesUnder()`, and `AssertionAlgorithmNames`, which
+  `AnnouncedAlgorithms::assertionSigning()` reads.
+  `ClientRegistration` takes `$applicationType` and `$assertionSigningAlgorithm` as its last, optional arguments,
+  after the format of the introspection responses.
 
 ### Changed
 
@@ -66,12 +84,18 @@ All notable changes to this project are documented in this file, in reverse chro
 - `beffroi/oidc`: `IntrospectionHandler` takes an `IntrospectionResponseIssuer` as its last, optional argument, which
   the application wires. Without it, a response is signed as 0.1.0 signed it, and a client that registered how its
   responses are signed or encrypted, which no client of 0.1.0 could, is refused with a `LogicException` rather than
-  answered less than it registered. `ClientRegistration` takes the format of the introspection responses as its last,
-  optional argument.
+  answered less than it registered. `ClientRegistration` takes the format of the introspection responses as an
+  optional argument after `$requiresDpopBoundTokens`.
 - `beffroi/oidc`: `RedirectUri::$origin` and `RedirectUri::$host` are `null` for a private-use scheme, which has
   neither. `ServedResponseModesInterface` has `postsAForm()`, which an implementation answers for every mode it serves,
   and `RequestedResponseMode::of()` and `assertItIsTheOneDelivered()` take the redirect URI of the request as their last
   argument.
+- `beffroi/oidc`: a public client that registers a redirect URI, or a post-logout redirect URI, in plain HTTP on a
+  name such as `localhost` is refused with `invalid_redirect_uri` naming that member (RFC 7591 section 3.2.2), where
+  it was refused with `invalid_client_metadata` and no member. The rule, RFC 8252 section 8.3, does not change.
+- `beffroi/oidc`, `beffroi/beffroi`: a client registered under 0.1.1 with a member 0.1.0 does not read, such as
+  `application_type` or `token_endpoint_auth_signing_alg`, is served as no client after a rollback to 0.1.0, whose
+  reader refuses a stored member it does not know.
 
 ### Deprecated
 

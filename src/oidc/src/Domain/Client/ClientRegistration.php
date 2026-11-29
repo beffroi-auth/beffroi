@@ -14,6 +14,8 @@ use function array_values;
 use Beffroi\Oidc\Domain\AuthorizationDetails\AuthorizationDetails;
 use Beffroi\Oidc\Domain\Ciba\DeliveryModeInterface;
 use Beffroi\Oidc\Domain\Ciba\NotifiesTheClientInterface;
+use Beffroi\Oidc\Domain\Client\ApplicationType\ApplicationTypeInterface;
+use Beffroi\Oidc\Domain\Client\ApplicationType\WebApplication;
 use Beffroi\Oidc\Domain\Client\Certificate\CertificateIdentityInterface;
 use Beffroi\Oidc\Domain\Client\RequestObject\AnyRegisteredAlgorithm;
 use Beffroi\Oidc\Domain\Client\RequestObject\RequestObjectSigningInterface;
@@ -24,6 +26,9 @@ use Beffroi\Oidc\Domain\Scope\Scope;
 use Beffroi\Oidc\Domain\Scope\Scopes;
 use Beffroi\Oidc\Domain\Token\TokenAudience;
 use Beffroi\Oidc\Exception\InvalidArgumentException;
+use Beffroi\Oidc\Exception\InvalidClientMetadataException;
+use Beffroi\Oidc\Exception\InvalidRedirectUriException;
+use function implode;
 use function in_array;
 use function preg_match;
 use function sprintf;
@@ -34,6 +39,10 @@ use function sprintf;
 final readonly class ClientRegistration
 {
     private const string CLIENT_ID_PATTERN = '/^[\x21-\x7E](?:[\x20-\x7E]*[\x21-\x7E])?$/D';
+
+    private const string ASSERTION_SIGNING = 'token_endpoint_auth_signing_alg';
+
+    private const string UNSIGNED = 'none';
 
     /**
      * @var list<RedirectUri>
@@ -86,6 +95,7 @@ final readonly class ClientRegistration
      * @param list<ResourceIndicator> $resources
      * @param list<string> $authorizationDetailsTypes
      * @param list<RequestUri> $requestUris
+     * @param non-empty-string|null $assertionSigningAlgorithm
      *
      * @throws InvalidArgumentException
      */
@@ -130,6 +140,8 @@ final readonly class ClientRegistration
         public ?string $softwareVersion = null,
         public bool $requiresDpopBoundTokens = false,
         ?ResponseFormat $introspectionResponse = null,
+        public ApplicationTypeInterface $applicationType = new WebApplication(),
+        public ?string $assertionSigningAlgorithm = null,
     ) {
         $this->allowedScopes = $allowedScopes ?? new Scopes([Scope::openid()]);
         $this->idToken = $idToken ?? ResponseFormat::signed();
@@ -360,6 +372,7 @@ final readonly class ClientRegistration
                 $this->clientId,
             ));
         }
+        $this->assertAssertionSigningHolds();
         if ($this->grantTypes === []) {
             throw new InvalidArgumentException(sprintf('The client "%s" is allowed at least one grant type.', $this->clientId));
         }
@@ -369,13 +382,18 @@ final readonly class ClientRegistration
                 $this->clientId,
             ));
         }
-        foreach ([...$this->redirectUris, ...$this->postLogoutRedirectUris] as $redirectUri) {
-            if ($this->isPublic() && $redirectUri->isPlainHttpOnAName()) {
-                throw new InvalidArgumentException(sprintf(
-                    'The client "%s" is public and sends its browser back to "%s" in plain HTTP: a native client registers the loopback interface by its IP literal, 127.0.0.1 or [::1], and never by a name (RFC 8252 section 8.3).',
-                    $this->clientId,
-                    $redirectUri->value,
-                ));
+        foreach ($this->redirectUris as $redirectUri) {
+            $this->applicationType->assertAdmits($this->clientId, $redirectUri);
+        }
+        foreach (['redirect_uris' => $this->redirectUris, 'post_logout_redirect_uris' => $this->postLogoutRedirectUris] as $member => $redirectUris) {
+            foreach ($redirectUris as $redirectUri) {
+                if ($this->isPublic() && $redirectUri->isPlainHttpOnAName()) {
+                    throw new InvalidRedirectUriException($member, null, sprintf(
+                        'The client "%s" is public and sends its browser back to "%s" in plain HTTP: a public client registers the loopback interface by its IP literal, 127.0.0.1 or [::1], and never by a name (RFC 8252 section 8.3).',
+                        $this->clientId,
+                        $redirectUri->value,
+                    ));
+                }
             }
         }
         if (! $this->requiresPkce && $this->isPublic()) {
@@ -416,6 +434,40 @@ final readonly class ClientRegistration
             throw new InvalidArgumentException(sprintf(
                 'The client "%s" registers a backchannel_client_notification_endpoint but no backchannel token delivery mode where the provider calls it (CIBA Core section 7.1).',
                 $this->clientId,
+            ));
+        }
+    }
+
+    /**
+     * OIDC Registration §2
+     *
+     * A method that signs no assertion leaves the algorithm without effect until the client registers one that does.
+     *
+     * @throws InvalidClientMetadataException
+     */
+    private function assertAssertionSigningHolds(): void
+    {
+        $algorithm = $this->assertionSigningAlgorithm;
+        if ($algorithm === null) {
+            return;
+        }
+        if ($algorithm === self::UNSIGNED) {
+            throw new InvalidClientMetadataException(self::ASSERTION_SIGNING, null, sprintf(
+                'The client "%s" registers "%s" as its %s, which OIDC Registration section 2 forbids.',
+                $this->clientId,
+                self::UNSIGNED,
+                self::ASSERTION_SIGNING,
+            ));
+        }
+        $method = $this->authenticationMethod;
+        if ($method instanceof AssertionMethodInterface && ! in_array($algorithm, $method->assertionSigningAlgorithms(), true)) {
+            throw new InvalidClientMetadataException(self::ASSERTION_SIGNING, null, sprintf(
+                'The client "%s" authenticates with %s, which verifies an assertion signed with %s, and registers "%s" as its %s (OIDC Registration section 2).',
+                $this->clientId,
+                $method->name(),
+                implode(', ', $method->assertionSigningAlgorithms()),
+                $algorithm,
+                self::ASSERTION_SIGNING,
             ));
         }
     }

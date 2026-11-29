@@ -27,6 +27,9 @@ use Beffroi\Oidc\Application\Token\ShapeNames;
 use Beffroi\Oidc\Domain\Authorization\ResponseTypeNames;
 use Beffroi\Oidc\Domain\Ciba\DeliveryModeInterface;
 use Beffroi\Oidc\Domain\Client\AccessTokenShapeInterface;
+use Beffroi\Oidc\Domain\Client\ApplicationType\ApplicationTypeInterface;
+use Beffroi\Oidc\Domain\Client\ApplicationType\ApplicationTypes;
+use Beffroi\Oidc\Domain\Client\AssertionMethodInterface;
 use Beffroi\Oidc\Domain\Client\Certificate\CertificateIdentities;
 use Beffroi\Oidc\Domain\Client\Certificate\CertificateIdentityInterface;
 use Beffroi\Oidc\Domain\Client\ClientAuthenticationMethodInterface;
@@ -148,6 +151,8 @@ final readonly class ClientMetadataReader
         'initiate_login_uri',
         'software_id',
         'software_version',
+        'application_type',
+        'token_endpoint_auth_signing_alg',
         // Never read as metadata: kept as sent, so that a registration answers unmodified the statement it was read
         // with (RFC 7591 section 3.2.1).
         'software_statement',
@@ -269,6 +274,8 @@ final readonly class ClientMetadataReader
                 $this->plainText($clientId, 'software_version', $metadata, PlainText::MAX_LENGTH),
                 $this->flag($clientId, 'dpop_bound_access_tokens', $metadata),
                 $introspectionResponse,
+                $this->applicationType($clientId, $metadata),
+                $this->assertionSigningAlgorithm($clientId, $metadata),
             );
         } catch (InvalidArgumentException $exception) {
             throw $exception instanceof UnreadableClientMetadataException
@@ -279,6 +286,7 @@ final readonly class ClientMetadataReader
         foreach ([$idToken, $userInfo, $authorizationResponse, $introspectionResponse] as $format) {
             $this->assertAddressable($clientId, $format, $jwks);
         }
+        $this->assertSignable($registration);
         $this->subjects->assertAssignable($registration);
 
         return $registration;
@@ -478,6 +486,37 @@ final readonly class ClientMetadataReader
     }
 
     /**
+     * OIDC Registration §2
+     *
+     * A set behind a "jwks_uri" is read only when an assertion is verified, so only an inline set is checked here.
+     *
+     * @throws InvalidClientMetadataException
+     */
+    private function assertSignable(ClientRegistration $registration): void
+    {
+        $name = $registration->assertionSigningAlgorithm;
+        $jwks = $registration->jwks;
+        if ($name === null || $jwks === null || ! $registration->authenticationMethod instanceof AssertionMethodInterface) {
+            return;
+        }
+        $algorithm = array_find($this->algorithms->all(), static fn (SignatureAlgorithmInterface $one): bool => $one->name() === $name);
+        if ($algorithm === null || $jwks->verifiesUnder($algorithm)) {
+            return;
+        }
+
+        throw new InvalidClientMetadataException(
+            'jwks',
+            null,
+            sprintf(
+                'The client "%s" signs its assertions under "%s" and publishes no key that verifies one: its "jwks" holds no %s key that is not reserved for encryption or for another algorithm (OIDC Registration section 2).',
+                $registration->clientId,
+                $name,
+                $algorithm->keyType(),
+            ),
+        );
+    }
+
+    /**
      * What an initial access token gives, read as the registration of each client it registers reads it, so that a token
      * that gives what this provider cannot serve is never issued.
      *
@@ -501,6 +540,52 @@ final readonly class ClientMetadataReader
         $wired = $this->methods->clientAuthenticationMethods();
 
         return $this->named($clientId, 'token_endpoint_auth_method', $metadata, $wired, MethodNames::of($wired));
+    }
+
+    /**
+     * OIDC Registration §2
+     *
+     * @throws UnreadableClientMetadataException
+     */
+    private function applicationType(string $clientId, ClientMetadata $metadata): ApplicationTypeInterface
+    {
+        $types = ApplicationTypes::all();
+
+        return $this->named(
+            $clientId,
+            'application_type',
+            $metadata,
+            $types,
+            array_map(static fn (ApplicationTypeInterface $type): string => $type->name(), $types),
+        );
+    }
+
+    /**
+     * OIDC Registration §2
+     *
+     * Held to what the provider announces; whether the method of the client takes it is a rule of the registration.
+     *
+     * @throws UnreadableClientMetadataException
+     *
+     * @return non-empty-string|null
+     */
+    private function assertionSigningAlgorithm(string $clientId, ClientMetadata $metadata): ?string
+    {
+        $option = 'token_endpoint_auth_signing_alg';
+        $name = $this->text($clientId, $option, $metadata);
+        if ($name === null) {
+            return null;
+        }
+        $announced = AssertionAlgorithmNames::of($this->methods->clientAuthenticationMethods());
+
+        return (
+            array_find($announced, static fn (string $algorithm): bool => $algorithm === $name) ?? throw $this->oneOf(
+                $clientId,
+                $option,
+                $metadata,
+                $announced === [] ? ['none: this provider is wired with no client authentication method that signs an assertion'] : $announced,
+            )
+        );
     }
 
     private function accessTokenShape(string $clientId, ClientMetadata $metadata): AccessTokenShapeInterface

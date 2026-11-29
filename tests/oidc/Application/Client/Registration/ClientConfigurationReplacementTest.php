@@ -111,6 +111,62 @@ final class ClientConfigurationReplacementTest extends TestCase
     }
 
     /**
+     * OIDC Registration §2, RFC 7592 §2.2
+     */
+    #[Test]
+    public function aReplacementRegistersTheApplicationTypeAndTheAlgorithmOfTheAssertionsItCarries(): void
+    {
+        // Given
+        $this->register();
+
+        // When
+        $this->replace([
+            'client_id' => self::CLIENT_ID,
+            'redirect_uris' => ['http://127.0.0.1/cb'],
+            'application_type' => 'native',
+            'token_endpoint_auth_signing_alg' => 'ES256',
+        ]);
+
+        // Then
+        static::assertSame(
+            [
+                'redirect_uris' => ['http://127.0.0.1/cb'],
+                'application_type' => 'native',
+                'token_endpoint_auth_signing_alg' => 'ES256',
+            ],
+            $this->clients->findRecord($this->tenant, self::CLIENT_ID)?->metadata,
+        );
+    }
+
+    /**
+     * OIDC Registration §2, RFC 7592 §2.2
+     */
+    #[Test]
+    public function aReplacementThatLeavesOutTheApplicationTypeAndTheAlgorithmOfTheAssertionsDropsThem(): void
+    {
+        // Given
+        $this->register([
+            'redirect_uris' => ['http://127.0.0.1/cb'],
+            'application_type' => 'native',
+            'token_endpoint_auth_signing_alg' => 'ES256',
+        ]);
+
+        // When
+        $this->replace([
+            'client_id' => self::CLIENT_ID,
+            'redirect_uris' => ['https://rp.example/cb'],
+        ]);
+
+        // Then
+        static::assertSame(
+            [
+                'redirect_uris' => ['https://rp.example/cb'],
+            ],
+            $this->clients->findRecord($this->tenant, self::CLIENT_ID)?->metadata,
+        );
+    }
+
+    /**
      * RFC 7592 §2.3
      */
     #[Test]
