@@ -120,7 +120,7 @@ All notable changes to this project are documented in this file, in reverse chro
 - `beffroi/beffroi`: `LoginTarget::sendToLogin()` takes the `LoginRequirement` the login page names as its last,
   optional argument, and keeps it with the page it waits for. `LoginTarget::sendToSignInAgain()` sends a person whose
   session is too old for an approval to the login and keeps the moment for that approval alone, which
-  `askedToSignInAgainAt()` reads back.
+  `askedToSignInAgainAt()` reads back and `forgetAskedToSignInAgain()` clears once that approval is answered.
 
 ### Deprecated
 
