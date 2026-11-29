@@ -307,6 +307,51 @@ final class RegistrationUnderThePolicyTest extends TestCase
     }
 
     /**
+     * RFC 7591 §3.1.1
+     */
+    #[Test]
+    public function aStatementNoModeReadIsNotKept(): void
+    {
+        // When
+        $kept = $this->read([
+            'redirect_uris' => [self::REDIRECT_URI],
+            'software_statement' => 'a-statement-nobody-verified',
+        ]);
+
+        // Then
+        static::assertSame(
+            [
+                'redirect_uris' => [self::REDIRECT_URI],
+            ],
+            $kept->metadata,
+        );
+    }
+
+    /**
+     * RFC 7591 §3.2.1
+     */
+    #[Test]
+    public function theStatementAModeReadIsKeptAsItWasSent(): void
+    {
+        // When
+        $kept = $this->read(
+            [
+                'redirect_uris' => [self::REDIRECT_URI],
+                'software_statement' => 'another-statement',
+            ],
+            inFront: [
+                new AttestedMembers([
+                    'client_name' => 'Invoice reader, attested',
+                ]),
+            ],
+            statement: 'the-statement-the-mode-read',
+        );
+
+        // Then
+        static::assertSame('the-statement-the-mode-read', $kept->metadata['software_statement'] ?? null);
+    }
+
+    /**
      * RFC 7592 §2.2, Decision 0043
      */
     #[Test]
@@ -733,11 +778,12 @@ final class RegistrationUnderThePolicyTest extends TestCase
         array $inFront = [],
         ?GrantedMembers $granted = null,
         ?LoggerInterface $logger = null,
+        ?string $statement = null,
     ): KeptRegistration {
         return Registrations::underThePolicy(
             Registrations::reader(grants: $grants, subjects: Subjects::bothKinds()),
             documents: $documents,
             logger: $logger,
-        )->read(Fixtures::tenant(), 'drawn-identifier', $inFront, $members, $policy, $held, $granted);
+        )->read(Fixtures::tenant(), 'drawn-identifier', $inFront, $members, $policy, $held, $granted, statement: $statement);
     }
 }
