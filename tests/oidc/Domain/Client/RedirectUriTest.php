@@ -61,6 +61,32 @@ final class RedirectUriTest extends TestCase
     }
 
     /**
+     * RFC 8252 §8.6
+     */
+    #[Test]
+    #[DataProvider('provideRecipientsProven')]
+    public function onlyAClaimedHttpsSchemeProvesWhoReceivesWhatIsSentThere(string $value, bool $proven): void
+    {
+        // Given
+        $uri = new RedirectUri($value);
+
+        // When / Then
+        static::assertSame($proven, $uri->provesItsRecipient());
+    }
+
+    /**
+     * @return iterable<string, array{string, bool}>
+     */
+    public static function provideRecipientsProven(): iterable
+    {
+        yield 'HTTPS on a name' => ['https://rp.example/callback', true];
+        yield 'the IPv4 loopback interface' => ['http://127.0.0.1/callback', false];
+        yield 'the IPv4 loopback interface on a port' => ['http://127.0.0.1:53127/callback', false];
+        yield 'the IPv6 loopback interface' => ['http://[::1]/callback', false];
+        yield 'plain HTTP on a loopback name' => ['http://localhost:8000/callback', false];
+    }
+
+    /**
      * RFC 8252 §8.3
      */
     #[Test]
