@@ -11,15 +11,17 @@ use Beffroi\Oidc\Port\ClientConfigurationEndpointInterface;
 use SensitiveParameter;
 
 /**
- * RFC 7592 §2.1
+ * RFC 7592 §2.1, §3
  *
- * Neither the secret nor the token is answered again: what is kept recognises them without reading them back.
+ * A read writes: it answers a registration access token drawn anew. The secret is not answered again, what is kept
+ * recognising it without reading it back. Built without a renewal, it answers no token.
  */
 final readonly class ClientConfigurationReader
 {
     public function __construct(
         private ClientConfigurationAccess $access,
         private ClientConfigurationEndpointInterface $endpoints,
+        private ?RegistrationAccessTokenRenewal $renewal = null,
     ) {
     }
 
@@ -29,11 +31,13 @@ final readonly class ClientConfigurationReader
     public function read(Tenant $tenant, string $clientId, #[SensitiveParameter] ?string $authorizationHeader): ClientInformationResponse
     {
         $record = $this->access->granted($tenant, $clientId, $authorizationHeader);
+        $token = $this->renewal?->renew($record);
 
         return new ClientInformationResponse(
             ClientInformationResponse::INFORMED,
             $record,
             $this->endpoints->clientConfigurationFor($tenant, $record->clientId),
+            registrationAccessToken: $token,
         );
     }
 }

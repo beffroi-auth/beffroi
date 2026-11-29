@@ -4928,6 +4928,17 @@ function demo_register_check(string $issuer, string $password, string $ca): void
         'the read gives back no secret: a credential this provider showed once is not shown again',
     );
 
+    demo_expect(
+        is_string($read['body']['registration_access_token'] ?? null)
+        && $read['body']['registration_access_token'] !== (string) $first['body']['registration_access_token'],
+        'the read answers a registration access token drawn anew (RFC 7592 §3)',
+    );
+    $replaced = is_array($configured['read_with_the_replaced_token'] ?? null) ? $configured['read_with_the_replaced_token'] : [];
+    demo_expect(($replaced['status'] ?? 0) === 401, sprintf(
+        'and the token it replaced reads nothing any more (got %s)',
+        (string) ($replaced['status'] ?? '?'),
+    ));
+
     $withoutToken = is_array($configured['read_without_token'] ?? null) ? $configured['read_without_token'] : [];
     demo_expect(($withoutToken['status'] ?? 0) === 401, sprintf(
         'the same read with no registration access token is refused (got %s)',
@@ -4958,7 +4969,8 @@ function demo_register_check(string $issuer, string $password, string $ca): void
     $verified[] = [
         'Itself',
         sprintf(
-            'read 200, replaced 200, a grant nobody wired %s "%s", no token 401',
+            'read 200 under a token drawn anew, the replaced one %s, replaced 200, a grant nobody wired %s "%s", no token 401',
+            (string) ($replaced['status'] ?? '?'),
             (string) ($refused['status'] ?? '?'),
             (string) ($refused['body']['error'] ?? ''),
         ),
@@ -4968,7 +4980,7 @@ function demo_register_check(string $issuer, string $password, string $ca): void
         'action' => 'delete',
         'cafile' => $ca,
         'registration_client_uri' => (string) $first['body']['registration_client_uri'],
-        'registration_access_token' => (string) $first['body']['registration_access_token'],
+        'registration_access_token' => (string) ($configured['registration_access_token'] ?? ''),
     ]);
     $deleted = is_array($gone['deleted'] ?? null) ? $gone['deleted'] : [];
     demo_expect(($deleted['status'] ?? 0) === 204, sprintf('the client deletes itself (RFC 7592 §2.3, got %s)', (string) ($deleted['status'] ?? '?')));

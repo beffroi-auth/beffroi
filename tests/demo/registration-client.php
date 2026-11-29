@@ -291,6 +291,19 @@ function registration_phase_exchange(SelfRegisteringClient $client, array $input
 }
 
 /**
+ * RFC 7592 §2.1, §2.2: a read and a replacement answer a token drawn anew, which the next request carries.
+ *
+ * @param array<string, mixed> $answer
+ */
+function registration_answered_token(array $answer, string $held): string
+{
+    $body = $answer['body'] ?? null;
+    $token = is_array($body) ? $body['registration_access_token'] ?? null : null;
+
+    return is_string($token) && $token !== '' ? $token : $held;
+}
+
+/**
  * @param array<string, mixed> $input
  *
  * @return array<string, mixed>
@@ -298,16 +311,23 @@ function registration_phase_exchange(SelfRegisteringClient $client, array $input
 function registration_phase_configure(SelfRegisteringClient $client, array $input): array
 {
     $uri = registration_text($input, 'registration_client_uri');
-    $token = registration_text($input, 'registration_access_token');
+    $registered = registration_text($input, 'registration_access_token');
     $another = $input['another_token'] ?? null;
 
-    return [
-        'read' => $client->read($uri, $token),
+    $read = $client->read($uri, $registered);
+    $token = registration_answered_token($read, $registered);
+    $answer = [
+        'read' => $read,
+        'read_with_the_replaced_token' => $client->read($uri, $registered),
         'read_without_token' => $client->read($uri, null),
         'read_with_another_token' => is_string($another) ? $client->read($uri, $another) : null,
-        'updated' => $client->update($uri, registration_map($input, 'replacement'), $token),
-        'refused' => $client->update($uri, registration_map($input, 'refused'), $token),
     ];
+    $answer['updated'] = $client->update($uri, registration_map($input, 'replacement'), $token);
+    $token = registration_answered_token($answer['updated'], $token);
+    $answer['refused'] = $client->update($uri, registration_map($input, 'refused'), $token);
+    $answer['registration_access_token'] = $token;
+
+    return $answer;
 }
 
 /**

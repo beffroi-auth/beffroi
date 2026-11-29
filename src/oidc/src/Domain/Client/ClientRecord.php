@@ -50,7 +50,7 @@ final class ClientRecord implements ClassifiedFieldsInterface
         public private(set) array $assigned,
         #[SensitiveParameter]
         public private(set) ?ClientSecretInterface $secret,
-        public readonly string $registrationAccessTokenDigest,
+        public private(set) string $registrationAccessTokenDigest,
         public readonly DateTimeImmutable $issuedAt,
         public private(set) ?DateTimeImmutable $secretExpiresAt = null,
         public readonly ?array $attested = null,
@@ -60,12 +60,7 @@ final class ClientRecord implements ClassifiedFieldsInterface
         if ($clientId === '') {
             throw new InvalidArgumentException('A registered client carries the identifier the provider drew for it (RFC 7591 section 3.2.1).');
         }
-        if (! DrawnSecret::isDigest($registrationAccessTokenDigest)) {
-            throw new InvalidArgumentException(sprintf(
-                'The registration access token of the client "%s" is stored as the hex SHA-256 of its value, never as the value.',
-                $clientId,
-            ));
-        }
+        self::assertIsADigest($clientId, $registrationAccessTokenDigest);
         $this->assertTheSecretHoldsTogether();
     }
 
@@ -134,6 +129,17 @@ final class ClientRecord implements ClassifiedFieldsInterface
     }
 
     /**
+     * RFC 7592 §2.1, §2.2
+     *
+     * @throws InvalidArgumentException
+     */
+    public function renewRegistrationAccessToken(string $digest): void
+    {
+        self::assertIsADigest($this->clientId, $digest);
+        $this->registrationAccessTokenDigest = $digest;
+    }
+
+    /**
      * RFC 7592 §2.2
      *
      * @param array<string, mixed> $metadata
@@ -158,6 +164,19 @@ final class ClientRecord implements ClassifiedFieldsInterface
     /**
      * @throws InvalidArgumentException
      */
+    /**
+     * @throws InvalidArgumentException
+     */
+    private static function assertIsADigest(string $clientId, string $digest): void
+    {
+        if (! DrawnSecret::isDigest($digest)) {
+            throw new InvalidArgumentException(sprintf(
+                'The registration access token of the client "%s" is stored as the hex SHA-256 of its value, never as the value.',
+                $clientId,
+            ));
+        }
+    }
+
     private function assertTheSecretHoldsTogether(): void
     {
         if ($this->secret === null && $this->secretExpiresAt !== null) {

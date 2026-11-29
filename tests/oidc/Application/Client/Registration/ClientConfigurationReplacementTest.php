@@ -9,6 +9,7 @@ use Beffroi\Core\Tests\Fixture\FakePasswordHasher;
 use Beffroi\Core\Tests\Fixture\Fixtures;
 use Beffroi\Oidc\Application\Client\Registration\ClientConfigurationAccess;
 use Beffroi\Oidc\Application\Client\Registration\ClientConfigurationReplacement;
+use Beffroi\Oidc\Application\Client\Registration\RegistrationAccessTokenRenewal;
 use Beffroi\Oidc\Bridge\InMemory\InMemoryClientStore;
 use Beffroi\Oidc\Domain\Client\ClientRecord;
 use Beffroi\Oidc\Domain\Client\ClientSecretInterface;
@@ -21,11 +22,13 @@ use Beffroi\Oidc\Domain\Secret\DrawnSecret;
 use Beffroi\Oidc\Exception\InvalidClientMetadataException;
 use Beffroi\Oidc\Exception\UnauthorizedClientConfigurationException;
 use Beffroi\Oidc\Port\ClientRegistrationPolicyInterface;
+use Beffroi\Oidc\Port\RenewedRegistrationStoreInterface;
 use Beffroi\Oidc\Port\ServedGrantsInterface;
 use Beffroi\Oidc\Tests\Fixture\Endpoints;
 use Beffroi\Oidc\Tests\Fixture\Grants;
 use Beffroi\Oidc\Tests\Fixture\RegistrationPolicies;
 use Beffroi\Oidc\Tests\Fixture\Registrations;
+use Beffroi\Oidc\Tests\Fixture\Secrets;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -167,7 +170,7 @@ final class ClientConfigurationReplacementTest extends TestCase
     }
 
     /**
-     * RFC 7592 §2.3
+     * RFC 7592 §2.2
      */
     #[Test]
     public function whatTheProviderAssignedStays(): void
@@ -183,8 +186,6 @@ final class ClientConfigurationReplacementTest extends TestCase
 
         // Then
         static::assertSame(ClientInformationResponse::INFORMED, $response->statusCode);
-        static::assertSame($this->digest, $response->record->registrationAccessTokenDigest);
-        static::assertNull($response->registrationAccessToken);
         static::assertSame(Fixtures::now()->getTimestamp(), $response->parameters()['client_id_issued_at']);
     }
 
@@ -580,6 +581,94 @@ final class ClientConfigurationReplacementTest extends TestCase
         );
     }
 
+    /**
+     * RFC 7592 §2.2, §3
+     */
+    #[Test]
+    public function aReplacementAnswersARegistrationAccessTokenDrawnAnew(): void
+    {
+        // Given
+        $this->register();
+
+        // When
+        $response = $this->replace([
+            'client_id' => self::CLIENT_ID,
+            'redirect_uris' => ['https://rp.example/cb'],
+        ]);
+
+        // Then
+        static::assertIsString($response->registrationAccessToken);
+        static::assertNotSame(self::TOKEN, $response->registrationAccessToken);
+    }
+
+    /**
+     * RFC 7592 §2.2
+     */
+    #[Test]
+    public function theClientIsKeptUnderTheTokenAReplacementAnswers(): void
+    {
+        // Given
+        $this->register();
+
+        // When
+        $response = $this->replace([
+            'client_id' => self::CLIENT_ID,
+            'redirect_uris' => ['https://rp.example/cb'],
+        ]);
+
+        // Then
+        static::assertTrue(
+            $this->clients->findRecord($this->tenant, self::CLIENT_ID)?->isReadWith(DrawnSecret::digestOf($response->registrationAccessToken ?? '')),
+        );
+    }
+
+    /**
+     * RFC 7592 §2.2, Decision 0006
+     */
+    #[Test]
+    public function aReplacementWhoseTokenAnotherRequestRenewedFirstIsRefusedAsAnyOther(): void
+    {
+        // Given
+        $this->register();
+        $store = static::createStub(RenewedRegistrationStoreInterface::class);
+        $store->method('saveRenewed')->willReturn(false);
+
+        // Then
+        $this->expectException(UnauthorizedClientConfigurationException::class);
+
+        // When
+        $this->replace(
+            [
+                'client_id' => self::CLIENT_ID,
+                'redirect_uris' => ['https://rp.example/cb'],
+            ],
+            store: $store,
+        );
+    }
+
+    #[Test]
+    public function aReplacementBuiltWithoutARenewalAnswersNoToken(): void
+    {
+        // Given
+        $this->register();
+
+        // When
+        $response = new ClientConfigurationReplacement(
+            new ClientConfigurationAccess($this->clients),
+            Registrations::reader(),
+            RegistrationPolicies::controlled(),
+            Registrations::underThePolicy(),
+            $this->clients,
+            new Endpoints(),
+        )->replace($this->tenant, self::CLIENT_ID, new RegistrationRequest([
+            'client_id' => self::CLIENT_ID,
+            'redirect_uris' => ['https://rp.example/cb'],
+        ], 'Bearer ' . self::TOKEN));
+
+        // Then
+        static::assertNull($response->registrationAccessToken);
+    }
+
     #[Test]
     public function aRequestThatReadsNoClientReplacesNothing(): void
     {
@@ -638,6 +727,7 @@ final class ClientConfigurationReplacementTest extends TestCase
         array $members,
         ?ClientRegistrationPolicyInterface $policies = null,
         ?ServedGrantsInterface $grants = null,
+        ?RenewedRegistrationStoreInterface $store = null,
     ): ClientInformationResponse {
         return new ClientConfigurationReplacement(
             new ClientConfigurationAccess($this->clients),
@@ -646,6 +736,7 @@ final class ClientConfigurationReplacementTest extends TestCase
             Registrations::underThePolicy(Registrations::reader(grants: $grants)),
             $this->clients,
             new Endpoints(),
+            new RegistrationAccessTokenRenewal(Secrets::drawer(), $store ?? $this->clients),
         )->replace($this->tenant, self::CLIENT_ID, new RegistrationRequest($members, 'Bearer ' . self::TOKEN));
     }
 

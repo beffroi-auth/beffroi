@@ -181,6 +181,40 @@ final class ClientRecordTest extends TestCase
     }
 
     /**
+     * RFC 7592 §2.1, §2.2
+     */
+    #[Test]
+    public function aRenewedRegistrationAccessTokenIsKeptAsItsDigest(): void
+    {
+        // Given
+        $record = new ClientRecord(Uuid::v7(), Fixtures::tenant(), 'drawn-identifier', [], [], null, self::digest(), Fixtures::now());
+
+        // Then
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs('The registration access token of the client "drawn-identifier" is stored as the hex SHA-256 of its value, never as the value.');
+
+        // When
+        $record->renewRegistrationAccessToken(Secrets::draw());
+    }
+
+    /**
+     * RFC 7592 §2.1, §2.2
+     */
+    #[Test]
+    public function aRecordIsReadWithTheTokenItWasRenewedTo(): void
+    {
+        // Given
+        $record = new ClientRecord(Uuid::v7(), Fixtures::tenant(), 'drawn-identifier', [], [], null, self::digest(), Fixtures::now());
+        $renewed = Secrets::draw();
+
+        // When
+        $record->renewRegistrationAccessToken(DrawnSecret::digestOf($renewed));
+
+        // Then
+        static::assertTrue($record->isReadWith(DrawnSecret::digestOf($renewed)));
+    }
+
+    /**
      * RFC 7592 §2.2
      */
     #[Test]

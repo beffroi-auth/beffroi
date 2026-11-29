@@ -12,17 +12,27 @@ use Beffroi\Oidc\Domain\Client\ClientRecord;
 use function array_slice;
 use Beffroi\Oidc\Domain\Client\Registration\ClientRetention;
 use Beffroi\Oidc\Port\ClientStoreInterface;
+use Beffroi\Oidc\Port\RenewedRegistrationStoreInterface;
 use Beffroi\Oidc\Port\UnusedClientsInterface;
 
-final class InMemoryClientStore implements ClientStoreInterface, UnusedClientsInterface
+final class InMemoryClientStore implements ClientStoreInterface, RenewedRegistrationStoreInterface, UnusedClientsInterface
 {
     /**
      * @var list<ClientRecord>
      */
     public private(set) array $records = [];
 
+    /**
+     * The digest of the registration access token each record was last saved with, by the identifier of its row: the
+     * records are the objects the callers change, so what they held when saved is kept apart.
+     *
+     * @var array<string, string>
+     */
+    private array $savedDigests = [];
+
     public function save(ClientRecord $record): void
     {
+        $this->savedDigests[$record->id->toRfc4122()] = $record->registrationAccessTokenDigest;
         $this->records = [
             ...array_values(array_filter(
                 $this->records,
@@ -30,6 +40,16 @@ final class InMemoryClientStore implements ClientStoreInterface, UnusedClientsIn
             )),
             $record,
         ];
+    }
+
+    public function saveRenewed(ClientRecord $record, string $presentedDigest): bool
+    {
+        if (($this->savedDigests[$record->id->toRfc4122()] ?? null) !== $presentedDigest) {
+            return false;
+        }
+        $this->save($record);
+
+        return true;
     }
 
     public function findRecord(Tenant $tenant, string $clientId): ?ClientRecord
@@ -59,6 +79,7 @@ final class InMemoryClientStore implements ClientStoreInterface, UnusedClientsIn
 
     public function remove(ClientRecord $record): void
     {
+        unset($this->savedDigests[$record->id->toRfc4122()]);
         $this->records = array_values(array_filter(
             $this->records,
             static fn (ClientRecord $kept): bool => ! $kept->id->equals($record->id),

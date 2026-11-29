@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Doctrine\Repository;
 
+use Doctrine\DBAL\ParameterType;
 use Doctrine\DBAL\Types\Types;
+use Doctrine\ORM\EntityManagerInterface;
 use SortDirection;
 use Symfony\Bridge\Doctrine\Types\UuidType;
 use App\Doctrine\EntityManagers;
@@ -18,6 +20,7 @@ use Beffroi\Oidc\Domain\Client\Registration\ClientRetention;
 use Beffroi\Oidc\Port\ClientInventoryInterface;
 use Beffroi\Oidc\Port\ClientSourceInterface;
 use Beffroi\Oidc\Port\ClientStoreInterface;
+use Beffroi\Oidc\Port\RenewedRegistrationStoreInterface;
 use Beffroi\Oidc\Exception\UnreadableClientMetadataException;
 use Beffroi\Oidc\Port\UnusedClientsInterface;
 use function is_string;
@@ -32,6 +35,7 @@ final readonly class DoctrineClientRepository extends DoctrineRepository impleme
     ClientInventoryInterface,
     ClientSourceInterface,
     ClientStoreInterface,
+    RenewedRegistrationStoreInterface,
     UnusedClientsInterface
 {
     public const string SOURCE = 'registration';
@@ -84,6 +88,46 @@ final readonly class DoctrineClientRepository extends DoctrineRepository impleme
     public function findRecord(Tenant $tenant, string $clientId): ?ClientRecord
     {
         return $this->record($tenant, $clientId);
+    }
+
+    /**
+     * One transaction: the digest through the connection, conditioned on what the row still holds, then the rest of the
+     * record by the flush that closes the transaction. A record that lost leaves the unit of work first, so that neither
+     * that flush nor a later one writes it.
+     */
+    public function saveRenewed(ClientRecord $record, string $presentedDigest): bool
+    {
+        return $this->manager()->wrapInTransaction(static function (EntityManagerInterface $manager) use ($record, $presentedDigest): bool {
+            $metadata = $manager->getClassMetadata(ClientRecord::class);
+            $digest = $metadata->getColumnName('registrationAccessTokenDigest');
+            $renewed =
+                $manager->getConnection()->executeStatement(
+                    sprintf(
+                        'UPDATE %s SET %s = :renewed WHERE %s = :id AND %s = :presented',
+                        $metadata->getTableName(),
+                        $digest,
+                        $metadata->getColumnName('id'),
+                        $digest,
+                    ),
+                    [
+                        'renewed' => $record->registrationAccessTokenDigest,
+                        'id' => $record->id,
+                        'presented' => $presentedDigest,
+                    ],
+                    [
+                        'renewed' => ParameterType::STRING,
+                        'id' => UuidType::NAME,
+                        'presented' => ParameterType::STRING,
+                    ],
+                ) === 1;
+            if ($renewed) {
+                $manager->persist($record);
+            } else {
+                $manager->detach($record);
+            }
+
+            return $renewed;
+        });
     }
 
     public function unusedIn(Tenant $tenant, ClientRetention $retention, int $limit): array
