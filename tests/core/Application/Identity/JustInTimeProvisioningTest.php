@@ -47,15 +47,18 @@ use Beffroi\Core\Domain\Identity\UserSource;
 use Beffroi\Core\Domain\Session\RequestContext;
 use Beffroi\Core\Domain\Tenant\Tenant;
 use Beffroi\Core\Exception\InvalidArgumentException;
+use Beffroi\Core\Exception\UsernameUniquenessPendingException;
 use Beffroi\Core\Port\AtomicWritesInterface;
 use Beffroi\Core\Port\GroupMembershipRepositoryInterface;
 use Beffroi\Core\Port\LinkedIdentityRepositoryInterface;
+use Beffroi\Core\Port\ReservedUsernamesInterface;
 use Beffroi\Core\Port\UserRepositoryInterface;
 use Beffroi\Core\Port\UuidGeneratorInterface;
 use Beffroi\Core\Tests\Fixture\BreachedPasswordsOfARecord;
 use Beffroi\Core\Tests\Fixture\FixedClaims;
 use Beffroi\Core\Tests\Fixture\Fixtures;
 use Beffroi\Core\Tests\Fixture\RecordingEventDispatcher;
+use Beffroi\Core\Tests\Fixture\ReservedUsernamesOfARecord;
 use Beffroi\Core\Tests\Fixture\WritesAsTheyCome;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -76,6 +79,11 @@ final class JustInTimeProvisioningTest extends TestCase
     private const string SUBJECT = 'a7f3c2e1-alice';
 
     private const string ADDRESS = 'alice@acme.example';
+
+    /**
+     * An address, and no username: a Roman numeral has a compatibility equivalent (RFC 8265 §3.6, example 10).
+     */
+    private const string NO_USERNAME = "henry\u{2163}@acme.example";
 
     private Tenant $tenant;
 
@@ -336,6 +344,82 @@ final class JustInTimeProvisioningTest extends TestCase
         static::assertSame(UpstreamProvisioningRefusalReason::OutsideItsDomains, $refusal->reason);
     }
 
+    /**
+     * RFC 8265 §3.3, §3.6
+     */
+    #[Test]
+    public function aLaterSignInUnderAnAddressThatIsNoUsernameWritesTheAddressAndKeepsTheUsername(): void
+    {
+        // Given
+        $alice = $this->signIn();
+
+        // When
+        $this->signIn(self::NO_USERNAME);
+
+        // Then
+        static::assertSame([self::NO_USERNAME, self::ADDRESS], [$alice->email?->value, $alice->username]);
+    }
+
+    /**
+     * RFC 8265 §3.3.4
+     */
+    #[Test]
+    public function aFirstSignInWhileTheUsernamesOfTheTenantAreNotAllComparedIsRefused(): void
+    {
+        // Given
+        $users = new readonly class($this->users) implements UserRepositoryInterface {
+            public function __construct(
+                private InMemoryUserRepository $stored,
+            ) {
+            }
+
+            public function find(Uuid $id): ?User
+            {
+                return $this->stored->find($id);
+            }
+
+            public function findBySubject(Tenant $tenant, Subject $subject): ?User
+            {
+                return $this->stored->findBySubject($tenant, $subject);
+            }
+
+            public function findByUsername(Tenant $tenant, string $username): ?User
+            {
+                return $this->stored->findByUsername($tenant, $username);
+            }
+
+            public function findAllByEmail(Tenant $tenant, EmailAddress $email): array
+            {
+                return $this->stored->findAllByEmail($tenant, $email);
+            }
+
+            public function save(User $user): void
+            {
+                throw new UsernameUniquenessPendingException('No person is created meanwhile.');
+            }
+        };
+        $this->provisioning = $this->provisioningDrawing(new SymfonyUuidGenerator(), users: $users);
+
+        // When
+        $refusal = $this->failToSignIn(self::ADDRESS);
+
+        // Then
+        static::assertSame(UpstreamProvisioningRefusalReason::UsernameUniquenessPending, $refusal->reason);
+    }
+
+    /**
+     * RFC 8265 §3.3, §3.6
+     */
+    #[Test]
+    public function aFirstSignInWhoseAddressIsNoUsernameIsRefused(): void
+    {
+        // When
+        $refusal = $this->failToSignIn(self::NO_USERNAME);
+
+        // Then
+        static::assertSame(UpstreamProvisioningRefusalReason::UsernameRefused, $refusal->reason);
+    }
+
     #[Test]
     #[DataProvider('provideAddressesBobHolds')]
     public function anAddressAnotherPersonHoldsIsRefused(string $address): void
@@ -368,6 +452,39 @@ final class JustInTimeProvisioningTest extends TestCase
 
         // When
         $refusal = $this->failToSignIn(self::ADDRESS);
+
+        // Then
+        static::assertSame(UpstreamProvisioningRefusalReason::AddressHeld, $refusal->reason);
+    }
+
+    /**
+     * RFC 8265 §3.3.4, decision 0065
+     */
+    #[Test]
+    public function aFirstSignInUnderAReservedUsernameIsRefusedAsAnAddressHeld(): void
+    {
+        // Given
+        $this->provisioning = $this->provisioningDrawing(new SymfonyUuidGenerator(), reserved: new ReservedUsernamesOfARecord([self::ADDRESS]));
+
+        // When
+        $refusal = $this->failToSignIn(self::ADDRESS);
+
+        // Then
+        static::assertSame(UpstreamProvisioningRefusalReason::AddressHeld, $refusal->reason);
+    }
+
+    /**
+     * RFC 8265 §3.3.4, decision 0065
+     */
+    #[Test]
+    public function aLaterSignInUnderAReservedUsernameIsRefusedAsAnAddressHeld(): void
+    {
+        // Given
+        $this->provisioning = $this->provisioningDrawing(new SymfonyUuidGenerator(), reserved: new ReservedUsernamesOfARecord(['alicia@acme.example']));
+        $this->signIn();
+
+        // When
+        $refusal = $this->failToSignIn('alicia@acme.example');
 
         // Then
         static::assertSame(UpstreamProvisioningRefusalReason::AddressHeld, $refusal->reason);
@@ -444,6 +561,7 @@ final class JustInTimeProvisioningTest extends TestCase
         yield 'outside the domains of the provider' => ['alice@initech.example', []];
         yield 'held by another person' => ['bob@acme.example', []];
         yield 'the username of another person' => ['carol@acme.example', []];
+        yield 'no username' => [self::NO_USERNAME, []];
         yield 'a claim the profile refuses' => [
             self::ADDRESS,
             [
@@ -1139,6 +1257,7 @@ final class JustInTimeProvisioningTest extends TestCase
         ?UserRepositoryInterface $users = null,
         ?EventDispatcherInterface $events = null,
         ?AtomicWritesInterface $writes = null,
+        ?ReservedUsernamesInterface $reserved = null,
     ): JustInTimeProvisioning {
         return new JustInTimeProvisioning(
             $identities ?? $this->identities,
@@ -1150,6 +1269,7 @@ final class JustInTimeProvisioningTest extends TestCase
             $writes ?? $this->writes,
             $uuids,
             new UpstreamMemberships($this->memberships, $memberships ?? $this->memberships, new SymfonyUuidGenerator(), $this->clock),
+            $reserved ?? new ReservedUsernamesOfARecord(),
         );
     }
 

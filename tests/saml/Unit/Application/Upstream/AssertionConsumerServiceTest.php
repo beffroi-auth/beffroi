@@ -33,6 +33,7 @@ use Beffroi\Core\Tests\Fixture\BreachedPasswordsOfARecord;
 use Beffroi\Core\Tests\Fixture\FixedClaims;
 use Beffroi\Core\Tests\Fixture\Fixtures;
 use Beffroi\Core\Tests\Fixture\RecordingEventDispatcher;
+use Beffroi\Core\Tests\Fixture\ReservedUsernamesOfARecord;
 use Beffroi\Core\Tests\Fixture\WritesAsTheyCome;
 use Beffroi\Saml\Application\Upstream\AssertionConsumerService;
 use Beffroi\Saml\Domain\Metadata\MetadataLocation;
@@ -614,6 +615,7 @@ final class AssertionConsumerServiceTest extends TestCase
                 new WritesAsTheyCome(),
                 new SymfonyUuidGenerator(),
                 new UpstreamMemberships($this->memberships, $this->memberships, new SymfonyUuidGenerator(), $this->clock),
+                new ReservedUsernamesOfARecord(),
             ),
         );
     }

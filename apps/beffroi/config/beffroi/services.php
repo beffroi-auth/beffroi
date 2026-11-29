@@ -16,6 +16,7 @@ use App\Statistics\InstanceStatistics;
 use Beffroi\Core\Port\CanCountActiveSessionsInterface;
 use Beffroi\Core\Port\CanCountActsInterface;
 use Beffroi\Core\Port\CanCountUsersInterface;
+use Beffroi\Core\Port\ReservedUsernamesInterface;
 use Beffroi\Oidc\Application\Administration\AdministeredJournal;
 use Beffroi\Oidc\Application\Administration\AdministeredPerson;
 use Beffroi\Oidc\Application\Administration\AdministeredCredentialRevocation;
@@ -44,6 +45,7 @@ use App\Administration\RateLimitedPersonsBudget;
 use App\Doctor\ClientsSignedWithHeldKeys;
 use App\Doctor\ChainHoldsTogether;
 use App\Doctor\NotificationsLanePatience;
+use App\Doctor\UsernamesComparedByTheirForm;
 use Beffroi\Oidc\Application\Secret\SecretDrawer;
 use Beffroi\Oidc\Application\Secret\UserCodeDrawer;
 use Beffroi\Core\Port\RandomnessInterface;
@@ -1245,6 +1247,7 @@ return static function (ContainerConfigurator $container): void {
     $services->set(LaneBacklogs::class)->args([service('messenger.receiver_locator')]);
     $services->set(InstanceStatistics::class);
     $services->set(ClientsSignedWithHeldKeys::class)->arg('$sources', tagged_iterator('beffroi.oidc.client_source'))->tag('beffroi.doctor_check');
+    $services->set(UsernamesComparedByTheirForm::class)->tag('beffroi.doctor_check');
     foreach ([JournalChain::class, ClaimHistoryChain::class, DisclosureChain::class] as $chain) {
         $services->set('beffroi.doctor.chain.' . $chain, ChainHoldsTogether::class)->arg('$chain', service($chain))->tag('beffroi.doctor_check');
     }
@@ -1468,6 +1471,7 @@ return static function (ContainerConfigurator $container): void {
     $services->set(DoctrineUserRepository::class);
     $services->alias(UserRepositoryInterface::class, DoctrineUserRepository::class);
     $services->alias(CanCountUsersInterface::class, DoctrineUserRepository::class);
+    $services->alias(ReservedUsernamesInterface::class, DoctrineUserRepository::class);
     $services->set(DoctrineAtomicWrites::class);
     $services->alias(AtomicWritesInterface::class, DoctrineAtomicWrites::class);
     $services->set(LockedSections::class)->args([service('lock.factory')]);
