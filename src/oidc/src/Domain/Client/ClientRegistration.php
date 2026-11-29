@@ -11,6 +11,7 @@ use function array_flip;
 use function array_map;
 use function array_unique;
 use function array_values;
+use Beffroi\Core\Domain\Key\SignatureAlgorithmInterface;
 use Beffroi\Oidc\Domain\AuthorizationDetails\AuthorizationDetails;
 use Beffroi\Oidc\Domain\Ciba\DeliveryModeInterface;
 use Beffroi\Oidc\Domain\Ciba\NotifiesTheClientInterface;
@@ -43,6 +44,8 @@ final readonly class ClientRegistration
     private const string ASSERTION_SIGNING = 'token_endpoint_auth_signing_alg';
 
     private const string UNSIGNED = 'none';
+
+    private const string BACKCHANNEL_SIGNING = 'backchannel_authentication_request_signing_alg';
 
     /**
      * @var list<RedirectUri>
@@ -153,6 +156,7 @@ final readonly class ClientRegistration
         public ?string $assertionSigningAlgorithm = null,
         public ?int $defaultMaxAge = null,
         array $defaultAcrValues = [],
+        public ?SignatureAlgorithmInterface $backchannelAuthenticationRequestSigning = null,
     ) {
         $this->allowedScopes = $allowedScopes ?? new Scopes([Scope::openid()]);
         $this->idToken = $idToken ?? ResponseFormat::signed();
@@ -341,6 +345,26 @@ final readonly class ClientRegistration
             throw new InvalidArgumentException(sprintf(
                 'The client "%s" registers a request_object_signing_alg, whose signature is verified against a key of the client, and therefore publishes its keys in "jwks" or behind a "jwks_uri" (RFC 7591 section 2).',
                 $this->clientId,
+            ));
+        }
+        $backchannelSigning = $this->backchannelAuthenticationRequestSigning;
+        if ($backchannelSigning !== null && $this->backchannelTokenDeliveryMode === null) {
+            throw new InvalidClientMetadataException(self::BACKCHANNEL_SIGNING, null, sprintf(
+                'The client "%s" registers a backchannel_authentication_request_signing_alg and no backchannel token delivery mode, and so makes no backchannel authentication request to sign (CIBA Core section 4).',
+                $this->clientId,
+            ));
+        }
+        if ($backchannelSigning !== null && ! $this->publishesKeys()) {
+            throw new InvalidClientMetadataException(self::BACKCHANNEL_SIGNING, null, sprintf(
+                'The client "%s" registers a backchannel_authentication_request_signing_alg, whose signature is verified against a key of the client, and therefore publishes its keys in "jwks" or behind a "jwks_uri" (CIBA Core section 4).',
+                $this->clientId,
+            ));
+        }
+        if ($backchannelSigning !== null && ! $this->requestObjectSigning->readsObjectsSignedWith($backchannelSigning)) {
+            throw new InvalidClientMetadataException(self::BACKCHANNEL_SIGNING, null, sprintf(
+                'The client "%s" signs its backchannel authentication requests with "%s", which its request_object_signing_alg does not accept: a backchannel authentication request is read as a request object, under both (CIBA Core section 7.1.1, OIDC Registration section 2).',
+                $this->clientId,
+                $backchannelSigning->name(),
             ));
         }
         if ($this->requiresSignedRequestObject && $this->requestObjectSigning->acceptsUnsigned()) {

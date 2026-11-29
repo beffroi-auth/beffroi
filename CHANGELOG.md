@@ -67,6 +67,16 @@ All notable changes to this project are documented in this file, in reverse chro
   encryption ones the provider announces for request objects, an `enc` refused without its `alg` and an `alg` alone
   read as the encryption of the other documents is, and answers them as registered. A request object is still read
   whatever it is encrypted with, or unencrypted, as section 2 allows.
+- `beffroi/oidc`: a registration reads `backchannel_authentication_request_signing_alg` and
+  `backchannel_user_code_parameter` (CIBA Core 1.0 section 4), and answers them as registered. The algorithm is one
+  the provider announces, never `none`, is registered with a backchannel token delivery mode, needs published keys,
+  and must be one the client's `request_object_signing_alg` reads objects signed with, a backchannel authentication
+  request being read as a request object under both; each refusal names the member. A backchannel authentication
+  request of that client that is not signed, or is signed with another algorithm, is refused with `invalid_request`,
+  whatever `require_signed_request_object` says (decision 0006), and a request refused for its algorithm leaves its
+  `jti` unused (`ClientRegistration::$backchannelAuthenticationRequestSigning`, its last, optional argument, after
+  `$defaultAcrValues`). A client that registers none is read as before. `backchannel_user_code_parameter` is a
+  boolean without effect while the provider announces `backchannel_user_code_parameter_supported` false.
 
 ### Changed
 
@@ -113,7 +123,8 @@ All notable changes to this project are documented in this file, in reverse chro
 - `beffroi/oidc`, `beffroi/beffroi`: a client registered under 0.1.1 with a member 0.1.0 does not read, such as
   `application_type` or `token_endpoint_auth_signing_alg`, is served as no client after a rollback to 0.1.0, whose
   reader refuses a stored member it does not know.
-- `beffroi/oidc`: `ClientRegistration` takes `$defaultMaxAge` and `$defaultAcrValues` as its last, optional arguments.
+- `beffroi/oidc`: `ClientRegistration` takes `$defaultMaxAge` and `$defaultAcrValues` as optional arguments, after
+  `$assertionSigningAlgorithm`.
   `DeviceApproval` takes an `ApprovalAuthenticationRequirement` as its last, optional argument, which the application
   wires; without it, a session of any age that proves anything approves, as under 0.1.0.
   `ApprovalAuthenticationRequirement` takes any `ApprovableRequestInterface`, which `BackchannelAuthenticationRecord`
@@ -127,6 +138,8 @@ All notable changes to this project are documented in this file, in reverse chro
   optional argument, and keeps it with the page it waits for. `LoginTarget::sendToSignInAgain()` sends a person whose
   session is too old for an approval to the login and keeps the moment for that approval alone, which
   `askedToSignInAgainAt()` reads back and `forgetAskedToSignInAgain()` clears once that approval is answered.
+- `beffroi/oidc`: `RequestObjectSigningInterface` declares `readsObjectsSignedWith()`, whether an object signed with
+  a wired algorithm is read, which an implementation of another package adds.
 
 ### Deprecated
 

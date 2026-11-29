@@ -648,6 +648,43 @@ final class ClientMetadataReaderTest extends TestCase
     }
 
     /**
+     * CIBA Core §4
+     */
+    #[Test]
+    public function itReadsTheAlgorithmAClientSignsItsBackchannelRequestsWith(): void
+    {
+        // When
+        $registration = Registrations::reader(grants: Grants::servedWithCiba())->read(
+            'drawn',
+            self::registered([
+                'grant_types' => ['urn:openid:params:grant-type:ciba'],
+                'backchannel_token_delivery_mode' => 'poll',
+                'jwks' => self::JWKS,
+                'backchannel_authentication_request_signing_alg' => 'ES256',
+            ]),
+            true,
+        );
+
+        // Then
+        static::assertSame('ES256', $registration->backchannelAuthenticationRequestSigning?->name());
+    }
+
+    /**
+     * CIBA Core §4
+     */
+    #[Test]
+    public function aClientThatRegistersNoBackchannelSigningAlgorithmHasNone(): void
+    {
+        // When
+        $registration = self::read([
+            'redirect_uris' => ['https://rp.example/cb'],
+        ]);
+
+        // Then
+        static::assertNull($registration->backchannelAuthenticationRequestSigning);
+    }
+
+    /**
      * RFC 7591 §3.2.2
      *
      * @param array<string, mixed> $members
@@ -934,6 +971,77 @@ final class ClientMetadataReaderTest extends TestCase
             InvalidClientMetadataException::class,
             'request_object_encryption_alg',
             'must be a string',
+        ];
+        yield 'a backchannel request signed with none (CIBA Core §4)' => [
+            [
+                'redirect_uris' => ['https://rp.example/cb'],
+                'jwks' => self::JWKS,
+                'backchannel_authentication_request_signing_alg' => 'none',
+            ],
+            InvalidClientMetadataException::class,
+            'backchannel_authentication_request_signing_alg',
+            'The backchannel_authentication_request_signing_alg option of the client "drawn" must be one of: ',
+        ];
+        yield 'a backchannel request signed with an algorithm the provider does not announce (CIBA Core §4)' => [
+            [
+                'redirect_uris' => ['https://rp.example/cb'],
+                'jwks' => self::JWKS,
+                'backchannel_authentication_request_signing_alg' => 'HS256',
+            ],
+            InvalidClientMetadataException::class,
+            'backchannel_authentication_request_signing_alg',
+            'The backchannel_authentication_request_signing_alg option of the client "drawn" must be one of: ',
+        ];
+        yield 'a backchannel signing algorithm that is no string' => [
+            [
+                'redirect_uris' => ['https://rp.example/cb'],
+                'jwks' => self::JWKS,
+                'backchannel_authentication_request_signing_alg' => ['ES256'],
+            ],
+            InvalidClientMetadataException::class,
+            'backchannel_authentication_request_signing_alg',
+            'must be a string',
+        ];
+        yield 'a backchannel signing algorithm and no backchannel delivery mode (CIBA Core §4)' => [
+            [
+                'redirect_uris' => ['https://rp.example/cb'],
+                'jwks' => self::JWKS,
+                'backchannel_authentication_request_signing_alg' => 'ES256',
+            ],
+            InvalidClientMetadataException::class,
+            'backchannel_authentication_request_signing_alg',
+            'and no backchannel token delivery mode',
+        ];
+        yield 'a backchannel signing algorithm and no key to verify it with (CIBA Core §4)' => [
+            [
+                'redirect_uris' => ['https://rp.example/cb'],
+                'backchannel_token_delivery_mode' => 'poll',
+                'backchannel_authentication_request_signing_alg' => 'ES256',
+            ],
+            InvalidClientMetadataException::class,
+            'backchannel_authentication_request_signing_alg',
+            'therefore publishes its keys',
+        ];
+        yield 'a backchannel signing algorithm its request_object_signing_alg does not read (CIBA Core §7.1.1)' => [
+            [
+                'redirect_uris' => ['https://rp.example/cb'],
+                'backchannel_token_delivery_mode' => 'poll',
+                'jwks' => self::JWKS,
+                'request_object_signing_alg' => 'RS256',
+                'backchannel_authentication_request_signing_alg' => 'ES256',
+            ],
+            InvalidClientMetadataException::class,
+            'backchannel_authentication_request_signing_alg',
+            'which its request_object_signing_alg does not accept',
+        ];
+        yield 'a support of user_code that is no boolean (CIBA Core §4)' => [
+            [
+                'redirect_uris' => ['https://rp.example/cb'],
+                'backchannel_user_code_parameter' => 'true',
+            ],
+            InvalidClientMetadataException::class,
+            'backchannel_user_code_parameter',
+            'must be a boolean',
         ];
         yield 'a redirect URI with a fragment (oidcc-registration-regfrag)' => [
             [

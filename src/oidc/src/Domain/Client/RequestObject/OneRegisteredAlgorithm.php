@@ -19,6 +19,11 @@ final readonly class OneRegisteredAlgorithm implements RequestObjectSigningInter
         return $algorithm === $this->algorithm->name() && in_array($algorithm, $wired, true);
     }
 
+    public function readsObjectsSignedWith(SignatureAlgorithmInterface $algorithm): bool
+    {
+        return $algorithm->name() === $this->algorithm->name();
+    }
+
     public function acceptsUnsigned(): bool
     {
         return false;

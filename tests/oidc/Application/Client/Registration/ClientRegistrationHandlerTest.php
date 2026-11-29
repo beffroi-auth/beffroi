@@ -37,6 +37,8 @@ use Beffroi\Oidc\Exception\InvalidClientMetadataException;
 use Beffroi\Oidc\Exception\UnauthorizedRegistrationException;
 use Beffroi\Oidc\Exception\UnreadableClientMetadataException;
 use Beffroi\Oidc\Port\ClientRegistrationPolicyInterface;
+use Beffroi\Oidc\Tests\Fixture\Grants;
+use Beffroi\Oidc\Port\ServedGrantsInterface;
 use Beffroi\Oidc\Tests\Fixture\Endpoints;
 use Beffroi\Oidc\Tests\Fixture\Policies;
 use Beffroi\Oidc\Tests\Fixture\RegistrationPolicies;
@@ -522,6 +524,50 @@ final class ClientRegistrationHandlerTest extends TestCase
     }
 
     /**
+     * CIBA Core §4, RFC 7591 §3.2.1
+     */
+    #[Test]
+    public function aClientIsAnsweredHowItSignsItsBackchannelRequests(): void
+    {
+        // Given
+        $this->issue();
+
+        // When
+        $response = $this->handle(
+            self::request([
+                'grant_types' => ['urn:openid:params:grant-type:ciba'],
+                'backchannel_token_delivery_mode' => 'poll',
+                'token_endpoint_auth_method' => 'private_key_jwt',
+                'jwks' => ['keys' => [ClientAssertions::privateKey()->toPublic()->all()]],
+                'backchannel_authentication_request_signing_alg' => 'ES256',
+            ]),
+            grants: Grants::servedWithCiba(),
+        );
+
+        // Then
+        static::assertSame('ES256', $response->parameters()['backchannel_authentication_request_signing_alg'] ?? null);
+    }
+
+    /**
+     * CIBA Core §4, RFC 7591 §3.2.1
+     */
+    #[Test]
+    public function aClientIsAnsweredWhetherItTakesAUserCode(): void
+    {
+        // Given
+        $this->issue();
+
+        // When
+        $response = $this->handle(self::request([
+            'redirect_uris' => ['https://rp.example/cb'],
+            'backchannel_user_code_parameter' => true,
+        ]));
+
+        // Then
+        static::assertTrue($response->parameters()['backchannel_user_code_parameter'] ?? null);
+    }
+
+    /**
      * RFC 7592 §2.2
      */
     #[Test]
@@ -623,8 +669,11 @@ final class ClientRegistrationHandlerTest extends TestCase
         return $token;
     }
 
-    private function handle(RegistrationRequest $request, ?ClientRegistrationPolicyInterface $policies = null): ClientInformationResponse
-    {
+    private function handle(
+        RegistrationRequest $request,
+        ?ClientRegistrationPolicyInterface $policies = null,
+        ?ServedGrantsInterface $grants = null,
+    ): ClientInformationResponse {
         $clock = new MockClock(Fixtures::now());
 
         return new ClientRegistrationHandler(
@@ -643,7 +692,7 @@ final class ClientRegistrationHandlerTest extends TestCase
                     $clock,
                 ),
             ]),
-            Registrations::underThePolicy(),
+            Registrations::underThePolicy($grants === null ? null : Registrations::reader(grants: $grants)),
             new ClientIdentifierDrawer(Secrets::drawer(), new RegisteredClients([new InMemoryClientRepository()])),
             Secrets::drawer(),
             $this->store,

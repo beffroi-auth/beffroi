@@ -8,6 +8,8 @@ use function array_filter;
 use function array_merge;
 use function base64_encode;
 use Beffroi\Core\Bridge\InMemory\InMemoryGroupMembershipRepository;
+use Beffroi\Core\Domain\Key\SignatureAlgorithmInterface;
+use Beffroi\Core\Tests\Fixture\Algorithms;
 use Beffroi\Oidc\Application\Administration\AdministrationAudience;
 use Beffroi\Oidc\Tests\Fixture\Administrations;
 use DateInterval;
@@ -580,6 +582,29 @@ final class BackchannelAuthenticationHandlerTest extends TestCase
     }
 
     /**
+     * CIBA Core §4, §7.1.1, §13
+     */
+    #[Test]
+    public function aRequestSignedWithAnotherAlgorithmThanItsClientRegisteredIsAnInvalidRequest(): void
+    {
+        // Given
+        $this->signingClient(backchannelAuthenticationRequestSigning: Algorithms::rs256());
+
+        // When
+        try {
+            $this->askWithAnObject($this->claims());
+            static::fail('A request signed with ES256 should have been refused to a client that registered RS256.');
+        } catch (OAuth2Exception $exception) {
+            // Then
+            static::assertSame('invalid_request', $exception->error);
+            static::assertSame(
+                'A signed backchannel authentication request of this client is signed with the algorithm it registered in backchannel_authentication_request_signing_alg (CIBA Core section 4).',
+                $exception->errorDescription,
+            );
+        }
+    }
+
+    /**
      * CIBA Core §13
      */
     #[Test]
@@ -602,6 +627,23 @@ final class BackchannelAuthenticationHandlerTest extends TestCase
             static::assertSame('The aud of a request object names the issuer of this provider (RFC 9101 section 4).', $exception->errorDescription);
             static::assertFalse($exception->redirectable);
         }
+    }
+
+    /**
+     * CIBA Core §4, decision 0006
+     */
+    #[Test]
+    public function aClientThatRegisteredASigningAlgorithmIsRefusedARequestOfFormParameters(): void
+    {
+        // Given
+        $this->signingClient(backchannelAuthenticationRequestSigning: Algorithms::es256());
+
+        // Then
+        $this->expectException(InvalidRequestException::class);
+        $this->expectExceptionMessageIs('invalid_request: This client makes a backchannel authentication request signed with the algorithm it registered in backchannel_authentication_request_signing_alg, and no other way (CIBA Core section 4).');
+
+        // When
+        $this->askAs('signing-terminal');
     }
 
     /**
@@ -699,14 +741,17 @@ final class BackchannelAuthenticationHandlerTest extends TestCase
 
     private const string NOTIFICATION_TOKEN = 'a8f2c1d0e9b7a6c5d4e3f2a1b0';
 
-    private function signingClient(bool $requiresSignedRequestObject = false): void
-    {
+    private function signingClient(
+        bool $requiresSignedRequestObject = false,
+        ?SignatureAlgorithmInterface $backchannelAuthenticationRequestSigning = null,
+    ): void {
         $this->clients->save(Clients::backchannel(
             $this->tenant,
             $this->hasher->hash(Clients::SECRET),
             'signing-terminal',
             jwks: ClientAssertions::publishedKeys(),
             requiresSignedRequestObject: $requiresSignedRequestObject,
+            backchannelAuthenticationRequestSigning: $backchannelAuthenticationRequestSigning,
         ));
     }
 
