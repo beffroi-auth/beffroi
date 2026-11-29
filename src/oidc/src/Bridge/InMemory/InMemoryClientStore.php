@@ -11,11 +11,10 @@ use Beffroi\Core\Domain\Tenant\Tenant;
 use Beffroi\Oidc\Domain\Client\ClientRecord;
 use function array_slice;
 use Beffroi\Oidc\Domain\Client\Registration\ClientRetention;
-use Beffroi\Oidc\Port\ClientStoreInterface;
 use Beffroi\Oidc\Port\RenewedRegistrationStoreInterface;
 use Beffroi\Oidc\Port\UnusedClientsInterface;
 
-final class InMemoryClientStore implements ClientStoreInterface, RenewedRegistrationStoreInterface, UnusedClientsInterface
+final class InMemoryClientStore implements RenewedRegistrationStoreInterface, UnusedClientsInterface
 {
     /**
      * @var list<ClientRecord>
@@ -42,11 +41,12 @@ final class InMemoryClientStore implements ClientStoreInterface, RenewedRegistra
         ];
     }
 
-    public function saveRenewed(ClientRecord $record, string $presentedDigest): bool
+    public function saveRenewed(ClientRecord $record, string $presentedDigest, string $renewedDigest): bool
     {
         if (($this->savedDigests[$record->id->toRfc4122()] ?? null) !== $presentedDigest) {
             return false;
         }
+        $record->renewRegistrationAccessToken($renewedDigest);
         $this->save($record);
 
         return true;

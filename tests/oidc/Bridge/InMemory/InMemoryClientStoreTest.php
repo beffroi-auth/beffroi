@@ -37,14 +37,17 @@ final class InMemoryClientStoreTest extends TestCase
             Fixtures::now(),
         );
         $this->clients->save($this->record);
-        $this->record->renewRegistrationAccessToken(DrawnSecret::digestOf('the-token-drawn-anew'));
     }
 
     #[Test]
     public function aRenewalPresentedWithTheDigestTheStoreHoldsIsWritten(): void
     {
         // When
-        $written = $this->clients->saveRenewed($this->record, DrawnSecret::digestOf('the-token-it-was-answered'));
+        $written = $this->clients->saveRenewed(
+            $this->record,
+            DrawnSecret::digestOf('the-token-it-was-answered'),
+            DrawnSecret::digestOf('the-token-drawn-anew'),
+        );
 
         // Then
         static::assertTrue($written);
@@ -54,7 +57,11 @@ final class InMemoryClientStoreTest extends TestCase
     public function aRenewalPresentedWithAnotherDigestIsNotWritten(): void
     {
         // When
-        $written = $this->clients->saveRenewed($this->record, DrawnSecret::digestOf('a-token-another-request-was-answered'));
+        $written = $this->clients->saveRenewed(
+            $this->record,
+            DrawnSecret::digestOf('a-token-another-request-was-answered'),
+            DrawnSecret::digestOf('the-token-drawn-anew'),
+        );
 
         // Then
         static::assertFalse($written);
@@ -64,13 +71,41 @@ final class InMemoryClientStoreTest extends TestCase
     public function aSecondRenewalFromTheSameDigestIsNotWritten(): void
     {
         // Given
-        $this->clients->saveRenewed($this->record, DrawnSecret::digestOf('the-token-it-was-answered'));
+        $this->clients->saveRenewed($this->record, DrawnSecret::digestOf('the-token-it-was-answered'), DrawnSecret::digestOf('the-token-drawn-anew'));
 
         // When
-        $written = $this->clients->saveRenewed($this->record, DrawnSecret::digestOf('the-token-it-was-answered'));
+        $written = $this->clients->saveRenewed(
+            $this->record,
+            DrawnSecret::digestOf('the-token-it-was-answered'),
+            DrawnSecret::digestOf('the-token-drawn-anew'),
+        );
 
         // Then
         static::assertFalse($written);
+    }
+
+    #[Test]
+    public function aWrittenRenewalLeavesTheRecordUnderTheRenewedDigest(): void
+    {
+        // When
+        $this->clients->saveRenewed($this->record, DrawnSecret::digestOf('the-token-it-was-answered'), DrawnSecret::digestOf('the-token-drawn-anew'));
+
+        // Then
+        static::assertTrue($this->record->isReadWith(DrawnSecret::digestOf('the-token-drawn-anew')));
+    }
+
+    #[Test]
+    public function aRenewalNotWrittenLeavesTheRecordUnderTheDigestItHeld(): void
+    {
+        // When
+        $this->clients->saveRenewed(
+            $this->record,
+            DrawnSecret::digestOf('a-token-another-request-was-answered'),
+            DrawnSecret::digestOf('the-token-drawn-anew'),
+        );
+
+        // Then
+        static::assertTrue($this->record->isReadWith(DrawnSecret::digestOf('the-token-it-was-answered')));
     }
 
     #[Test]
@@ -80,7 +115,11 @@ final class InMemoryClientStoreTest extends TestCase
         $this->clients->remove($this->record);
 
         // When
-        $written = $this->clients->saveRenewed($this->record, DrawnSecret::digestOf('the-token-it-was-answered'));
+        $written = $this->clients->saveRenewed(
+            $this->record,
+            DrawnSecret::digestOf('the-token-it-was-answered'),
+            DrawnSecret::digestOf('the-token-drawn-anew'),
+        );
 
         // Then
         static::assertFalse($written);

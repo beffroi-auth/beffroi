@@ -30,7 +30,7 @@ final class RenewedRegistrationTest extends DatabaseTestCase
         $record = self::renewing();
 
         // When
-        $written = self::renewals()->saveRenewed($record, DrawnSecret::digestOf(self::ANSWERED));
+        $written = self::renewals()->saveRenewed($record, DrawnSecret::digestOf(self::ANSWERED), DrawnSecret::digestOf(self::DRAWN_ANEW));
 
         // Then
         static::assertTrue($written);
@@ -40,7 +40,7 @@ final class RenewedRegistrationTest extends DatabaseTestCase
     public function theRowHoldsTheDigestOfTheTokenItWasRenewedTo(): void
     {
         // Given
-        self::renewals()->saveRenewed(self::renewing(), DrawnSecret::digestOf(self::ANSWERED));
+        self::renewals()->saveRenewed(self::renewing(), DrawnSecret::digestOf(self::ANSWERED), DrawnSecret::digestOf(self::DRAWN_ANEW));
         self::reload();
 
         // When
@@ -58,10 +58,24 @@ final class RenewedRegistrationTest extends DatabaseTestCase
         self::renewedByAnotherRequest($record);
 
         // When
-        $written = self::renewals()->saveRenewed($record, DrawnSecret::digestOf(self::ANSWERED));
+        $written = self::renewals()->saveRenewed($record, DrawnSecret::digestOf(self::ANSWERED), DrawnSecret::digestOf(self::DRAWN_ANEW));
 
         // Then
         static::assertFalse($written);
+    }
+
+    #[Test]
+    public function aRenewalThatLostLeavesTheRecordUnderTheDigestItHeld(): void
+    {
+        // Given
+        $record = self::renewing();
+        self::renewedByAnotherRequest($record);
+
+        // When
+        self::renewals()->saveRenewed($record, DrawnSecret::digestOf(self::ANSWERED), DrawnSecret::digestOf(self::DRAWN_ANEW));
+
+        // Then
+        static::assertTrue($record->isReadWith(DrawnSecret::digestOf(self::ANSWERED)));
     }
 
     #[Test]
@@ -71,7 +85,7 @@ final class RenewedRegistrationTest extends DatabaseTestCase
         $record = self::renewing();
         $record->replaceWith(['redirect_uris' => ['https://engine.example.org/elsewhere']], [], $record->secret);
         self::renewedByAnotherRequest($record);
-        self::renewals()->saveRenewed($record, DrawnSecret::digestOf(self::ANSWERED));
+        self::renewals()->saveRenewed($record, DrawnSecret::digestOf(self::ANSWERED), DrawnSecret::digestOf(self::DRAWN_ANEW));
 
         // When
         self::entityManager()->flush();
@@ -84,7 +98,7 @@ final class RenewedRegistrationTest extends DatabaseTestCase
     }
 
     /**
-     * The record as a request loaded it, holding a token it drew in place of the one it was presented.
+     * The record as a request loaded it.
      */
     private static function renewing(): ClientRecord
     {
@@ -92,7 +106,6 @@ final class RenewedRegistrationTest extends DatabaseTestCase
         self::reload();
         $record = self::clients()->findRecord(self::tenant(), 'the-engine');
         static::assertInstanceOf(ClientRecord::class, $record);
-        $record->renewRegistrationAccessToken(DrawnSecret::digestOf(self::DRAWN_ANEW));
 
         return $record;
     }

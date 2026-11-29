@@ -53,7 +53,7 @@ final class RegistrationAccessTokenRenewalTest extends TestCase
     public function theTokenItAnswersIsTheOneTheClientIsKeptUnder(): void
     {
         // When
-        $token = new RegistrationAccessTokenRenewal(Secrets::drawer(), $this->clients)->renew($this->record);
+        $token = new RegistrationAccessTokenRenewal(Secrets::drawer(), $this->clients)->renew($this->record, DrawnSecret::digestOf(self::TOKEN));
 
         // Then
         static::assertTrue($this->clients->findRecord($this->tenant, 'drawn-identifier')?->isReadWith(DrawnSecret::digestOf($token)));
@@ -63,7 +63,7 @@ final class RegistrationAccessTokenRenewalTest extends TestCase
     public function theTokenItAnswersIsDrawnAnew(): void
     {
         // When
-        $token = new RegistrationAccessTokenRenewal(Secrets::drawer(), $this->clients)->renew($this->record);
+        $token = new RegistrationAccessTokenRenewal(Secrets::drawer(), $this->clients)->renew($this->record, DrawnSecret::digestOf(self::TOKEN));
 
         // Then
         static::assertTrue(DrawnSecret::isValue($token));
@@ -85,7 +85,41 @@ final class RegistrationAccessTokenRenewalTest extends TestCase
         $this->expectExceptionMessageIs('invalid_token: The request does not carry the registration access token of this client (RFC 7592 section 2.3).');
 
         // When
-        new RegistrationAccessTokenRenewal(Secrets::drawer(), $store)->renew($this->record);
+        new RegistrationAccessTokenRenewal(Secrets::drawer(), $store)->renew($this->record, DrawnSecret::digestOf(self::TOKEN));
+    }
+
+    /**
+     * Decision 0006
+     */
+    #[Test]
+    public function ofTwoRenewalsFromOneTokenTheSecondIsRefused(): void
+    {
+        // Given
+        $renewal = new RegistrationAccessTokenRenewal(Secrets::drawer(), $this->clients);
+        $renewal->renew($this->record, DrawnSecret::digestOf(self::TOKEN));
+
+        // Then
+        $this->expectException(UnauthorizedClientConfigurationException::class);
+
+        // When
+        $renewal->renew($this->record, DrawnSecret::digestOf(self::TOKEN));
+    }
+
+    #[Test]
+    public function aRenewalRefusedAfterAnotherLeavesTheClientUnderTheTokenTheFirstAnswered(): void
+    {
+        // Given
+        $renewal = new RegistrationAccessTokenRenewal(Secrets::drawer(), $this->clients);
+        $first = $renewal->renew($this->record, DrawnSecret::digestOf(self::TOKEN));
+
+        // When
+        try {
+            $renewal->renew($this->record, DrawnSecret::digestOf(self::TOKEN));
+        } catch (UnauthorizedClientConfigurationException) {
+        }
+
+        // Then
+        static::assertTrue($this->clients->findRecord($this->tenant, 'drawn-identifier')?->isReadWith(DrawnSecret::digestOf($first)));
     }
 
     #[Test]
@@ -95,9 +129,9 @@ final class RegistrationAccessTokenRenewalTest extends TestCase
         $store = $this->createMock(RenewedRegistrationStoreInterface::class);
 
         // Then
-        $store->expects(static::once())->method('saveRenewed')->with($this->record, DrawnSecret::digestOf(self::TOKEN))->willReturn(true);
+        $store->expects(static::once())->method('saveRenewed')->with($this->record, DrawnSecret::digestOf(self::TOKEN), static::anything())->willReturn(true);
 
         // When
-        new RegistrationAccessTokenRenewal(Secrets::drawer(), $store)->renew($this->record);
+        new RegistrationAccessTokenRenewal(Secrets::drawer(), $store)->renew($this->record, DrawnSecret::digestOf(self::TOKEN));
     }
 }

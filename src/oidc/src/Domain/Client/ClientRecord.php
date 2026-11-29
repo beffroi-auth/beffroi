@@ -164,9 +164,6 @@ final class ClientRecord implements ClassifiedFieldsInterface
     /**
      * @throws InvalidArgumentException
      */
-    /**
-     * @throws InvalidArgumentException
-     */
     private static function assertIsADigest(string $clientId, string $digest): void
     {
         if (! DrawnSecret::isDigest($digest)) {
@@ -177,6 +174,9 @@ final class ClientRecord implements ClassifiedFieldsInterface
         }
     }
 
+    /**
+     * @throws InvalidArgumentException
+     */
     private function assertTheSecretHoldsTogether(): void
     {
         if ($this->secret === null && $this->secretExpiresAt !== null) {

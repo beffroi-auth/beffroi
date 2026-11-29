@@ -21,7 +21,9 @@ use Beffroi\Oidc\Domain\Resource\ResourceIndicator;
 use Beffroi\Oidc\Domain\Secret\DrawnSecret;
 use Beffroi\Oidc\Exception\InvalidClientMetadataException;
 use Beffroi\Oidc\Exception\UnauthorizedClientConfigurationException;
+use Beffroi\Oidc\Port\ClientConfigurationEndpointInterface;
 use Beffroi\Oidc\Port\ClientRegistrationPolicyInterface;
+use LogicException;
 use Beffroi\Oidc\Port\RenewedRegistrationStoreInterface;
 use Beffroi\Oidc\Port\ServedGrantsInterface;
 use Beffroi\Oidc\Tests\Fixture\Endpoints;
@@ -644,6 +646,38 @@ final class ClientConfigurationReplacementTest extends TestCase
             ],
             store: $store,
         );
+    }
+
+    /**
+     * RFC 7592 §2.2
+     */
+    #[Test]
+    public function aReplacementThatCannotNameItsEndpointRenewsNothing(): void
+    {
+        // Given
+        $this->register();
+        $endpoints = static::createStub(ClientConfigurationEndpointInterface::class);
+        $endpoints->method('clientConfigurationFor')->willThrowException(new LogicException('The routes are not mounted under the issuer.'));
+
+        // When
+        try {
+            new ClientConfigurationReplacement(
+                new ClientConfigurationAccess($this->clients),
+                Registrations::reader(),
+                RegistrationPolicies::controlled(),
+                Registrations::underThePolicy(),
+                $this->clients,
+                $endpoints,
+                new RegistrationAccessTokenRenewal(Secrets::drawer(), $this->clients),
+            )->replace($this->tenant, self::CLIENT_ID, new RegistrationRequest([
+                'client_id' => self::CLIENT_ID,
+                'redirect_uris' => ['https://rp.example/cb'],
+            ], 'Bearer ' . self::TOKEN));
+        } catch (LogicException) {
+        }
+
+        // Then
+        static::assertTrue($this->clients->findRecord($this->tenant, self::CLIENT_ID)?->isReadWith($this->digest));
     }
 
     #[Test]

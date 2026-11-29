@@ -17,7 +17,9 @@ use Beffroi\Oidc\Domain\Secret\DrawnSecret;
 use Beffroi\Core\Domain\Credential\PasswordHash;
 use Beffroi\Core\Bridge\Password\Algorithm\Argon2id;
 use Beffroi\Oidc\Exception\UnauthorizedClientConfigurationException;
+use Beffroi\Oidc\Port\ClientConfigurationEndpointInterface;
 use Beffroi\Oidc\Port\RenewedRegistrationStoreInterface;
+use LogicException;
 use Beffroi\Oidc\Tests\Fixture\Endpoints;
 use Beffroi\Oidc\Tests\Fixture\Secrets;
 use PHPUnit\Framework\Attributes\Test;
@@ -146,6 +148,30 @@ final class ClientConfigurationReaderTest extends TestCase
 
         // When
         $this->read('Bearer ' . self::TOKEN, $store);
+    }
+
+    /**
+     * RFC 7592 §2.1
+     */
+    #[Test]
+    public function aReadThatCannotNameItsEndpointRenewsNothing(): void
+    {
+        // Given
+        $endpoints = static::createStub(ClientConfigurationEndpointInterface::class);
+        $endpoints->method('clientConfigurationFor')->willThrowException(new LogicException('The routes are not mounted under the issuer.'));
+
+        // When
+        try {
+            new ClientConfigurationReader(
+                new ClientConfigurationAccess($this->clients),
+                $endpoints,
+                new RegistrationAccessTokenRenewal(Secrets::drawer(), $this->clients),
+            )->read($this->tenant, self::CLIENT_ID, 'Bearer ' . self::TOKEN);
+        } catch (LogicException) {
+        }
+
+        // Then
+        static::assertTrue($this->clients->findRecord($this->tenant, self::CLIENT_ID)?->isReadWith(DrawnSecret::digestOf(self::TOKEN)));
     }
 
     #[Test]

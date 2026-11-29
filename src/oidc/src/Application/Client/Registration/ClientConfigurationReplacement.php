@@ -63,7 +63,8 @@ final readonly class ClientConfigurationReplacement
      */
     public function replace(Tenant $tenant, string $clientId, RegistrationRequest $request): ClientInformationResponse
     {
-        $record = $this->access->granted($tenant, $clientId, $request->authorizationHeader);
+        $granted = $this->access->grantedConfiguration($tenant, $clientId, $request->authorizationHeader);
+        $record = $granted->record;
         $members = $request->members();
         self::assertItNamesItself($record, $members);
         self::assertItWritesNothingTheProviderAssigned($record, $members);
@@ -81,20 +82,14 @@ final readonly class ClientConfigurationReplacement
             $record->administration,
         );
         $record->replaceWith($kept->metadata, $kept->assigned, $kept->secret);
-        $token = null;
-        if ($this->renewal === null) {
+        $endpoint = $this->endpoints->clientConfigurationFor($tenant, $record->clientId);
+        // Last: once the token is renewed, nothing but the answer that carries it may fail.
+        $token = $this->renewal?->renew($record, $granted->presentedDigest);
+        if ($token === null) {
             $this->clients->save($record);
-        } else {
-            $token = $this->renewal->renew($record);
         }
 
-        return new ClientInformationResponse(
-            ClientInformationResponse::INFORMED,
-            $record,
-            $this->endpoints->clientConfigurationFor($tenant, $record->clientId),
-            $kept->drawnSecret,
-            $token,
-        );
+        return new ClientInformationResponse(ClientInformationResponse::INFORMED, $record, $endpoint, $kept->drawnSecret, $token);
     }
 
     /**

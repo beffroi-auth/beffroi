@@ -8,14 +8,18 @@ use Beffroi\Oidc\Domain\Client\ClientRecord;
 
 /**
  * RFC 7592 §2.1, §2.2
+ *
+ * A store of the clients that registered themselves which renews their registration access token: the store that
+ * registers a client is the one that renews it.
  */
-interface RenewedRegistrationStoreInterface
+interface RenewedRegistrationStoreInterface extends ClientStoreInterface
 {
     /**
-     * Writes the record, with the registration access token it now holds, only where its row still holds the digest
-     * that was presented: of two requests that presented one token, one writes, and the other writes nothing.
+     * Writes the record under the token whose digest is $renewedDigest, only where its row still holds $presentedDigest:
+     * of two requests that presented one token, one writes and the other writes nothing. The record holds the renewed
+     * digest once it is written, and the one it held otherwise.
      *
      * @return bool whether it wrote
      */
-    public function saveRenewed(ClientRecord $record, string $presentedDigest): bool;
+    public function saveRenewed(ClientRecord $record, string $presentedDigest, string $renewedDigest): bool;
 }

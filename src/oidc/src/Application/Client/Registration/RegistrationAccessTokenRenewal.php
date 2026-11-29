@@ -27,16 +27,14 @@ final readonly class RegistrationAccessTokenRenewal
     /**
      * Writes the record as it now is under a token drawn anew, and answers that token once.
      *
-     * @param ClientRecord $record as ClientConfigurationAccess::granted() returned it, still holding the digest presented
+     * @param string $presentedDigest the digest ClientConfigurationAccess compared, which the row must still hold
      *
      * @throws UnauthorizedClientConfigurationException when another request presented the same token and renewed it first
      */
-    public function renew(ClientRecord $record): string
+    public function renew(ClientRecord $record, string $presentedDigest): string
     {
-        $presented = $record->registrationAccessTokenDigest;
         $token = $this->secrets->draw();
-        $record->renewRegistrationAccessToken(DrawnSecret::digestOf($token));
-        if (! $this->store->saveRenewed($record, $presented)) {
+        if (! $this->store->saveRenewed($record, $presentedDigest, DrawnSecret::digestOf($token))) {
             throw new UnauthorizedClientConfigurationException();
         }
 

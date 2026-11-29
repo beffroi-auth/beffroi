@@ -1817,7 +1817,7 @@ return static function (ContainerConfigurator $container): void {
     $services->set(ClientInventory::class)->args([tagged_iterator('beffroi.oidc.client_inventory')]);
     $services->alias(ClientInventoryInterface::class, ClientInventory::class);
     $services->alias(ClientStoreInterface::class, DoctrineClientRepository::class);
-    $services->alias(RenewedRegistrationStoreInterface::class, DoctrineClientRepository::class);
+    $services->alias(RenewedRegistrationStoreInterface::class, ClientStoreInterface::class);
     $services->set(ClientIdentifierDrawer::class);
     $services->set(ConfigurationClientRegistrationPolicy::class);
     $services->alias(ClientRegistrationPolicyInterface::class, ConfigurationClientRegistrationPolicy::class);

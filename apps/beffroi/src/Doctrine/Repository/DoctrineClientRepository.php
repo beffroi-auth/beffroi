@@ -19,7 +19,6 @@ use Beffroi\Oidc\Domain\Client\InventoriedClient;
 use Beffroi\Oidc\Domain\Client\Registration\ClientRetention;
 use Beffroi\Oidc\Port\ClientInventoryInterface;
 use Beffroi\Oidc\Port\ClientSourceInterface;
-use Beffroi\Oidc\Port\ClientStoreInterface;
 use Beffroi\Oidc\Port\RenewedRegistrationStoreInterface;
 use Beffroi\Oidc\Exception\UnreadableClientMetadataException;
 use Beffroi\Oidc\Port\UnusedClientsInterface;
@@ -34,7 +33,6 @@ use function sprintf;
 final readonly class DoctrineClientRepository extends DoctrineRepository implements
     ClientInventoryInterface,
     ClientSourceInterface,
-    ClientStoreInterface,
     RenewedRegistrationStoreInterface,
     UnusedClientsInterface
 {
@@ -95,22 +93,23 @@ final readonly class DoctrineClientRepository extends DoctrineRepository impleme
      * record by the flush that closes the transaction. A record that lost leaves the unit of work first, so that neither
      * that flush nor a later one writes it.
      */
-    public function saveRenewed(ClientRecord $record, string $presentedDigest): bool
+    public function saveRenewed(ClientRecord $record, string $presentedDigest, string $renewedDigest): bool
     {
-        return $this->manager()->wrapInTransaction(static function (EntityManagerInterface $manager) use ($record, $presentedDigest): bool {
+        return $this->manager()->wrapInTransaction(static function (EntityManagerInterface $manager) use ($record, $presentedDigest, $renewedDigest): bool {
             $metadata = $manager->getClassMetadata(ClientRecord::class);
-            $digest = $metadata->getColumnName('registrationAccessTokenDigest');
+            $platform = $manager->getConnection()->getDatabasePlatform();
+            $digest = $platform->quoteSingleIdentifier($metadata->getColumnName('registrationAccessTokenDigest'));
             $renewed =
                 $manager->getConnection()->executeStatement(
                     sprintf(
                         'UPDATE %s SET %s = :renewed WHERE %s = :id AND %s = :presented',
-                        $metadata->getTableName(),
+                        $platform->quoteSingleIdentifier($metadata->getTableName()),
                         $digest,
-                        $metadata->getColumnName('id'),
+                        $platform->quoteSingleIdentifier($metadata->getColumnName('id')),
                         $digest,
                     ),
                     [
-                        'renewed' => $record->registrationAccessTokenDigest,
+                        'renewed' => $renewedDigest,
                         'id' => $record->id,
                         'presented' => $presentedDigest,
                     ],
@@ -121,6 +120,7 @@ final readonly class DoctrineClientRepository extends DoctrineRepository impleme
                     ],
                 ) === 1;
             if ($renewed) {
+                $record->renewRegistrationAccessToken($renewedDigest);
                 $manager->persist($record);
             } else {
                 $manager->detach($record);

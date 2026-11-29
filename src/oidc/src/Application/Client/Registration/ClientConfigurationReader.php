@@ -30,14 +30,11 @@ final readonly class ClientConfigurationReader
      */
     public function read(Tenant $tenant, string $clientId, #[SensitiveParameter] ?string $authorizationHeader): ClientInformationResponse
     {
-        $record = $this->access->granted($tenant, $clientId, $authorizationHeader);
-        $token = $this->renewal?->renew($record);
+        $granted = $this->access->grantedConfiguration($tenant, $clientId, $authorizationHeader);
+        $endpoint = $this->endpoints->clientConfigurationFor($tenant, $granted->record->clientId);
+        // Last: once the token is renewed, nothing but the answer that carries it may fail.
+        $token = $this->renewal?->renew($granted->record, $granted->presentedDigest);
 
-        return new ClientInformationResponse(
-            ClientInformationResponse::INFORMED,
-            $record,
-            $this->endpoints->clientConfigurationFor($tenant, $record->clientId),
-            registrationAccessToken: $token,
-        );
+        return new ClientInformationResponse(ClientInformationResponse::INFORMED, $granted->record, $endpoint, registrationAccessToken: $token);
     }
 }
