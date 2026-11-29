@@ -86,6 +86,31 @@ final class ClientConfigurationReplacementTest extends TestCase
     }
 
     /**
+     * RFC 7591 §2, RFC 7592 §2.2
+     */
+    #[Test]
+    public function aMemberThisProviderDoesNotUnderstandIsLeftOutOfTheReplacement(): void
+    {
+        // Given
+        $this->register();
+
+        // When
+        $this->replace([
+            'client_id' => self::CLIENT_ID,
+            'redirect_uris' => ['https://rp.example/cb'],
+            'a_member_of_a_later_specification' => 'anything',
+        ]);
+
+        // Then
+        static::assertSame(
+            [
+                'redirect_uris' => ['https://rp.example/cb'],
+            ],
+            $this->clients->findRecord($this->tenant, self::CLIENT_ID)?->metadata,
+        );
+    }
+
+    /**
      * RFC 7592 §2.3
      */
     #[Test]

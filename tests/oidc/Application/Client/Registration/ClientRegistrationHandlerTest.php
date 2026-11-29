@@ -208,6 +208,46 @@ final class ClientRegistrationHandlerTest extends TestCase
         static::assertSame($members, $this->store->records[0]->metadata);
     }
 
+    /**
+     * RFC 7591 §2, §3.2.1
+     */
+    #[Test]
+    public function aClientIsNotAnsweredAMemberThisProviderDoesNotUnderstand(): void
+    {
+        // Given
+        $this->issue();
+
+        // When
+        $response = $this->handle(self::request([
+            'redirect_uris' => ['https://rp.example/cb'],
+            'a_member_of_a_later_specification' => 'anything',
+        ]));
+
+        // Then
+        static::assertArrayNotHasKey('a_member_of_a_later_specification', $response->parameters());
+    }
+
+    /**
+     * Decision 0043
+     */
+    #[Test]
+    public function aMemberOfTheProviderIsStillRefusedFromTheClient(): void
+    {
+        // Given
+        $this->issue();
+
+        // Then
+        $this->expectException(InvalidClientMetadataException::class);
+        $this->expectExceptionMessageIs('The member "resources" is not one a client registers: it is written by whoever declares a client, by the registration policy of the tenant or by the initial access token the tenant issued, and never asked for (decisions 0009 and 0043).');
+
+        // When
+        $this->handle(self::request([
+            'redirect_uris' => ['https://rp.example/cb'],
+            'resources' => ['https://invoices.example'],
+            'a_member_of_a_later_specification' => 'anything',
+        ]));
+    }
+
     #[Test]
     public function aRequestThatAuthorisesNothingRegistersNothing(): void
     {

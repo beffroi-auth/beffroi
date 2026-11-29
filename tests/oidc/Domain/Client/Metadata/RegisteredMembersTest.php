@@ -16,6 +16,30 @@ use function sprintf;
  */
 final class RegisteredMembersTest extends TestCase
 {
+    /**
+     * RFC 7591 §2
+     */
+    #[Test]
+    public function withoutAMemberItCarriesTheOthers(): void
+    {
+        // Given
+        $members = new RegisteredMembers([
+            'redirect_uris' => ['https://rp.example/cb'],
+            'a_member_of_a_later_specification' => 'anything',
+        ]);
+
+        // When
+        $understood = $members->without(['a_member_of_a_later_specification']);
+
+        // Then
+        static::assertSame(
+            [
+                'redirect_uris' => ['https://rp.example/cb'],
+            ],
+            $understood->members(),
+        );
+    }
+
     #[Test]
     #[DataProvider('provideMembersOfTheDeployment')]
     public function aClientDoesNotRegisterAMemberOfTheDeployment(string $member, mixed $value): void

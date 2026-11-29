@@ -297,6 +297,23 @@ final class ClientMetadataReaderTest extends TestCase
         }
     }
 
+    #[Test]
+    public function aDeclarationWithAMemberNobodyReadsIsRefused(): void
+    {
+        // Given
+        $metadata = self::declared([
+            'redirect_uris' => ['https://rp.example/cb'],
+            'a_member_of_a_later_specification' => 'anything',
+        ]);
+
+        // Then
+        $this->expectException(InvalidClientMetadataException::class);
+        $this->expectExceptionMessageIs('The client "oidc-demo" has unknown keys: a_member_of_a_later_specification.');
+
+        // When
+        Registrations::reader()->read('oidc-demo', $metadata, true);
+    }
+
     /**
      * RFC 9101 §10.5, decision 0012
      */
@@ -316,6 +333,25 @@ final class ClientMetadataReaderTest extends TestCase
 
         // When
         Registrations::reader()->read('drawn', $metadata, true);
+    }
+
+    /**
+     * RFC 7591 §2
+     */
+    #[Test]
+    public function itNamesTheMembersItDoesNotUnderstand(): void
+    {
+        // Given
+        $metadata = self::registered([
+            'redirect_uris' => ['https://rp.example/cb'],
+            'a_member_of_a_later_specification' => 'anything',
+        ]);
+
+        // When
+        $unknown = Registrations::reader()->unknownIn($metadata);
+
+        // Then
+        static::assertSame(['a_member_of_a_later_specification'], $unknown);
     }
 
     /**
@@ -360,15 +396,6 @@ final class ClientMetadataReaderTest extends TestCase
             InvalidClientMetadataException::class,
             'dpop_bound_access_tokens',
             'must be a boolean',
-        ];
-        yield 'a member nobody reads' => [
-            [
-                'redirect_uris' => ['https://rp.example/cb'],
-                'application_type' => 'web',
-            ],
-            InvalidClientMetadataException::class,
-            null,
-            'has unknown keys: application_type',
         ];
         yield 'a redirect URI with a fragment (oidcc-registration-regfrag)' => [
             [

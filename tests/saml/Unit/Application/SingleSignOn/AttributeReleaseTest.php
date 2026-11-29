@@ -14,7 +14,7 @@ use Beffroi\Saml\Domain\ServiceProvider\ServiceProvider;
 use Beffroi\Saml\Domain\SingleSignOn\AttributeValue;
 use Beffroi\Saml\Domain\SingleSignOn\ReleasedAttribute;
 use Beffroi\Saml\Tests\Fixture\FixedClaims;
-use Beffroi\Saml\Tests\Fixture\RecordingLogger;
+use Beffroi\Core\Tests\Fixture\RecordingLogger;
 use Beffroi\Saml\Tests\Fixture\ServiceProviderDocuments;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
