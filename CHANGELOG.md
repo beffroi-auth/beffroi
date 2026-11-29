@@ -35,18 +35,20 @@ All notable changes to this project are documented in this file, in reverse chro
   response may be sent there.
 - `beffroi/oidc`: a registration, and the replacement of one, read `application_type` and
   `token_endpoint_auth_signing_alg` (OIDC Registration section 2), and answer them when the client sent them.
-  - A client that names no application type is a web application. A native one is sent back only in plain HTTP to the
-    loopback interface: a confidential native client to `localhost`, `127.0.0.1` or `[::1]`, a public one to the two
-    IP literals alone (RFC 8252 section 8.3). Any other redirect URI of a native client is refused with
-    `invalid_redirect_uri`.
+  - A client that names no application type is a web application, held to the rules of every redirect URI. A native
+    one is sent back to a URI of a private-use scheme (RFC 8252 section 7.1), or in plain HTTP to the loopback
+    interface: a confidential native client to `localhost`, `127.0.0.1` or `[::1]`, a public one to the two IP
+    literals alone (RFC 8252 section 8.3). Any other redirect URI of a native client, one in HTTPS included, is refused
+    with `invalid_redirect_uri`.
   - The algorithm is one that `token_endpoint_auth_signing_alg_values_supported` announces, never `none`. A client
     that authenticates with an assertion registers one its method verifies, `HS256` for `client_secret_jwt` and an
     asymmetric one for `private_key_jwt`, and an inline `jwks` holds a key that verifies under it; an assertion signed
     with another algorithm is refused wherever the client authenticates, before its `jti` is spent. A client that
     authenticates otherwise keeps the algorithm, without effect until it registers a method that signs.
 - `beffroi/oidc`: the namespace `Beffroi\Oidc\Domain\Client\ApplicationType`, with `ApplicationTypeInterface`,
-  `WebApplication`, `NativeApplication` and `ApplicationTypes`; `RedirectUri::isLoopbackOrLocalhost()`,
-  `ClientJwks::verifiesUnder()`, and `AssertionAlgorithmNames`, which `AnnouncedAlgorithms::assertionSigning()` reads.
+  `WebApplication`, `NativeApplication` and `ApplicationTypes`; `RedirectUri::isOfAPrivateUseScheme()` and
+  `RedirectUri::isLoopbackOrLocalhost()`, `ClientJwks::verifiesUnder()`, and `AssertionAlgorithmNames`, which
+  `AnnouncedAlgorithms::assertionSigning()` reads.
   `ClientRegistration` takes `$applicationType` and `$assertionSigningAlgorithm` as its last, optional arguments,
   after the format of the introspection responses.
 
