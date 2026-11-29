@@ -115,7 +115,7 @@ final readonly class RegistrationUnderThePolicy
         if ($ignored !== []) {
             $this->logger->notice('The client "{client_id}" sent members this provider does not understand, left out of its registration (RFC 7591 section 2): {members}', [
                 'client_id' => $clientId,
-                'members' => implode(', ', $ignored),
+                'members' => implode(', ', array_map(static fn (string $member): string => '"' . $member . '"', $ignored)),
             ]);
         }
 
