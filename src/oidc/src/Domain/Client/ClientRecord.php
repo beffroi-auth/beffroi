@@ -101,6 +101,7 @@ final class ClientRecord implements ClassifiedFieldsInterface
         return new ClientMetadata([
             ...($grants === null ? [] : [$grants]),
             new AssignedMembers($assigned),
+            ...$this->attestation(),
             new RegisteredMembers($this->metadata),
             new SpecifiedDefaults(),
         ]);
