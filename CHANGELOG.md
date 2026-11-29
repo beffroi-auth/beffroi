@@ -20,7 +20,7 @@ All notable changes to this project are documented in this file, in reverse chro
   first algorithm the tenant holds one for. A client that registered an encryption is answered a JWT signed then
   encrypted to one of its keys, a nested JWT, whatever its `Accept` header asks; a client that registered only an
   algorithm is answered a JWT when it asks for one (section 4). The doctor checks the algorithm a confidential client
-  names for them. A client declared in the configuration takes the defaults.
+  names for them.
 - `beffroi/oidc`, `beffroi/beffroi`: a client registers a redirect URI and a post-logout redirect URI of a private-use
   scheme, which RFC 8252 section 7 has the provider offer a native application, such as
   `com.example.app:/oauth2redirect/example-provider`: a scheme other than `http` and `https` whose name holds a period,
@@ -60,8 +60,7 @@ All notable changes to this project are documented in this file, in reverse chro
   says the person signs in again, before the approval goes through. Both take the `default_acr_values` of their client
   when they name no class, the device flow, which carries none, always, and ask a step-up for them on the page that
   approves, as a backchannel request asks one for its `acr_values`. `require_auth_time` needs nothing more: every ID
-  token carries `auth_time`. A client declared in the configuration cannot set the three members, which no node of the
-  configuration carries.
+  token carries `auth_time`.
 - `beffroi/oidc`: a registration reads `request_object_encryption_alg` and `request_object_encryption_enc` (OpenID
   Connect Registration 1.0 section 2), the `alg` among the key encryption algorithms and the `enc` among the content
   encryption ones the provider announces for request objects, an `enc` refused without its `alg` and an `alg` alone
@@ -100,6 +99,12 @@ All notable changes to this project are documented in this file, in reverse chro
   in each language as its last, optional argument: an approval queued by 0.1.0 reads back naming the client without a
   tag, and one queued by 0.1.1 does not read back under 0.1.0, so a rollback drains the lane `async_notifications`
   first. A declared client takes no tagged member.
+- `beffroi/beffroi`: a client declared in the configuration sets every member a registration reads, under the same
+  name and of the same type: `application_type`, `token_endpoint_auth_signing_alg`, `default_max_age`,
+  `default_acr_values`, `require_auth_time`, `request_object_encryption_alg`, `request_object_encryption_enc`,
+  `introspection_signed_response_alg`, `introspection_encrypted_response_alg`, `introspection_encrypted_response_enc`,
+  `backchannel_authentication_request_signing_alg` and `backchannel_user_code_parameter`. Each is read by the reader
+  of a registration, so a wrong value stops the start; a name tagged with a language (`client_name#fr`) is no node.
 
 ### Changed
 
