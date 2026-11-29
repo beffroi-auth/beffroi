@@ -414,6 +414,69 @@ final class ClientRegistrationHandlerTest extends TestCase
     }
 
     /**
+     * RFC 7591 §3.2.1
+     */
+    #[Test]
+    public function aClientRegisteredOnAStatementIsAnsweredItUnmodified(): void
+    {
+        // Given
+        $policies = self::createStub(ClientRegistrationPolicyInterface::class);
+        $policies->method('policyFor')->willReturn(Policies::attested([SoftwareStatements::authority()]));
+        $statement = SoftwareStatements::statement((string) $this->tenant->issuer, Fixtures::now());
+
+        // When
+        $response = $this->handle(new RegistrationRequest([
+            'redirect_uris' => ['https://rp.example/cb'],
+            'software_statement' => $statement,
+        ]), $policies);
+
+        // Then
+        static::assertSame($statement, $response->parameters()['software_statement'] ?? null);
+    }
+
+    /**
+     * RFC 7591 §3.2.1
+     */
+    #[Test]
+    public function aClientIsAnsweredTheStatementVerifiedAndNotOneItCarries(): void
+    {
+        // Given
+        $policies = self::createStub(ClientRegistrationPolicyInterface::class);
+        $policies->method('policyFor')->willReturn(Policies::attested([SoftwareStatements::authority()]));
+        $statement = SoftwareStatements::statement((string) $this->tenant->issuer, Fixtures::now(), [
+            'software_statement' => 'a-statement-the-statement-carries',
+        ]);
+
+        // When
+        $response = $this->handle(new RegistrationRequest([
+            'redirect_uris' => ['https://rp.example/cb'],
+            'software_statement' => $statement,
+        ]), $policies);
+
+        // Then
+        static::assertSame($statement, $response->parameters()['software_statement'] ?? null);
+    }
+
+    /**
+     * RFC 7591 §3.1.1
+     */
+    #[Test]
+    public function aTenantWhoseModeReadsNoStatementAnswersNone(): void
+    {
+        // Given
+        $this->issue();
+
+        // When
+        $response = $this->handle(self::request([
+            'redirect_uris' => ['https://rp.example/cb'],
+            'software_statement' => 'a-statement-nobody-verified',
+        ]));
+
+        // Then
+        static::assertArrayNotHasKey('software_statement', $response->parameters());
+    }
+
+    /**
      * RFC 7591 §3.1.1, RFC 7592 §2.2
      */
     #[Test]

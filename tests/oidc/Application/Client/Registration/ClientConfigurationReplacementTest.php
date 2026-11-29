@@ -51,6 +51,8 @@ final class ClientConfigurationReplacementTest extends TestCase
 
     private const string SIGNED_NAME = 'Invoice reader, attested';
 
+    private const string STATEMENT = 'the-statement-the-registration-was-read-with';
+
     private Tenant $tenant;
 
     private InMemoryClientStore $clients;
@@ -529,6 +531,97 @@ final class ClientConfigurationReplacementTest extends TestCase
         ]];
 
         yield 'no name at all' => [[]];
+    }
+
+    /**
+     * RFC 7591 §3.2.1, RFC 7592 §2.2
+     *
+     * @param array<string, mixed> $carried
+     */
+    #[Test]
+    #[DataProvider('provideWhatAReplacementCarriesOfTheStatement')]
+    public function aReplacementKeepsTheStatementTheRegistrationWasReadWith(array $carried): void
+    {
+        // Given
+        $this->register(
+            [
+                'redirect_uris' => ['https://rp.example/cb'],
+                'client_name' => self::SIGNED_NAME,
+                'software_statement' => self::STATEMENT,
+            ],
+            attested: [
+                'client_name' => self::SIGNED_NAME,
+            ],
+        );
+
+        // When
+        $response = $this->replace([
+            'client_id' => self::CLIENT_ID,
+            'redirect_uris' => ['https://rp.example/cb'],
+            ...$carried,
+        ]);
+
+        // Then
+        static::assertSame(self::STATEMENT, $response->parameters()['software_statement'] ?? null);
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>}>
+     */
+    public static function provideWhatAReplacementCarriesOfTheStatement(): iterable
+    {
+        yield 'the same statement' => [[
+            'software_statement' => self::STATEMENT,
+        ]];
+
+        yield 'another statement' => [[
+            'software_statement' => 'another-statement',
+        ]];
+
+        yield 'no statement at all' => [[]];
+    }
+
+    /**
+     * RFC 7591 §3.1.1, RFC 7592 §2.2
+     */
+    #[Test]
+    public function aReplacementDropsAnUnverifiedStatementOnlyTheFirstReleaseKept(): void
+    {
+        // Given
+        $this->register([
+            'redirect_uris' => ['https://rp.example/cb'],
+            'software_statement' => 'a-statement-nobody-verified',
+        ]);
+
+        // When
+        $response = $this->replace([
+            'client_id' => self::CLIENT_ID,
+            'redirect_uris' => ['https://rp.example/cb'],
+            'software_statement' => 'a-statement-nobody-verified',
+        ]);
+
+        // Then
+        static::assertArrayNotHasKey('software_statement', $response->parameters());
+    }
+
+    /**
+     * RFC 7591 §3.1.1, RFC 7592 §2.2
+     */
+    #[Test]
+    public function aReplacementOfAClientNoStatementAttestedKeepsNoStatement(): void
+    {
+        // Given
+        $this->register();
+
+        // When
+        $response = $this->replace([
+            'client_id' => self::CLIENT_ID,
+            'redirect_uris' => ['https://rp.example/cb'],
+            'software_statement' => 'a-statement-nobody-verified',
+        ]);
+
+        // Then
+        static::assertArrayNotHasKey('software_statement', $response->parameters());
     }
 
     /**

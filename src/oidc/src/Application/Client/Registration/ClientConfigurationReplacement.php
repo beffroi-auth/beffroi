@@ -80,6 +80,7 @@ final readonly class ClientConfigurationReplacement
             $record->secret,
             $record->grants(),
             $record->administration,
+            self::statementOf($record),
         );
         $record->replaceWith($kept->metadata, $kept->assigned, $kept->secret);
         $endpoint = $this->endpoints->clientConfigurationFor($tenant, $record->clientId);
@@ -159,6 +160,18 @@ final readonly class ClientConfigurationReplacement
                 ),
             );
         }
+    }
+
+    /**
+     * RFC 7591 §3.2.1, RFC 7592 §2.2
+     *
+     * The statement the registration was read with, whatever the replacement carries in its place.
+     */
+    private static function statementOf(ClientRecord $record): ?string
+    {
+        $statement = $record->metadata[SoftwareStatementAuthorization::MEMBER] ?? null;
+
+        return $record->attested !== null && is_string($statement) ? $statement : null;
     }
 
     /**

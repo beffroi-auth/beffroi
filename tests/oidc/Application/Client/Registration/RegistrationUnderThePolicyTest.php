@@ -10,6 +10,7 @@ use Beffroi\Core\Tests\Fixture\RecordingLogger;
 use Beffroi\Oidc\Application\Client\Registration\KeptRegistration;
 use Beffroi\Oidc\Domain\Client\ClientSecretInterface;
 use Beffroi\Oidc\Domain\Client\Metadata\AttestedMembers;
+use Beffroi\Oidc\Domain\Client\Metadata\DeclaredMembers;
 use Beffroi\Oidc\Domain\Client\Metadata\ClientMetadataSourceInterface;
 use Beffroi\Oidc\Domain\Client\Metadata\GrantedMembers;
 use Beffroi\Oidc\Domain\Client\Registration\ClientRegistrationPolicy;
@@ -300,6 +301,221 @@ final class RegistrationUnderThePolicyTest extends TestCase
                 'redirect_uris' => [self::REDIRECT_URI],
             ],
             logger: $logger,
+        );
+
+        // Then
+        static::assertSame([], $logger->records);
+    }
+
+    /**
+     * RFC 7591 §3.1.1
+     */
+    #[Test]
+    public function aStatementNoModeReadIsNotKept(): void
+    {
+        // When
+        $kept = $this->read([
+            'redirect_uris' => [self::REDIRECT_URI],
+            'software_statement' => 'a-statement-nobody-verified',
+        ]);
+
+        // Then
+        static::assertSame(
+            [
+                'redirect_uris' => [self::REDIRECT_URI],
+            ],
+            $kept->metadata,
+        );
+    }
+
+    /**
+     * RFC 7591 §3.2.1
+     */
+    #[Test]
+    public function theStatementAModeReadWinsOverAnotherTheRequestCarries(): void
+    {
+        // When
+        $kept = $this->read(
+            [
+                'redirect_uris' => [self::REDIRECT_URI],
+                'software_statement' => 'another-statement',
+            ],
+            inFront: [
+                new AttestedMembers([
+                    'client_name' => 'Invoice reader, attested',
+                ]),
+            ],
+            statement: 'the-statement-the-mode-read',
+        );
+
+        // Then
+        static::assertSame('the-statement-the-mode-read', $kept->metadata['software_statement'] ?? null);
+    }
+
+    /**
+     * RFC 7591 §3.2.1
+     */
+    #[Test]
+    public function theStatementAModeReadWinsOverOneASourceInFrontCarries(): void
+    {
+        // When
+        $kept = $this->read(
+            [
+                'redirect_uris' => [self::REDIRECT_URI],
+            ],
+            inFront: [
+                new DeclaredMembers([
+                    'software_statement' => 'a-statement-a-source-carries',
+                ]),
+            ],
+            statement: 'the-statement-the-mode-read',
+        );
+
+        // Then
+        static::assertSame('the-statement-the-mode-read', $kept->metadata['software_statement'] ?? null);
+    }
+
+    /**
+     * RFC 7591 §3.1.1
+     */
+    #[Test]
+    public function aStatementNobodyReadIsNamedInTheLog(): void
+    {
+        // Given
+        $logger = new RecordingLogger();
+
+        // When
+        $this->read(
+            [
+                'redirect_uris' => [self::REDIRECT_URI],
+                'software_statement' => 'a-statement-nobody-verified',
+            ],
+            logger: $logger,
+        );
+
+        // Then
+        static::assertSame(
+            [
+                [
+                    'level' => LogLevel::NOTICE,
+                    'message' => 'The client "{client_id}" sent a software_statement nobody read, left out of its registration (RFC 7591 section 3.1.1).',
+                    'context' => [
+                        'client_id' => 'drawn-identifier',
+                    ],
+                ],
+            ],
+            $logger->records,
+        );
+    }
+
+    /**
+     * RFC 7591 §3.1.1
+     */
+    #[Test]
+    #[DataProvider('provideStatementsNobodyRead')]
+    public function aStatementNobodyReadIsNamedInTheLogWhateverItCarries(mixed $carried, ?string $read): void
+    {
+        // Given
+        $logger = new RecordingLogger();
+
+        // When
+        $this->read(
+            [
+                'redirect_uris' => [self::REDIRECT_URI],
+                'software_statement' => $carried,
+            ],
+            logger: $logger,
+            statement: $read,
+        );
+
+        // Then
+        static::assertSame(
+            ['The client "{client_id}" sent a software_statement nobody read, left out of its registration (RFC 7591 section 3.1.1).'],
+            array_map(static fn (array $record): string => $record['message'], $logger->records),
+        );
+    }
+
+    /**
+     * @return iterable<string, array{mixed, string|null}>
+     */
+    public static function provideStatementsNobodyRead(): iterable
+    {
+        yield 'an empty string' => ['', null];
+        yield 'false' => [false, null];
+        yield 'true beside the statement read' => [true, 'the-statement-the-mode-read'];
+        yield 'another statement beside the one read' => ['another-statement', 'the-statement-the-mode-read'];
+    }
+
+    /**
+     * RFC 7591 §3.2.1, RFC 7592 §2.2
+     */
+    #[Test]
+    public function aRequestThatCarriesNoStatementBesideTheOneReadLogsNothing(): void
+    {
+        // Given
+        $logger = new RecordingLogger();
+
+        // When
+        $this->read(
+            [
+                'redirect_uris' => [self::REDIRECT_URI],
+            ],
+            logger: $logger,
+            statement: 'the-statement-the-mode-read',
+        );
+
+        // Then
+        static::assertSame([], $logger->records);
+    }
+
+    /**
+     * RFC 7591 §3.1.1, §3.2.2
+     */
+    #[Test]
+    public function aRefusedRegistrationLogsNothingOfTheStatementNobodyRead(): void
+    {
+        // Given
+        $logger = new RecordingLogger();
+
+        // When
+        try {
+            $this->read(
+                [
+                    'redirect_uris' => [self::REDIRECT_URI],
+                    'scope' => 'openid a-scope-the-tenant-does-not-offer',
+                    'software_statement' => 'a-statement-nobody-verified',
+                ],
+                logger: $logger,
+            );
+        } catch (InvalidClientMetadataException) {
+        }
+
+        // Then
+        static::assertSame([], $logger->records);
+    }
+
+    /**
+     * RFC 7591 §3.2.1
+     */
+    #[Test]
+    public function theStatementAModeReadIsNotNamedInTheLog(): void
+    {
+        // Given
+        $logger = new RecordingLogger();
+
+        // When
+        $this->read(
+            [
+                'redirect_uris' => [self::REDIRECT_URI],
+                'software_statement' => 'the-statement-the-mode-read',
+            ],
+            inFront: [
+                new AttestedMembers([
+                    'client_name' => 'Invoice reader, attested',
+                ]),
+            ],
+            logger: $logger,
+            statement: 'the-statement-the-mode-read',
         );
 
         // Then
@@ -733,11 +949,12 @@ final class RegistrationUnderThePolicyTest extends TestCase
         array $inFront = [],
         ?GrantedMembers $granted = null,
         ?LoggerInterface $logger = null,
+        ?string $statement = null,
     ): KeptRegistration {
         return Registrations::underThePolicy(
             Registrations::reader(grants: $grants, subjects: Subjects::bothKinds()),
             documents: $documents,
             logger: $logger,
-        )->read(Fixtures::tenant(), 'drawn-identifier', $inFront, $members, $policy, $held, $granted);
+        )->read(Fixtures::tenant(), 'drawn-identifier', $inFront, $members, $policy, $held, $granted, statement: $statement);
     }
 }

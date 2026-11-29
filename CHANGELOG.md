@@ -155,6 +155,9 @@ All notable changes to this project are documented in this file, in reverse chro
   deployment that replaces that store replaces it with one that renews. `ClientConfigurationAccess::grantedConfiguration()`
   answers the client with the digest of the token presented. `InMemoryClientStore` keeps a copy of each record it is
   handed and hands out copies, as a database keeps rows: a record changed and never saved changes nothing it stores.
+- `beffroi/oidc`: `AuthorizedRegistration` takes the statement the mode read as its last, optional argument
+  (`$statement`), and `RegistrationUnderThePolicy::read()` the statement the registration was read with as its last,
+  optional argument. A mode of another package that answers none has no statement kept.
 
 ### Deprecated
 
@@ -233,6 +236,17 @@ All notable changes to this project are documented in this file, in reverse chro
   way, a client that stops before reading it, or an HTTP client that retries the request, has lost its registration
   access token: its configuration endpoint refuses it from then on. `HEAD` on that endpoint is answered `405`, since it
   would renew the token and answer no body to carry it.
+- `beffroi/oidc`: a `software_statement` is kept and answered only as the one the registration was read with (RFC 7591
+  sections 3.1.1 and 3.2.1). A tenant whose mode reads no statement ignores the one a client sends, where it kept and
+  answered it unverified, and the channel `registration` names it, never its value. A statement never attests a
+  `software_statement` of its own: what is answered is the statement verified. A replacement keeps the statement the
+  registration was read with, whatever the request carries in its place. A client registered under 0.1.0 keeps what
+  0.1.0 stored until its next replacement: registered by a mode that reads no statement, it is still answered the
+  statement it sent on a read, and loses it at that replacement; registered on a statement that a replacement under
+  0.1.0 overwrote or dropped, it keeps what that replacement left; registered on a statement that itself carried a
+  `software_statement`, it keeps the one carried, which 0.1.0 stored in place of the statement verified, when that
+  value is a string. A carried value that is no string, such as a number, is still answered on a read, and is dropped
+  at the next replacement, which the log mentions only when that replacement sends it back.
 
 ## 0.1.0 - 2026-11-26
 

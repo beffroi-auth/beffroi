@@ -79,6 +79,25 @@ final class SoftwareStatementAuthorizationTest extends TestCase
     }
 
     /**
+     * RFC 7591 §3.2.1
+     */
+    #[Test]
+    public function itAnswersTheStatementItRead(): void
+    {
+        // Given
+        $statement = SoftwareStatements::statement((string) $this->tenant->issuer, Fixtures::now());
+        $request = new RegistrationRequest([
+            'software_statement' => $statement,
+        ]);
+
+        // When
+        $authorized = $this->authorization->authorize($this->tenant, $request, Policies::attested([SoftwareStatements::authority()]));
+
+        // Then
+        static::assertSame($statement, $authorized->statement);
+    }
+
+    /**
      * Decision 0043
      */
     #[Test]
