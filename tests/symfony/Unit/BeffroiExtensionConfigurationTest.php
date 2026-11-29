@@ -238,6 +238,7 @@ final class BeffroiExtensionConfigurationTest extends TestCase
             Registrations::reader(),
         );
         static::assertEquals($fromModule, $fromTree);
+        static::assertNull($fromTree->registration->defaultMaxAge);
         static::assertSame(DeploymentDefaults::GRANT_TYPES, GrantNames::of($fromTree->registration->grantTypes));
         static::assertSame(['openid', 'profile', 'email'], $fromTree->registration->allowedScopes->values());
     }
@@ -385,6 +386,35 @@ final class BeffroiExtensionConfigurationTest extends TestCase
     }
 
     /**
+     * OIDC Registration §2
+     */
+    #[Test]
+    public function aDefaultMaxAgeWrittenAsNullIsNone(): void
+    {
+        // Given
+        $config = self::process(
+            self::MINIMAL
+            + [
+                'clients' => [
+                    'app' => [
+                        'redirect_uris' => ['https://app.test/cb'],
+                        'token_endpoint_auth_method' => 'none',
+                        'default_max_age' => null,
+                    ],
+                ],
+            ],
+        );
+        static::assertIsArray($config['clients']);
+        static::assertIsArray($config['clients']['app']);
+
+        // When
+        $definition = ClientDefinition::fromArray('app', self::stringKeyed($config['clients']['app']), Registrations::reader());
+
+        // Then
+        static::assertNull($definition->registration->defaultMaxAge);
+    }
+
+    /**
      * RFC 7591 §2, OIDC Registration §2, RFC 9701 §6, CIBA Core §4
      *
      * @param array<string, mixed> $members
@@ -418,7 +448,6 @@ final class BeffroiExtensionConfigurationTest extends TestCase
 
         yield 'an application type nobody defines' => [$browser + ['application_type' => 'desktop'], 'application_type'];
         yield 'an assertion algorithm nothing announces' => [$browser + ['token_endpoint_auth_signing_alg' => 'none'], 'token_endpoint_auth_signing_alg'];
-        yield 'a default max age below zero' => [$browser + ['default_max_age' => -1], 'default_max_age'];
         yield 'an empty default acr value' => [$browser + ['default_acr_values' => ['']], 'default_acr_values'];
         yield 'a request object encryption nothing opens' => [
             $browser
@@ -431,6 +460,20 @@ final class BeffroiExtensionConfigurationTest extends TestCase
         yield 'an introspection algorithm nothing signs with' => [
             $browser + ['introspection_signed_response_alg' => 'HS256'],
             'introspection_signed_response_alg',
+        ];
+        yield 'a request object content encryption without its key algorithm' => [
+            $browser + ['request_object_encryption_enc' => 'A256GCM'],
+            'request_object_encryption_alg',
+        ];
+        yield 'an introspection key algorithm without its content encryption' => [
+            $browser
+                + [
+                    'jwks' => [
+                        'keys' => [ClientEncryption::privateKey()->toPublic()->all()],
+                    ],
+                    'introspection_encrypted_response_alg' => 'ECDH-ES+A256KW',
+                ],
+            'introspection_encrypted_response_enc',
         ];
         yield 'a backchannel signing algorithm without a delivery mode' => [
             $browser + ['backchannel_authentication_request_signing_alg' => 'ES256'],
@@ -627,6 +670,17 @@ final class BeffroiExtensionConfigurationTest extends TestCase
                     ],
                 ],
             'Invalid type for path "beffroi.clients.app.default_max_age"',
+        ];
+        yield 'a default max age below zero' => [
+            self::MINIMAL
+                + [
+                    'clients' => [
+                        'app' => [
+                            'default_max_age' => -1,
+                        ],
+                    ],
+                ],
+            'The value -1 is too small for path "beffroi.clients.app.default_max_age"',
         ];
         yield 'an auth time requirement that is not a boolean' => [
             self::MINIMAL

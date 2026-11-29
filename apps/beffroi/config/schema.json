@@ -1841,8 +1841,9 @@
                                 },
                                 "default_max_age": {
                                     "$ref": "#/$defs/types/integer_null",
+                                    "minimum": 0,
                                     "default": null,
-                                    "description": "The age in seconds past which the person signs in again for this client when a request names no max_age (OIDC Registration §2), an approval of a device or of a backchannel request included, neither of which can name one. Left out, there is none."
+                                    "description": "The age in seconds past which the person signs in again for this client when a request names no max_age (OIDC Registration §2), an approval of a device or of a backchannel request included, neither of which can name one. Left out, or null, there is none."
                                 },
                                 "default_acr_values": {
                                     "$ref": "#/$defs/types/array_null",
@@ -1929,7 +1930,7 @@
                                 "introspection_signed_response_alg": {
                                     "$ref": "#/$defs/types/scalar",
                                     "default": null,
-                                    "description": "The JWS algorithm the JWT introspection responses of this client, as a resource server, are signed with (RFC 9701 §6), among those the tenant holds a key for. Left out, RS256 when the tenant holds a key for it, otherwise the first algorithm it holds."
+                                    "description": "The JWS algorithm the JWT introspection responses of this client, as a resource server, are signed with (RFC 9701 §6), among those the provider is wired with; beffroi:doctor reports one the tenant holds no key for, for a client that authenticates. Left out, RS256 when the tenant holds a key for it, otherwise the first algorithm it holds."
                                 },
                                 "introspection_encrypted_response_alg": {
                                     "$ref": "#/$defs/types/scalar",
