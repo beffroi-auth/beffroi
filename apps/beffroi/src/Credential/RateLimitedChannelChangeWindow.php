@@ -33,6 +33,12 @@ final readonly class RateLimitedChannelChangeWindow implements ChannelChangeWind
 
     public const string INTERVAL = '1 hour';
 
+    /**
+     * What a replaced value is hashed behind, so that the secret of the kernel keys nothing else here under the same
+     * input.
+     */
+    private const string HASHED_AS = 'beffroi channel change window|';
+
     private RateLimiterFactory $windows;
 
     /**
@@ -63,7 +69,10 @@ final readonly class RateLimitedChannelChangeWindow implements ChannelChangeWind
 
     public function toldToTheReplacedAt(User $user, ReplacedChannel $replaced, DateTimeImmutable $now): ?DateTimeImmutable
     {
-        return $this->counted(sprintf('%s|%s', self::channel($user, $replaced->claim), hash_hmac('sha256', $replaced->value, $this->secret)), $now);
+        return $this->counted(
+            sprintf('%s|%s', self::channel($user, $replaced->claim), hash_hmac('sha256', self::HASHED_AS . $replaced->value, $this->secret)),
+            $now,
+        );
     }
 
     /**

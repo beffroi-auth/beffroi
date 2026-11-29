@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests\Symfony\Unit\Credential;
 
+use function hash_hmac;
 use App\Credential\RateLimitedChannelChangeWindow;
+use App\Tests\Symfony\Fixture\RecordingLimiterStorage;
 use Beffroi\Core\Domain\Identity\EmailAddress;
 use Beffroi\Core\Domain\Identity\User;
 use Beffroi\Core\Domain\Notification\ReplacedChannel;
@@ -26,13 +28,15 @@ final class RateLimitedChannelChangeWindowTest extends TestCase
 {
     private const string ADDRESS = 'alice@acme.example';
 
+    private const string SECRET = 'the secret of the kernel';
+
     private RateLimitedChannelChangeWindow $window;
 
     private User $alice;
 
     protected function setUp(): void
     {
-        $this->window = new RateLimitedChannelChangeWindow(new InMemoryStorage(), new LockFactory(new InMemoryStore()), 'the secret of the kernel');
+        $this->window = new RateLimitedChannelChangeWindow(new InMemoryStorage(), new LockFactory(new InMemoryStore()), self::SECRET);
         $this->alice = Fixtures::user();
     }
 
@@ -168,11 +172,45 @@ final class RateLimitedChannelChangeWindowTest extends TestCase
         static::assertEquals(Fixtures::now(), $toldAt);
     }
 
+    /**
+     * Decision 0011: the store of the limiter is no column that seals; a window there names its key in its state.
+     */
+    #[Test]
+    public function theStoreHoldsNoReplacedValueInClear(): void
+    {
+        // Given
+        $store = new RecordingLimiterStorage();
+        $window = new RateLimitedChannelChangeWindow($store, new LockFactory(new InMemoryStore()), self::SECRET);
+
+        // When
+        $window->toldToTheReplacedAt($this->alice, self::replaced(self::ADDRESS), Fixtures::now());
+
+        // Then
+        static::assertStringNotContainsString(self::ADDRESS, $store->written());
+    }
+
+    /**
+     * Decision 0049: what the secret of the kernel keys here is keyed apart from what it keys elsewhere.
+     */
+    #[Test]
+    public function theStoreHoldsNoBareKeyedHashOfTheReplacedValue(): void
+    {
+        // Given
+        $store = new RecordingLimiterStorage();
+        $window = new RateLimitedChannelChangeWindow($store, new LockFactory(new InMemoryStore()), self::SECRET);
+
+        // When
+        $window->toldToTheReplacedAt($this->alice, self::replaced(self::ADDRESS), Fixtures::now());
+
+        // Then
+        static::assertStringNotContainsString(hash_hmac('sha256', self::ADDRESS, self::SECRET), $store->written());
+    }
+
     #[Test]
     public function aLockThatFailsIsAWindowThatCannotBeCounted(): void
     {
         // Given
-        $window = new RateLimitedChannelChangeWindow(new InMemoryStorage(), new LockFactory(self::failingStore()), 'the secret of the kernel');
+        $window = new RateLimitedChannelChangeWindow(new InMemoryStorage(), new LockFactory(self::failingStore()), self::SECRET);
 
         // Then
         $this->expectException(RuntimeException::class);

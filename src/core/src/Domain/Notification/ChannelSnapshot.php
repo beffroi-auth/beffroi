@@ -37,15 +37,15 @@ final readonly class ChannelSnapshot
 
     /**
      * A channel changes with its value, and with its verification taken away, the channel then reaching the person no
-     * more; a verification earned changes none. What it replaced is told only when it was verified, a channel nobody
-     * verified receiving nothing.
+     * more; a verification earned changes none, nor an address written otherwise for the same mailbox. What it replaced
+     * is told only when it was verified, a channel nobody verified receiving nothing.
      *
      * @return array<string, ReplacedChannel|null> by the claim of each channel the write changed, the address first
      */
     public function changedIn(User $user): array
     {
         $changed = [];
-        if ($this->email?->value !== $user->email?->value || $this->emailVerified && ! $user->emailVerified) {
+        if (! $this->holdsTheSameMailboxAs($user) || $this->emailVerified && ! $user->emailVerified) {
             $changed[self::EMAIL] = $this->emailVerified && $this->email !== null
                 ? ReplacedChannel::address($this->email, $this->mailEncryption)
                 : null;
@@ -57,5 +57,14 @@ final readonly class ChannelSnapshot
         }
 
         return $changed;
+    }
+
+    private function holdsTheSameMailboxAs(User $user): bool
+    {
+        if ($this->email === null || $user->email === null) {
+            return $this->email === $user->email;
+        }
+
+        return $this->email->isTheSameMailboxAs($user->email);
     }
 }

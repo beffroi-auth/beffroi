@@ -275,6 +275,22 @@ final class JustInTimeProvisioningTest extends TestCase
     }
 
     /**
+     * Decision 0049, RFC 5321 §2.4
+     */
+    #[Test]
+    public function aSignInThatWritesTheAddressWithOtherCapitalsTellsNothing(): void
+    {
+        // Given
+        $this->signIn();
+
+        // When
+        $this->signIn('Alice@Acme.example');
+
+        // Then
+        static::assertSame([[], []], [$this->notifier->told, $this->notifier->toldTheReplaced]);
+    }
+
+    /**
      * Decision 0049
      */
     #[Test]

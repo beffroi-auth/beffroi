@@ -160,6 +160,41 @@ final class ChannelSnapshotTest extends TestCase
     }
 
     /**
+     * Decision 0049, RFC 5321 §2.4: an upstream provider writing the address of the mailbox with other capitals.
+     */
+    #[Test]
+    public function anAddressWrittenOtherwiseForTheSameMailboxChangesNoChannel(): void
+    {
+        // Given
+        $this->alice->changeEmail(new EmailAddress(self::ADDRESS), true, Fixtures::now());
+        $before = ChannelSnapshot::of($this->alice);
+        $this->alice->changeEmail(new EmailAddress('Alice@Acme.example'), true, Fixtures::now());
+
+        // When
+        $changed = $before->changedIn($this->alice);
+
+        // Then
+        static::assertSame([], $changed);
+    }
+
+    /**
+     * Decision 0049
+     */
+    #[Test]
+    public function anAddressGivenWhereThereWasNoneIsAChange(): void
+    {
+        // Given
+        $before = ChannelSnapshot::of($this->alice);
+        $this->alice->changeEmail(new EmailAddress(self::ADDRESS), false, Fixtures::now());
+
+        // When
+        $changed = $before->changedIn($this->alice);
+
+        // Then
+        static::assertSame(['email' => null], $changed);
+    }
+
+    /**
      * Decision 0049
      */
     #[Test]
