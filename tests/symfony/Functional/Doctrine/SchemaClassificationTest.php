@@ -29,7 +29,7 @@ final class SchemaClassificationTest extends DatabaseTestCase
 {
     private const int TABLES = 43;
 
-    private const int COLUMNS = 426;
+    private const int COLUMNS = 429;
 
     #[Test]
     public function everyColumnOfEveryTableIsClassified(): void
