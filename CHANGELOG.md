@@ -190,6 +190,12 @@ All notable changes to this project are documented in this file, in reverse chro
 - `beffroi/oidc`: `AuthorizedRegistration` takes the statement the mode read as its last, optional argument
   (`$statement`), and `RegistrationUnderThePolicy::read()` the statement the registration was read with as its last,
   optional argument. A mode of another package that answers none has no statement kept.
+- `beffroi/core`, `beffroi/oidc`, `beffroi/beffroi`, `beffroi/tui`: the packages require `web-token/jwt-library`
+  `^4.3.0` and call its API that is not deprecated; what they sign, encrypt, verify and decrypt does not change. The
+  algorithms `Rs256`, `Ps256`, `Es256`, `EdDsa`, `RsaOaep256`, `EcdhEsA256Kw`, `Vapid`, `SamlSigning` and
+  `SamlEncryption`, `MetadataBlobVerifier` and `PgpSigningKeys` take a `JWKFactoryInterface` as their last, optional
+  argument, which the application wires. `EdDSA` stays the identifier the provider announces and its keys carry,
+  though the library deprecates it for `Ed25519` (RFC 9864): a signature under it raises that deprecation.
 
 ### Deprecated
 
