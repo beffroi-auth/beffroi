@@ -14,6 +14,7 @@ use function is_array;
 use function is_string;
 use Jose\Component\Core\AlgorithmManager;
 use Jose\Component\KeyManagement\JWKFactory;
+use Jose\Component\KeyManagement\JWKFactoryInterface;
 use Jose\Component\Signature\Algorithm\ES256;
 use Jose\Component\Signature\Algorithm\RS256;
 use Jose\Component\Signature\JWS;
@@ -46,6 +47,7 @@ final readonly class MetadataBlobVerifier
 
     public function __construct(
         private CertificateChainValidator $chains,
+        private JWKFactoryInterface $jwkFactory = new JWKFactory(),
     ) {
         $this->serializer = new WebauthnSerializerFactory(AttestationStatementSupportManager::create())->create();
         // RS256 is what the FIDO Alliance signs with, ES256 what a test service may use.
@@ -62,7 +64,7 @@ final readonly class MetadataBlobVerifier
         $jws = $this->parse($token);
         $chain = self::chain($jws);
         try {
-            $key = JWKFactory::createFromX5C($chain);
+            $key = $this->jwkFactory->fromX5C($chain);
             $holds = $this->verifier->verifyWithKey($jws, $key, 0);
         } catch (Throwable $exception) {
             throw new MetadataBlobRefusedException(sprintf('The signature of the blob cannot be checked: %s', $exception->getMessage()), previous: $exception);

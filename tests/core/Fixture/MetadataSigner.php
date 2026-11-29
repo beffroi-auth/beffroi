@@ -83,9 +83,8 @@ final readonly class MetadataSigner
     public function sign(string $payload, ?array $chain = null, array $header = []): string
     {
         $jws = new JWSBuilder(new AlgorithmManager([new ES256()]))
-            ->create()
             ->withPayload($payload)
-            ->addSignature(JWKFactory::createFromKey($this->signerKey->toPEM()->string()), [
+            ->addSignature(new JWKFactory()->fromKey($this->signerKey->toPEM()->string()), [
                 ...$header,
                 'alg' => 'ES256',
                 'x5c' => $chain ?? $this->chain(),

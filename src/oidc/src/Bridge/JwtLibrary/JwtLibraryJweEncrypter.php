@@ -50,12 +50,7 @@ final readonly class JwtLibraryJweEncrypter implements JweEncrypterInterface
         }
 
         try {
-            $jwe = $this->builder
-                ->create()
-                ->withPayload($payload)
-                ->withSharedProtectedHeader($header)
-                ->addRecipient(new JWK($recipient))
-                ->build();
+            $jwe = $this->builder->withPayload($payload)->withSharedProtectedHeader($header)->addRecipient(new JWK($recipient))->build();
 
             return $this->serializer->serialize($jwe, 0);
         } catch (Throwable $exception) {

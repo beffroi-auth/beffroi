@@ -8,6 +8,7 @@ use Beffroi\Core\Bridge\JwtLibrary\JoseSignatureAlgorithmInterface;
 use Beffroi\Core\Domain\Key\KeyUse;
 use Jose\Component\Core\JWK;
 use Jose\Component\KeyManagement\JWKFactory;
+use Jose\Component\KeyManagement\JWKFactoryInterface;
 use Jose\Component\Signature\Algorithm\ES256 as JoseEs256;
 use Jose\Component\Signature\Algorithm\SignatureAlgorithm as JoseAlgorithm;
 
@@ -17,6 +18,11 @@ use Jose\Component\Signature\Algorithm\SignatureAlgorithm as JoseAlgorithm;
 final readonly class Es256 implements JoseSignatureAlgorithmInterface
 {
     public const string CURVE = 'P-256';
+
+    public function __construct(
+        private JWKFactoryInterface $jwkFactory = new JWKFactory(),
+    ) {
+    }
 
     public function name(): string
     {
@@ -45,7 +51,7 @@ final readonly class Es256 implements JoseSignatureAlgorithmInterface
 
     public function generateKey(): JWK
     {
-        return JWKFactory::createECKey(self::CURVE, [
+        return $this->jwkFactory->ec(self::CURVE, [
             'alg' => $this->name(),
             'use' => $this->keyUse()->value,
         ]);

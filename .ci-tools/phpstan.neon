@@ -62,6 +62,16 @@ parameters:
 		-
 			identifier: interface.extendsDeprecatedInterface
 			path: %currentWorkingDirectory%/src/oidc/src/Domain/Event/ConcernsAClientInterface.php
+		# web-token/jwt-library 4.3 deprecates EdDSA for Ed25519 (RFC 9864), yet EdDSA is the "alg" the provider announces
+		# and its keys carry on 0.1.x, and the one the TUI accepts from it: issue beffroi-auth/beffroi#1510 moves both.
+		-
+			message: '#^Instantiation of deprecated class Jose\\Component\\Signature\\Algorithm\\EdDSA\:#'
+			identifier: new.deprecatedClass
+			path: %currentWorkingDirectory%/src/core/src/Bridge/JwtLibrary/Algorithm/EdDsa.php
+		-
+			message: '#^Instantiation of deprecated class Jose\\Component\\Signature\\Algorithm\\EdDSA\:#'
+			identifier: new.deprecatedClass
+			path: %currentWorkingDirectory%/apps/tui/src/Protocol/IdTokenValidator.php
 
 includes:
 	- %currentWorkingDirectory%/.ci-tools/phpstan-baseline.neon

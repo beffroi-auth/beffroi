@@ -79,14 +79,14 @@ final readonly class JwtLibraryJweDecrypter implements JweDecrypterInterface
         }
         $privateKey = new JWK($unsealed->privateJwk);
         try {
-            $opened = $this->decrypter->decryptUsingKey($jwe, $privateKey, 0);
+            $opened = $this->decrypter->decrypt($jwe, $privateKey, 0);
         } catch (Throwable $exception) {
             throw new InvalidJweException('The token cannot be opened as a JWE (RFC 7516 section 5.2).', 0, $exception);
         }
-        if (! $opened) {
+        if (! $opened->isDecrypted()) {
             throw new InvalidJweException('The payload does not open with the key the token names.');
         }
-        $payload = $jwe->getPayload();
+        $payload = $opened->getJwe()->getPayload();
         if ($payload === null) {
             throw new InvalidJweException('The token carries no payload.');
         }

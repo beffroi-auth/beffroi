@@ -20,7 +20,7 @@ All notable changes to this project are documented in this file, in reverse chro
   first algorithm the tenant holds one for. A client that registered an encryption is answered a JWT signed then
   encrypted to one of its keys, a nested JWT, whatever its `Accept` header asks; a client that registered only an
   algorithm is answered a JWT when it asks for one (section 4). The doctor checks the algorithm a confidential client
-  names for them. A client declared in the configuration takes the defaults.
+  names for them.
 - `beffroi/oidc`, `beffroi/beffroi`: a client registers a redirect URI and a post-logout redirect URI of a private-use
   scheme, which RFC 8252 section 7 has the provider offer a native application, such as
   `com.example.app:/oauth2redirect/example-provider`: a scheme other than `http` and `https` whose name holds a period,
@@ -60,8 +60,7 @@ All notable changes to this project are documented in this file, in reverse chro
   says the person signs in again, before the approval goes through. Both take the `default_acr_values` of their client
   when they name no class, the device flow, which carries none, always, and ask a step-up for them on the page that
   approves, as a backchannel request asks one for its `acr_values`. `require_auth_time` needs nothing more: every ID
-  token carries `auth_time`. A client declared in the configuration cannot set the three members, which no node of the
-  configuration carries.
+  token carries `auth_time`.
 - `beffroi/oidc`: a registration reads `request_object_encryption_alg` and `request_object_encryption_enc` (OpenID
   Connect Registration 1.0 section 2), the `alg` among the key encryption algorithms and the `enc` among the content
   encryption ones the provider announces for request objects, an `enc` refused without its `alg` and an `alg` alone
@@ -100,6 +99,15 @@ All notable changes to this project are documented in this file, in reverse chro
   in each language as its last, optional argument: an approval queued by 0.1.0 reads back naming the client without a
   tag, and one queued by 0.1.1 does not read back under 0.1.0, so a rollback drains the lane `async_notifications`
   first. A declared client takes no tagged member.
+- `beffroi/beffroi`: a client declared in the configuration sets every member a registration reads, under the same
+  name and of the same type: `application_type`, `token_endpoint_auth_signing_alg`, `default_max_age`,
+  `default_acr_values`, `require_auth_time`, `request_object_encryption_alg`, `request_object_encryption_enc`,
+  `introspection_signed_response_alg`, `introspection_encrypted_response_alg`, `introspection_encrypted_response_enc`,
+  `backchannel_authentication_request_signing_alg` and `backchannel_user_code_parameter`. Each is read by the reader
+  of a registration, so a value it refuses stops the start; an `introspection_signed_response_alg` the provider is
+  wired with but the tenant holds no key for starts all the same, and `beffroi:doctor` reports it for a client that
+  authenticates, the one that may introspect. `default_max_age` written as null is none, and below zero it stops the
+  start. A name tagged with a language (`client_name#fr`) is no node.
 
 ### Changed
 
@@ -145,7 +153,8 @@ All notable changes to this project are documented in this file, in reverse chro
   it was refused with `invalid_client_metadata` and no member. The rule, RFC 8252 section 8.3, does not change.
 - `beffroi/oidc`, `beffroi/beffroi`: a client registered under 0.1.1 with a member 0.1.0 does not read, such as
   `application_type` or `token_endpoint_auth_signing_alg`, is served as no client after a rollback to 0.1.0, whose
-  reader refuses a stored member it does not know.
+  reader refuses a stored member it does not know. A configuration that declares one of those members for a client
+  does not boot under 0.1.0, whose tree refuses a key it does not know.
 - `beffroi/oidc`: `ClientRegistration` takes `$defaultMaxAge` and `$defaultAcrValues` as optional arguments, after
   `$assertionSigningAlgorithm`.
   `DeviceApproval` takes an `ApprovalAuthenticationRequirement` as its last, optional argument, which the application
@@ -181,6 +190,12 @@ All notable changes to this project are documented in this file, in reverse chro
 - `beffroi/oidc`: `AuthorizedRegistration` takes the statement the mode read as its last, optional argument
   (`$statement`), and `RegistrationUnderThePolicy::read()` the statement the registration was read with as its last,
   optional argument. A mode of another package that answers none has no statement kept.
+- `beffroi/core`, `beffroi/oidc`, `beffroi/beffroi`, `beffroi/tui`: the packages require `web-token/jwt-library`
+  `^4.3.0` and call its API that is not deprecated; what they sign, encrypt, verify and decrypt does not change. The
+  algorithms `Rs256`, `Ps256`, `Es256`, `EdDsa`, `RsaOaep256`, `EcdhEsA256Kw`, `Vapid`, `SamlSigning` and
+  `SamlEncryption`, `MetadataBlobVerifier` and `PgpSigningKeys` take a `JWKFactoryInterface` as their last, optional
+  argument, which the application wires. `EdDSA` stays the identifier the provider announces and its keys carry,
+  though the library deprecates it for `Ed25519` (RFC 9864): a signature under it raises that deprecation.
 
 ### Deprecated
 

@@ -8,6 +8,7 @@ use Beffroi\Core\Bridge\JwtLibrary\JoseSignatureAlgorithmInterface;
 use Beffroi\Core\Domain\Key\KeyUse;
 use Jose\Component\Core\JWK;
 use Jose\Component\KeyManagement\JWKFactory;
+use Jose\Component\KeyManagement\JWKFactoryInterface;
 use Jose\Component\Signature\Algorithm\PS256 as JosePs256;
 use Jose\Component\Signature\Algorithm\SignatureAlgorithm as JoseAlgorithm;
 
@@ -18,6 +19,7 @@ final readonly class Ps256 implements JoseSignatureAlgorithmInterface
 {
     public function __construct(
         private RsaKeyBits $keyBits = new RsaKeyBits(),
+        private JWKFactoryInterface $jwkFactory = new JWKFactory(),
     ) {
     }
 
@@ -48,7 +50,7 @@ final readonly class Ps256 implements JoseSignatureAlgorithmInterface
 
     public function generateKey(): JWK
     {
-        return JWKFactory::createRSAKey($this->keyBits->value, [
+        return $this->jwkFactory->rsa($this->keyBits->value, [
             'alg' => $this->name(),
             'use' => $this->keyUse()->value,
         ]);

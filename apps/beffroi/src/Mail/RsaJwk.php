@@ -47,7 +47,7 @@ final readonly class RsaJwk
             throw new InvalidArgumentException('This is not a private key in PEM, or it is protected by a passphrase.');
         }
         try {
-            $members = JWKFactory::createFromKey($clear)->all();
+            $members = new JWKFactory()->fromKey($clear)->all();
         } catch (Throwable) {
             $members = [];
         }

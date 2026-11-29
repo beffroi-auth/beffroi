@@ -233,7 +233,9 @@ final class JarmResponseTest extends BrowserTestCase
         $this->browser->request('GET', '/jwks');
         $jws = new CompactSerializer()->unserialize($document);
         static::assertTrue(
-            new JWSVerifier(Algorithms::all()->manager())->verifyWithKeySet($jws, JWKSet::createFromKeyData(self::json($this->browser->getResponse())), 0),
+            new JWSVerifier(Algorithms::all()->manager())
+                ->verify($jws, JWKSet::createFromKeyData(self::json($this->browser->getResponse())), 0)
+                ->isVerified(),
             'the signature verifies against the published JWK Set',
         );
         $decoded = json_decode((string) $jws->getPayload(), true, 8, JSON_THROW_ON_ERROR);

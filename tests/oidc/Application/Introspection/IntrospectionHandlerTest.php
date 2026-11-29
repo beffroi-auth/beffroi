@@ -550,11 +550,15 @@ final class IntrospectionHandlerTest extends TestCase
         // Then
         $jwt = $response->jwt ?? static::fail('The response is signed.');
         $jws = new CompactSerializer()->unserialize($jwt);
-        static::assertTrue(new JWSVerifier(new AlgorithmManager([new RS256()]))->verifyWithKeySet(
-            $jws,
-            JWKSet::createFromKeyData($this->jwts->keys->publicKeys($this->tenant)->toJwks()),
-            0,
-        ));
+        static::assertTrue(
+            new JWSVerifier(new AlgorithmManager([new RS256()]))
+                ->verify(
+                    $jws,
+                    JWKSet::createFromKeyData($this->jwts->keys->publicKeys($this->tenant)->toJwks()),
+                    0,
+                )
+                ->isVerified(),
+        );
         static::assertSame('token-introspection+jwt', $jws->getSignature(0)->getProtectedHeaderParameter('typ'));
         static::assertSame($this->jwts->key->kid, $jws->getSignature(0)->getProtectedHeaderParameter('kid'));
         $claims = Jwts::decode((string) $jws->getPayload());

@@ -124,7 +124,6 @@ final readonly class DpopClient
 
         return $this->serializer->serialize(
             $this->jws
-                ->create()
                 ->withPayload((string) json_encode($claims))
                 ->addSignature($key, [
                     'typ' => self::PROOF_TYPE,
@@ -171,7 +170,7 @@ foreach (['token_endpoint', 'cafile', 'client_id', 'client_secret', 'redirect_ur
     $values[$name] = $value;
 }
 
-$key = JWKFactory::createECKey('P-256', [
+$key = new JWKFactory()->ec('P-256', [
     'alg' => 'ES256',
     'use' => 'sig',
 ]);
@@ -197,7 +196,7 @@ if (! is_string($accessToken) || ! is_string($tokenType)) {
 
 $url = $values['api_url'];
 $proof = $client->proof('GET', $url, $accessToken);
-$foreignKey = JWKFactory::createECKey('P-256', [
+$foreignKey = new JWKFactory()->ec('P-256', [
     'alg' => 'ES256',
     'use' => 'sig',
 ]);

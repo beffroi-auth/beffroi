@@ -36,7 +36,6 @@ final readonly class JwtLibraryMessageBodySealer implements MessageBodySealerInt
 
         try {
             $jwe = $this->builder
-                ->create()
                 ->withPayload($body)
                 ->withSharedProtectedHeader([
                     'alg' => $alg,

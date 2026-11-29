@@ -55,6 +55,7 @@ use Beffroi\Oidc\Application\Ciba\BackchannelApproval;
 use function array_unique;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\DependencyInjection\Compiler\MergeExtensionConfigurationPass;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Definition;
 use Symfony\Component\DependencyInjection\Reference;
@@ -209,6 +210,50 @@ final class BeffroiExtensionTest extends TestCase
         $clients = $container->getDefinition(ConfigurationClientRepository::class)->getArgument('$definitions');
         static::assertIsArray($clients);
         static::assertSame(['app'], array_keys($clients));
+    }
+
+    /**
+     * Decision 0030
+     */
+    #[Test]
+    public function aDeclaredClientTakesTheMembersOfARegistrationFromTheEnvironment(): void
+    {
+        // Given
+        $container = new ContainerBuilder();
+        $container->setParameter('env(BEFFROI_TEST_APPLICATION_TYPE)', 'native');
+        $container->setParameter('env(BEFFROI_TEST_DEFAULT_MAX_AGE)', '600');
+        $container->setParameter('env(BEFFROI_TEST_REQUIRE_AUTH_TIME)', 'true');
+        $container->registerExtension(new BeffroiExtension());
+        $container->loadFromExtension('beffroi', [
+            'tenant' => [
+                'issuer' => 'https://op.test',
+            ],
+            'keys' => [
+                'kms' => 'op',
+                'key_id' => 'signing',
+            ],
+            'clients' => [
+                'app' => [
+                    'redirect_uris' => ['http://127.0.0.1/cb'],
+                    'token_endpoint_auth_method' => 'none',
+                    'application_type' => '%env(BEFFROI_TEST_APPLICATION_TYPE)%',
+                    'default_max_age' => '%env(int:BEFFROI_TEST_DEFAULT_MAX_AGE)%',
+                    'require_auth_time' => '%env(bool:BEFFROI_TEST_REQUIRE_AUTH_TIME)%',
+                ],
+            ],
+        ]);
+        new MergeExtensionConfigurationPass()->process($container);
+
+        // When
+        $clients = $container->resolveEnvPlaceholders($container->getDefinition(ConfigurationClientRepository::class)->getArgument('$definitions'), true);
+
+        // Then
+        static::assertIsArray($clients);
+        static::assertIsArray($clients['app']);
+        static::assertSame(
+            ['native', 600, true],
+            [$clients['app']['application_type'], $clients['app']['default_max_age'], $clients['app']['require_auth_time']],
+        );
     }
 
     #[Test]

@@ -19,6 +19,12 @@ use Beffroi\Oidc\Application\Token\GrantNames;
 use Beffroi\Oidc\Bridge\Configuration\ClientDefinition;
 use Beffroi\Oidc\Domain\Client\Metadata\DeploymentDefaults;
 use Beffroi\Oidc\Tests\Fixture\Registrations;
+use Beffroi\Oidc\Tests\Fixture\ClientAssertions;
+use Beffroi\Oidc\Tests\Fixture\ClientEncryption;
+use Beffroi\Oidc\Tests\Fixture\Grants;
+use Beffroi\Oidc\Domain\Client\ClientRegistration;
+use Beffroi\Oidc\Exception\InvalidArgumentException;
+use Closure;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -232,8 +238,247 @@ final class BeffroiExtensionConfigurationTest extends TestCase
             Registrations::reader(),
         );
         static::assertEquals($fromModule, $fromTree);
+        static::assertNull($fromTree->registration->defaultMaxAge);
         static::assertSame(DeploymentDefaults::GRANT_TYPES, GrantNames::of($fromTree->registration->grantTypes));
         static::assertSame(['openid', 'profile', 'email'], $fromTree->registration->allowedScopes->values());
+    }
+
+    /**
+     * RFC 7591 §2, OIDC Registration §2, RFC 9701 §6, CIBA Core §4
+     *
+     * @param array<string, mixed> $members
+     * @param Closure(ClientRegistration, array<string, mixed>): mixed $read
+     */
+    #[Test]
+    #[DataProvider('provideMembersARegistrationReads')]
+    public function aClientDeclaresEachMemberARegistrationReads(array $members, Closure $read, mixed $expected): void
+    {
+        // Given
+        $config = self::process(self::MINIMAL + ['clients' => ['app' => $members]]);
+        static::assertIsArray($config['clients']);
+        static::assertIsArray($config['clients']['app']);
+        $declared = self::stringKeyed($config['clients']['app']);
+
+        // When
+        $definition = ClientDefinition::fromArray('app', $declared, Registrations::reader(grants: Grants::servedWithCiba()));
+
+        // Then
+        static::assertSame($expected, $read($definition->registration, $declared));
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>, Closure(ClientRegistration, array<string, mixed>): mixed, mixed}>
+     */
+    public static function provideMembersARegistrationReads(): iterable
+    {
+        $browser = [
+            'redirect_uris' => ['https://app.test/cb'],
+        ];
+        $signingKeys = [
+            'token_endpoint_auth_method' => 'private_key_jwt',
+            'jwks' => [
+                'keys' => [ClientAssertions::privateKey()->toPublic()->all()],
+            ],
+        ];
+
+        yield 'application_type' => [
+            [
+                'redirect_uris' => ['http://127.0.0.1/cb'],
+                'token_endpoint_auth_method' => 'none',
+                'application_type' => 'native',
+            ],
+            static fn (ClientRegistration $registration): string => $registration->applicationType->name(),
+            'native',
+        ];
+        yield 'token_endpoint_auth_signing_alg' => [
+            $browser
+                + $signingKeys
+                + [
+                    'token_endpoint_auth_signing_alg' => 'ES256',
+                ],
+            static fn (ClientRegistration $registration): ?string => $registration->assertionSigningAlgorithm,
+            'ES256',
+        ];
+        yield 'default_max_age' => [
+            $browser
+                + [
+                    'token_endpoint_auth_method' => 'none',
+                    'default_max_age' => 600,
+                ],
+            static fn (ClientRegistration $registration): ?int => $registration->defaultMaxAge,
+            600,
+        ];
+        yield 'default_acr_values' => [
+            $browser
+                + [
+                    'token_endpoint_auth_method' => 'none',
+                    'default_acr_values' => ['phr', '1'],
+                ],
+            static fn (ClientRegistration $registration): array => $registration->defaultAcrValues,
+            ['phr', '1'],
+        ];
+        yield 'require_auth_time' => [
+            $browser
+                + [
+                    'token_endpoint_auth_method' => 'none',
+                    'require_auth_time' => true,
+                ],
+            static fn (ClientRegistration $registration, array $declared): mixed => $declared['require_auth_time'],
+            true,
+        ];
+        yield 'request_object_encryption_alg and request_object_encryption_enc' => [
+            $browser
+                + [
+                    'token_endpoint_auth_method' => 'none',
+                    'request_object_encryption_alg' => 'ECDH-ES+A256KW',
+                    'request_object_encryption_enc' => 'A256GCM',
+                ],
+            static fn (ClientRegistration $registration, array $declared): array => [
+                $declared['request_object_encryption_alg'],
+                $declared['request_object_encryption_enc'],
+            ],
+            ['ECDH-ES+A256KW', 'A256GCM'],
+        ];
+        yield 'introspection_signed_response_alg' => [
+            $browser
+                + [
+                    'token_endpoint_auth_method' => 'none',
+                    'introspection_signed_response_alg' => 'ES256',
+                ],
+            static fn (ClientRegistration $registration): ?string => $registration->introspectionResponse->signature?->name(),
+            'ES256',
+        ];
+        yield 'introspection_encrypted_response_alg and introspection_encrypted_response_enc' => [
+            $browser
+                + [
+                    'token_endpoint_auth_method' => 'none',
+                    'jwks' => [
+                        'keys' => [ClientEncryption::privateKey()->toPublic()->all()],
+                    ],
+                    'introspection_encrypted_response_alg' => 'ECDH-ES+A256KW',
+                    'introspection_encrypted_response_enc' => 'A256GCM',
+                ],
+            static fn (ClientRegistration $registration): array => [
+                $registration->introspectionResponse->encryption?->algorithm->name(),
+                $registration->introspectionResponse->encryption?->method->name(),
+            ],
+            ['ECDH-ES+A256KW', 'A256GCM'],
+        ];
+        yield 'backchannel_authentication_request_signing_alg' => [
+            $signingKeys
+                + [
+                    'grant_types' => [Grants::ciba()->value],
+                    'backchannel_token_delivery_mode' => 'poll',
+                    'backchannel_authentication_request_signing_alg' => 'ES256',
+                ],
+            static fn (ClientRegistration $registration): ?string => $registration->backchannelAuthenticationRequestSigning?->name(),
+            'ES256',
+        ];
+        yield 'backchannel_user_code_parameter' => [
+            $browser
+                + [
+                    'token_endpoint_auth_method' => 'none',
+                    'backchannel_user_code_parameter' => true,
+                ],
+            static fn (ClientRegistration $registration, array $declared): mixed => $declared['backchannel_user_code_parameter'],
+            true,
+        ];
+    }
+
+    /**
+     * OIDC Registration §2
+     */
+    #[Test]
+    public function aDefaultMaxAgeWrittenAsNullIsNone(): void
+    {
+        // Given
+        $config = self::process(
+            self::MINIMAL
+            + [
+                'clients' => [
+                    'app' => [
+                        'redirect_uris' => ['https://app.test/cb'],
+                        'token_endpoint_auth_method' => 'none',
+                        'default_max_age' => null,
+                    ],
+                ],
+            ],
+        );
+        static::assertIsArray($config['clients']);
+        static::assertIsArray($config['clients']['app']);
+
+        // When
+        $definition = ClientDefinition::fromArray('app', self::stringKeyed($config['clients']['app']), Registrations::reader());
+
+        // Then
+        static::assertNull($definition->registration->defaultMaxAge);
+    }
+
+    /**
+     * RFC 7591 §2, OIDC Registration §2, RFC 9701 §6, CIBA Core §4
+     *
+     * @param array<string, mixed> $members
+     */
+    #[Test]
+    #[DataProvider('provideMembersAReaderRefuses')]
+    public function aDeclaredClientWithAMemberTheReaderRefusesFailsAtBoot(array $members, string $named): void
+    {
+        // Given
+        $config = self::process(self::MINIMAL + ['clients' => ['app' => $members]]);
+        static::assertIsArray($config['clients']);
+        static::assertIsArray($config['clients']['app']);
+
+        // Then
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIsOrContains($named);
+
+        // When
+        ClientDefinition::fromArray('app', self::stringKeyed($config['clients']['app']), Registrations::reader(grants: Grants::servedWithCiba()));
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>, string}>
+     */
+    public static function provideMembersAReaderRefuses(): iterable
+    {
+        $browser = [
+            'redirect_uris' => ['https://app.test/cb'],
+            'token_endpoint_auth_method' => 'none',
+        ];
+
+        yield 'an application type nobody defines' => [$browser + ['application_type' => 'desktop'], 'application_type'];
+        yield 'an assertion algorithm nothing announces' => [$browser + ['token_endpoint_auth_signing_alg' => 'none'], 'token_endpoint_auth_signing_alg'];
+        yield 'an empty default acr value' => [$browser + ['default_acr_values' => ['']], 'default_acr_values'];
+        yield 'a request object encryption nothing opens' => [
+            $browser
+                + [
+                    'request_object_encryption_alg' => 'RSA1_5',
+                    'request_object_encryption_enc' => 'A256GCM',
+                ],
+            'request_object_encryption_alg',
+        ];
+        yield 'an introspection algorithm nothing signs with' => [
+            $browser + ['introspection_signed_response_alg' => 'HS256'],
+            'introspection_signed_response_alg',
+        ];
+        yield 'a request object content encryption without its key algorithm' => [
+            $browser + ['request_object_encryption_enc' => 'A256GCM'],
+            'request_object_encryption_alg',
+        ];
+        yield 'an introspection key algorithm without its content encryption' => [
+            $browser
+                + [
+                    'jwks' => [
+                        'keys' => [ClientEncryption::privateKey()->toPublic()->all()],
+                    ],
+                    'introspection_encrypted_response_alg' => 'ECDH-ES+A256KW',
+                ],
+            'introspection_encrypted_response_enc',
+        ];
+        yield 'a backchannel signing algorithm without a delivery mode' => [
+            $browser + ['backchannel_authentication_request_signing_alg' => 'ES256'],
+            'backchannel_authentication_request_signing_alg',
+        ];
     }
 
     /**
@@ -414,6 +659,50 @@ final class BeffroiExtensionConfigurationTest extends TestCase
                     ],
                 ],
             'requires_pkce',
+        ];
+        yield 'a default max age that is no integer' => [
+            self::MINIMAL
+                + [
+                    'clients' => [
+                        'app' => [
+                            'default_max_age' => 'ten minutes',
+                        ],
+                    ],
+                ],
+            'Invalid type for path "beffroi.clients.app.default_max_age"',
+        ];
+        yield 'a default max age below zero' => [
+            self::MINIMAL
+                + [
+                    'clients' => [
+                        'app' => [
+                            'default_max_age' => -1,
+                        ],
+                    ],
+                ],
+            'The value -1 is too small for path "beffroi.clients.app.default_max_age"',
+        ];
+        yield 'an auth time requirement that is not a boolean' => [
+            self::MINIMAL
+                + [
+                    'clients' => [
+                        'app' => [
+                            'require_auth_time' => 'yes',
+                        ],
+                    ],
+                ],
+            'Invalid type for path "beffroi.clients.app.require_auth_time"',
+        ];
+        yield 'a user code support that is not a boolean' => [
+            self::MINIMAL
+                + [
+                    'clients' => [
+                        'app' => [
+                            'backchannel_user_code_parameter' => 'yes',
+                        ],
+                    ],
+                ],
+            'Invalid type for path "beffroi.clients.app.backchannel_user_code_parameter"',
         ];
         yield 'an unknown top-level option' => [
             self::MINIMAL

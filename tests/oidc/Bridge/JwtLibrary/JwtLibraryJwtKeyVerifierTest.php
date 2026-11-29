@@ -82,7 +82,6 @@ final class JwtLibraryJwtKeyVerifierTest extends TestCase
     private static function signed(JWK $key, ?string $keyId = null): UnverifiedJwt
     {
         $jws = new JWSBuilder(new AlgorithmManager([Algorithms::es256()->joseAlgorithm()]))
-            ->create()
             ->withPayload(json_encode([
                 'iss' => 'client',
             ], JSON_THROW_ON_ERROR))

@@ -126,7 +126,6 @@ final class ClientAssertions
     private static function sign(AlgorithmManager $algorithms, JWK $key, array $claims, array $header): string
     {
         $jws = new JWSBuilder($algorithms)
-            ->create()
             ->withPayload(json_encode($claims, JSON_THROW_ON_ERROR))
             ->addSignature($key, $header)
             ->build();
