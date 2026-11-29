@@ -39,6 +39,7 @@ use Beffroi\Oidc\Domain\Event\SessionsReadByAnAdministrator;
 use Beffroi\Oidc\Domain\Event\SessionTokensRevoked;
 use Beffroi\Oidc\Domain\Event\TokensIssued;
 use DateTimeImmutable;
+use Beffroi\Core\Domain\Session\RequestContext;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use function sort;
@@ -54,6 +55,8 @@ use Symfony\Component\Uid\Uuid;
  */
 final class AccountActsTest extends BrowserTestCase
 {
+    private const string CONSOLE = 'beffroi-console/beffroi:user:credential:revoke (operator@host.example)';
+
     /**
      * Architecture §5.7
      */
@@ -228,6 +231,71 @@ final class AccountActsTest extends BrowserTestCase
         yield 'the person' => [new ThePerson()];
         yield 'an unauthenticated caller' => [new AnUnauthenticatedCaller()];
         yield 'nobody, written before acts named their author' => [null];
+    }
+
+    /**
+     * Decision 0066: an act the console wrote before acts named their author names nobody, and the page says nothing
+     * of the command and the shell of the operator its request names.
+     */
+    #[Test]
+    public function anActOfTheConsoleWrittenBeforeAuthorsHadKindsSaysNothingOfTheOperator(): void
+    {
+        // Given
+        $alice = self::user('alice');
+        self::record($alice, CredentialRevoked::NAME, context: new RequestContext(self::currentSecond(), null, self::CONSOLE));
+        self::reload();
+        $this->signIn($alice);
+
+        // When
+        $page = $this->actsPage();
+
+        // Then
+        $row = $page->filter('tbody tr');
+        static::assertSame(
+            [CredentialRevoked::NAME, 0, false],
+            [$row->attr('data-act'), $row->filter('[data-user-agent]')->count(), str_contains($row->html(), 'operator@host.example')],
+        );
+    }
+
+    /**
+     * Decision 0066: no kind is read from the absence of an author, so the page says where the person's acts that name
+     * none are listed once a kind is chosen, and only to a person who has some.
+     *
+     * @param array<string, string> $narrowed
+     * @param list<string>          $said
+     */
+    #[Test]
+    #[DataProvider('provideChoicesOfAKind')]
+    public function thePageSaysWhereTheActsThatNameNoAuthorAreListed(array $narrowed, bool $anActNamesNone, array $said): void
+    {
+        // Given
+        $alice = self::user('alice');
+        self::record($alice, CredentialRevoked::NAME, author: new ThePerson());
+        if ($anActNamesNone) {
+            self::record($alice, UserAuthenticated::NAME);
+        }
+        self::reload();
+        $this->signIn($alice);
+
+        // When
+        $page = $this->actsPage(narrowed: $narrowed);
+
+        // Then
+        static::assertSame($said, $page->filter('[data-unattributed]')->each(static fn (Crawler $line): string => $line->text()));
+    }
+
+    /**
+     * @return iterable<string, array{array<string, string>, bool, list<string>}>
+     */
+    public static function provideChoicesOfAKind(): iterable
+    {
+        yield 'a kind chosen, an act naming none' => [
+            [ActsPage::AUTHOR => 'person'],
+            true,
+            ['Older activity that does not say who did it is listed only under All.'],
+        ];
+        yield 'a kind chosen, every act naming its author' => [[ActsPage::AUTHOR => 'person'], false, []];
+        yield 'every kind, an act naming none' => [[], true, []];
     }
 
     /**
@@ -647,6 +715,7 @@ final class AccountActsTest extends BrowserTestCase
         ?string $client = null,
         ?DateTimeImmutable $occurredAt = null,
         ?AuthorInterface $author = null,
+        ?RequestContext $context = null,
     ): void {
         self::service('test.beffroi.journal', JournalInterface::class)
             ->record(new JournalEntry(
@@ -654,7 +723,7 @@ final class AccountActsTest extends BrowserTestCase
                 $user->tenant,
                 $act,
                 $occurredAt ?? self::currentSecond(),
-                self::context(),
+                $context ?? self::context(),
                 $user->subject,
                 $client,
                 $author,

@@ -362,6 +362,7 @@ use Beffroi\Core\Port\CanFindUnendedSessionsInterface;
 use Beffroi\Core\Port\CanPageActiveSessionsInterface;
 use Beffroi\Core\Port\CanPageActiveSubscriptionsInterface;
 use Beffroi\Core\Port\CanPageActsOfAPersonInterface;
+use Beffroi\Core\Port\HoldsActsNamingNoAuthorInterface;
 use Beffroi\Core\Port\CanPageChangesOfAPersonInterface;
 use Beffroi\Core\Port\CanCountPasswordsHashedAsTypedInterface;
 use Beffroi\Core\Port\CanPageCredentialsInterface;
@@ -1096,6 +1097,7 @@ return static function (ContainerConfigurator $container): void {
     $services->alias(JournalInterface::class, DoctrineJournal::class);
     $services->alias(ActsOfAPersonInterface::class, DoctrineJournal::class);
     $services->alias(CanPageActsOfAPersonInterface::class, DoctrineJournal::class);
+    $services->alias(HoldsActsNamingNoAuthorInterface::class, DoctrineJournal::class);
     $services->alias(CanCountActsInterface::class, DoctrineJournal::class);
     $services->set(JournalChain::class)->tag('beffroi.chain');
     $services->set(ClaimHistoryChain::class)->tag('beffroi.chain');
