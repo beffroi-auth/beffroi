@@ -138,6 +138,47 @@ final class ClientJwksTest extends TestCase
     }
 
     /**
+     * RFC 7517 §4.2, §4.4, OIDC Registration §2
+     *
+     * @param list<array<string, mixed>> $published
+     */
+    #[Test]
+    #[DataProvider('provideKeysAnAssertionUnderES256IsVerifiedWith')]
+    public function itSaysWhetherAKeyMayHaveSignedUnderAnAlgorithm(array $published, bool $expected): void
+    {
+        // Given
+        $keys = new ClientJwks($published);
+
+        // When
+        $verifies = $keys->verifiesUnder(Algorithms::es256());
+
+        // Then
+        static::assertSame($expected, $verifies);
+    }
+
+    /**
+     * @return iterable<string, array{list<array<string, mixed>>, bool}>
+     */
+    public static function provideKeysAnAssertionUnderES256IsVerifiedWith(): iterable
+    {
+        yield 'a key that says nothing' => [[self::key('one')], true];
+        yield 'a key published for signing' => [[self::key('one', use: 'sig')], true];
+        yield 'a key that names the algorithm' => [[self::key('one', algorithm: 'ES256')], true];
+        yield 'a key reserved for encryption' => [[self::key('one', use: 'enc')], false];
+        yield 'a key of another algorithm' => [[self::key('one', algorithm: 'ECDH-ES+A256KW')], false];
+        yield 'a key of another type' => [
+            [[
+                'kty' => 'RSA',
+                'kid' => 'one',
+                'n' => RsaModuli::ofBits(2048),
+                'e' => 'AQAB',
+            ]],
+            false,
+        ];
+        yield 'past a key reserved for encryption' => [[self::key('one', use: 'enc'), self::key('two')], true];
+    }
+
+    /**
      * OpenID Connect Dynamic Client Registration §2, RFC 7518 §6.2.2, §6.3.2, RFC 8037 §2
      *
      * @param array<string, mixed> $key

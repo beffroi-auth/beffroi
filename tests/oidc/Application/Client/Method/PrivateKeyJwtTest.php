@@ -17,6 +17,7 @@ use Beffroi\Oidc\Application\Client\AuthenticatedClient;
 use Beffroi\Oidc\Application\Client\ClientAuthenticator;
 use Beffroi\Oidc\Bridge\InMemory\InMemoryClientRepository;
 use Beffroi\Oidc\Domain\Client\Client;
+use Beffroi\Oidc\Domain\Client\ClientJwks;
 use Beffroi\Oidc\Domain\Client\ClientUri;
 use Beffroi\Oidc\Domain\Event\ClientAuthenticationFailed;
 use Beffroi\Oidc\Domain\Event\ClientAuthenticationFailureReason;
@@ -30,6 +31,7 @@ use Beffroi\Oidc\Tests\Fixture\FakeClientJwksFetcher;
 use Beffroi\Oidc\Tests\Fixture\FakeClientLoadBudget;
 use Beffroi\Oidc\Tests\Fixture\Grants;
 use Beffroi\Oidc\Tests\Fixture\Methods;
+use Beffroi\Oidc\Tests\Fixture\Registrations;
 use Jose\Component\Core\JWK;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -447,6 +449,96 @@ final class PrivateKeyJwtTest extends TestCase
 
         // Then
         static::assertSame($client, $authenticated->client);
+    }
+
+    /**
+     * OIDC Registration §2, RFC 7523 §3
+     */
+    #[Test]
+    public function anAssertionRefusedForItsAlgorithmSpendsNoIdentifier(): void
+    {
+        // Given
+        /** @var list<array<string, mixed>> $keys */
+        $keys = [
+            ClientAssertions::privateKey()->toPublic()->all(),
+            [
+                ...ClientAssertions::privateKey(Algorithms::rs256())->toPublic()->all(),
+                'kid' => 'rsa-key',
+            ],
+        ];
+        $client = Clients::withKeys($this->tenant, 'es256-client', jwks: new ClientJwks($keys), assertionSigningAlgorithm: 'ES256');
+        $this->clients->save($client);
+        $authenticator = $this->authenticator();
+        $claims = ClientAssertions::claims('es256-client', $this->tenant->issuer->value, $this->context->receivedAt);
+        $this->failToAuthenticate(
+            ClientAssertions::signedWithKey(
+                $claims,
+                [
+                    'kid' => 'rsa-key',
+                ],
+                new JWK([
+                    ...ClientAssertions::privateKey(Algorithms::rs256())->all(),
+                    'kid' => 'rsa-key',
+                ]),
+                Algorithms::rs256(),
+            ),
+            $authenticator,
+        );
+
+        // When
+        $authenticated = $authenticator->authenticate(
+            $this->tenant,
+            self::ENDPOINT,
+            null,
+            ClientAssertions::parameters(ClientAssertions::signedWithKey($claims)),
+            $this->context,
+        );
+
+        // Then
+        static::assertSame($client, $authenticated->client);
+    }
+
+    /**
+     * OIDC Registration §2
+     */
+    #[Test]
+    #[DataProvider('provideAlgorithmsTheMethodVerifies')]
+    public function aClientThatRegistersNoAssertionAlgorithmAuthenticatesWithAnyItsMethodVerifies(string $algorithm): void
+    {
+        // Given
+        $signing = Algorithms::all()->named($algorithm);
+        $this->clients->save(
+            new Client(
+                $this->tenant,
+                Registrations::reader()->read('any-algorithm', Registrations::registered([
+                    'redirect_uris' => ['https://key.example/callback'],
+                    'token_endpoint_auth_method' => 'private_key_jwt',
+                    'jwks' => [
+                        'keys' => ClientAssertions::publishedKeys($signing)->keys,
+                    ],
+                ])),
+            ),
+        );
+
+        // When
+        $authenticated = $this->authenticate(ClientAssertions::signedWithKey(
+            ClientAssertions::claims('any-algorithm', $this->tenant->issuer->value, $this->context->receivedAt),
+            algorithm: $signing,
+        ));
+
+        // Then
+        static::assertSame('any-algorithm', $authenticated->client->registration->clientId);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideAlgorithmsTheMethodVerifies(): iterable
+    {
+        yield 'RS256' => ['RS256'];
+        yield 'PS256' => ['PS256'];
+        yield 'ES256' => ['ES256'];
+        yield 'EdDSA' => ['EdDSA'];
     }
 
     /**

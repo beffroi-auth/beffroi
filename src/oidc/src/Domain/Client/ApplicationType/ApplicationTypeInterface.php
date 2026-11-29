@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Beffroi\Oidc\Domain\Client\ApplicationType;
 
 use Beffroi\Oidc\Domain\Client\RedirectUri;
-use Beffroi\Oidc\Exception\InvalidArgumentException;
+use Beffroi\Oidc\Exception\InvalidRedirectUriException;
 
 /**
  * OIDC Registration §2
@@ -18,7 +18,7 @@ interface ApplicationTypeInterface
     public function name(): string;
 
     /**
-     * @throws InvalidArgumentException when a client of this kind does not register this redirection URI
+     * @throws InvalidRedirectUriException when a client of this kind does not register this redirection URI
      */
     public function assertAdmits(string $clientId, RedirectUri $redirectUri): void;
 }
