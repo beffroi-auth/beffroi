@@ -60,7 +60,7 @@ final readonly class JustInTimeProvisioning
      * @param list<mixed> $asserted
      *
      * @throws UpstreamProvisioningRefusedException
-     * @throws InvalidArgumentException when the subject is empty, a claim is said in a form the profile refuses, or a provider that maps groups is named as no author can be
+     * @throws InvalidArgumentException when the subject is empty, or a claim is said in a form the profile refuses
      */
     public function personNamedBy(
         Tenant $tenant,
@@ -102,7 +102,7 @@ final readonly class JustInTimeProvisioning
 
             return $user;
         }
-        $author = self::authorOfTheMemberships($provider, $groups);
+        $author = $groups === null ? null : $provider->author;
         $change = $this->addresses->exclusively(
             $tenant,
             $email->value,
@@ -225,7 +225,7 @@ final readonly class JustInTimeProvisioning
         if ($this->users->findBySubject($tenant, $person) !== null) {
             throw new UpstreamProvisioningRefusedException(UpstreamProvisioningRefusalReason::DrawnSubjectTaken);
         }
-        $author = self::authorOfTheMemberships($provider, $groups);
+        $author = $groups === null ? null : $provider->author;
         $now = $this->clock->now();
         // All or none: a person kept without its linked identity is found by no sign-in, yet holds its address.
         try {
@@ -276,16 +276,6 @@ final readonly class JustInTimeProvisioning
     private function writeGroups(User $user, ?GroupMapping $groups, array $asserted): ?UpstreamMembershipChange
     {
         return $groups === null ? null : $this->memberships->replace($user, $asserted, $groups);
-    }
-
-    /**
-     * Before the unit: an entity ID the author cannot hold refuses the sign-in before anything is written, not after.
-     *
-     * @throws InvalidArgumentException
-     */
-    private static function authorOfTheMemberships(UpstreamProvider $provider, ?GroupMapping $groups): ?AnUpstreamProvider
-    {
-        return $groups === null ? null : new AnUpstreamProvider($provider->name);
     }
 
     private function announceMemberships(User $user, ?AnUpstreamProvider $author, ?UpstreamMembershipChange $change, RequestContext $context): void

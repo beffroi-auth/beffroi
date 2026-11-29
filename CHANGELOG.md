@@ -60,6 +60,16 @@ All notable changes to this project are documented in this file, in reverse chro
   kind of the author. The archive of a person and the journal of the administration API name the author by an object,
   `{"kind": "administrator"}` in the archive, the whole document in the API and in `beffroi:user:journal --format=json`,
   where both gave a string: the TUI 0.2.0 or later reads it, and an older TUI refuses the journal of a person.
+- `beffroi/core`, `beffroi/oidc`: an act always names its author (decision 0066). An upstream provider is named by up
+  to 1024 characters, the longest entity ID (SAML Metadata §2.2.1), and `UpstreamProvider` carries its author
+  (`UpstreamProvider::$author`), refusing a name the author does not hold. A client registration, declared or
+  registered, refuses an identifier longer than the 255 characters an act names its client by, by the rule of its
+  author (`AClient::holds()`).
+- `beffroi/beffroi`: the page of the acts of a person leaves out the user agent of a request without an address, the
+  console's or the schedule's, which names the command and the shell of the operator, and the archive leaves out its
+  user agent and its device (`null`): an act written before acts named their author says nothing of the operator
+  either. Once a kind of author is chosen, the page tells a person whose journal holds acts naming no author that they
+  are listed only under "All".
 - `beffroi/beffroi`, **upgrading**: stop the processes that dispatch messages, the planes of the provider, of the
   protocol and of the administration, then let the worker drain the four lanes, `async_priority_high`,
   `async_priority_medium`, `async_priority_low` and `async_notifications`, the logout tokens whose issue it retries
@@ -92,6 +102,28 @@ All notable changes to this project are documented in this file, in reverse chro
   they are renamed; it then exits with the status 3.
   `beffroi:user:rename` renames a person, an act of the host with its line of history, and every console command that
   names a person takes their identifier as well as their username. `beffroi:doctor` says what the last reindex left.
+- `beffroi/core`: a password is prepared and enforced by the OpaqueString profile of PRECIS (RFC 8265 §4.2), which RFC
+  7644 §5 requires of a `password`, before it is hashed and before it is verified, at the console, on the page of the
+  account, through a password ticket and at the sign-in: a no-break space or an ideographic space is a space, and a
+  letter written with a combining accent is the composed one; case and width are kept. A password holding a control
+  character, an ignorable code point (the variation selector U+FE0F that follows many emoji, the zero width joiner
+  inside an emoji made of several), a code point Unicode does not assign or one of private use is refused, with
+  `password.error.disallowed_character`. The breach lookup receives the enforced form.
+- `beffroi/core`, **who is locked out**: a person whose password holds what the profile refuses no longer signs in with
+  it, and cannot ask for a password ticket herself. Each refused sign-in is an act `authentication.failed` of her
+  journal with the reason `disallowed_character` (`bin/console beffroi:user:journal <username>`, `GET
+  /users/{id}/journal` of the administration API); an administrator gives her a password ticket
+  (`bin/console beffroi:user:password-ticket <username>`, `POST /users/{id}/password-ticket`).
+- `beffroi/beffroi`: a migration adds `beffroi_password_credential.hashed_as_typed`, true for every hash written before
+  the profile. While a tenant holds one, every sign-in of the tenant verifies the enforced form and the bytes as typed
+  when they differ, whatever the account, and the sign-in of such a person replaces her hash by one of the enforced
+  form, ASCII included; once none is left, one form is verified. Meanwhile the time of a refused sign-in says only that
+  the tenant still holds such a hash.
+- `beffroi/core`: what a password may hold is derived from the Unicode version of the intl extension the process runs
+  (RFC 8264 §13.4). A password set under a newer version can be refused by a process under an older one, during a
+  rolling deployment, after a rollback, or at the console of a host whose PHP is not the image's: every process of a
+  deployment runs the same image. `beffroi:doctor` says so of a process whose Unicode is not the one the tenant was last
+  indexed under, the version `beffroi:user:reindex` records.
 - `beffroi/beffroi`, **upgrading**: no process of 0.1 serves beside this release, which the upgrading note on the
   author of an act asks by stopping the planes before deploying: a process of 0.1 that writes a person once the image
   has derived the blind indexes again writes the tag of the username as written, which that spelling alone finds. The

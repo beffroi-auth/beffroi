@@ -1381,6 +1381,10 @@
         <source>acts.filter.from_anywhere</source>
         <target>Allt</target>
       </trans-unit>
+      <trans-unit id="acts.filter.unattributed" resname="acts.filter.unattributed">
+        <source>acts.filter.unattributed</source>
+        <target>Eldri virkni sem segir ekki hver framkvæmdi hana birtist aðeins undir {all}.</target>
+      </trans-unit>
       <trans-unit id="account.acts.state" resname="account.acts.state">
         <source>account.acts.state</source>
         <target>{count, plural, =0 {engin höfnuð tilraun} one {# höfnuð tilraun} other {# hafnaðar tilraunir}}</target>
@@ -1940,6 +1944,10 @@
       <trans-unit id="password.error.not_checked" resname="password.error.not_checked">
         <source>password.error.not_checked</source>
         <target>Ekki tókst að athuga lykilorðið. Reyndu aftur.</target>
+      </trans-unit>
+      <trans-unit id="password.error.disallowed_character" resname="password.error.disallowed_character">
+        <source>password.error.disallowed_character</source>
+        <target>Þetta lykilorð inniheldur ósýnilegt tákn eða tjákn úr mörgum táknum. Veldu annað.</target>
       </trans-unit>
       <trans-unit id="password.error.not_confirmed" resname="password.error.not_confirmed">
         <source>password.error.not_confirmed</source>

@@ -40,6 +40,11 @@
             {{ include('@Beffroi/account/filter_period.html.twig', {legend: 'acts.when', from: 'from', to: 'to', period: question.period}) }}
         {% endblock %}
     {% endembed %}
+    {# An act written before acts named their author names none, and no kind is read from that absence: once a kind is
+       chosen, the page says where the person's acts of that sort are listed ("unattributed"). #}
+    {% if unattributed %}
+        <p data-unattributed>{{ 'acts.filter.unattributed'|trans({all: 'acts.filter.from_anywhere'|trans}) }}</p>
+    {% endif %}
     <div data-table>
         <table data-acts="{{ acts|length }}">
             <thead>
