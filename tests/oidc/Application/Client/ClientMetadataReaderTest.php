@@ -1868,6 +1868,49 @@ final class ClientMetadataReaderTest extends TestCase
     }
 
     /**
+     * RFC 7591 §2.2, §3.1.1
+     */
+    #[Test]
+    public function aTagTheClientSendsInAnotherCaseThanASignedOneGivesWayRatherThanBeingRefused(): void
+    {
+        // When
+        $registration = self::attested(
+            [
+                'client_name#fr' => 'Budget de confiance',
+            ],
+            [
+                'client_name#FR' => 'Un autre budget',
+            ],
+        );
+
+        // Then
+        static::assertSame('Budget de confiance', $registration->presentation->in('fr')->name);
+    }
+
+    /**
+     * RFC 7591 §3.1.1
+     */
+    #[Test]
+    public function itNamesTheVariantsTheClientSentOfAMemberAnAuthoritySigned(): void
+    {
+        // Given
+        $metadata = new ClientMetadata([
+            new AttestedMembers([
+                'client_name' => 'Acme Budget',
+            ]),
+            new RegisteredMembers([
+                'redirect_uris' => ['https://rp.example/cb'],
+                'client_name' => 'A name the client chose',
+                'client_name#de' => 'Acme Haushalt',
+                'logo_uri#de' => 'https://rp.example/de/logo.png',
+            ]),
+        ]);
+
+        // When / Then
+        static::assertSame(['client_name#de'], Registrations::reader()->overriddenIn($metadata));
+    }
+
+    /**
      * RFC 7591 §2.2, §2.3
      */
     #[Test]
@@ -1920,6 +1963,27 @@ final class ClientMetadataReaderTest extends TestCase
 
         // When
         self::read($members);
+    }
+
+    /**
+     * RFC 7591 §2.2, decision 0061
+     */
+    #[Test]
+    public function aNameInAsManyLanguagesAsAListHoldsIsRead(): void
+    {
+        // Given
+        $members = [
+            'redirect_uris' => ['https://rp.example/cb'],
+        ];
+        foreach (range(1, ClientMetadataReader::MOST_VALUES) as $language) {
+            $members['client_name#x-' . $language] = 'A name ' . $language;
+        }
+
+        // When
+        $registration = self::read($members);
+
+        // Then
+        static::assertCount(ClientMetadataReader::MOST_VALUES, $registration->presentation->names->tagged);
     }
 
     /**

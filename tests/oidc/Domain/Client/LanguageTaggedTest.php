@@ -42,16 +42,49 @@ final class LanguageTaggedTest extends TestCase
         yield 'a language it has no tag for' => ['de', 'Invoices'];
     }
 
+    /**
+     * RFC 7591 §2.2
+     */
     #[Test]
-    public function aTagMoreSpecificThanTheLocaleIsNotTheValueOfTheLocale(): void
+    #[DataProvider('provideLocalesOfALanguage')]
+    public function aLocaleOfALanguageTakesTheFirstTagOfThatLanguageWhenNoneMatches(string $locale, string $expected): void
     {
         // Given
         $names = new LanguageTagged('Invoices', [
             'fr-CA' => 'Factures du Québec',
+            'fr-FR' => 'Factures',
+            'pt-BR' => 'Faturas',
+            'ja-Jpan-JP' => '請求書',
         ]);
 
         // When / Then
-        static::assertSame('Invoices', $names->in('fr'));
+        static::assertSame($expected, $names->in($locale));
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function provideLocalesOfALanguage(): iterable
+    {
+        yield 'French' => ['fr', 'Factures du Québec'];
+        yield 'Japanese' => ['ja', '請求書'];
+        yield 'English, which it has no tag of' => ['en', 'Invoices'];
+    }
+
+    /**
+     * RFC 4647 §3.4
+     */
+    #[Test]
+    public function aTagTheLookupFindsComesBeforeTheFirstTagOfTheLanguage(): void
+    {
+        // Given
+        $names = new LanguageTagged('Invoices', [
+            'fr-CA' => 'Factures du Québec',
+            'fr' => 'Factures',
+        ]);
+
+        // When / Then
+        static::assertSame('Factures', $names->in('fr'));
     }
 
     #[Test]

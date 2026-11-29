@@ -261,6 +261,68 @@ final class RegistrationUnderThePolicyTest extends TestCase
     }
 
     /**
+     * RFC 7591 §2.2, §3.1.1
+     */
+    #[Test]
+    public function aVariantTheClientSendsOfAMemberAStatementSignedIsLeftOutOfWhatItSent(): void
+    {
+        // When
+        $kept = $this->read(
+            [
+                'redirect_uris' => [self::REDIRECT_URI],
+                'client_name#de' => 'Acme Haushalt',
+            ],
+            inFront: [
+                new AttestedMembers([
+                    'client_name' => 'Acme Budget',
+                ]),
+            ],
+        );
+
+        // Then
+        static::assertArrayNotHasKey('client_name#de', $kept->metadata);
+    }
+
+    /**
+     * RFC 7591 §3.1.1
+     */
+    #[Test]
+    public function theVariantsTheClientSendsOfAMemberAStatementSignedAreNamedInTheLog(): void
+    {
+        // Given
+        $logger = new RecordingLogger();
+
+        // When
+        $this->read(
+            [
+                'redirect_uris' => [self::REDIRECT_URI],
+                'client_name#de' => 'Acme Haushalt',
+            ],
+            inFront: [
+                new AttestedMembers([
+                    'client_name' => 'Acme Budget',
+                ]),
+            ],
+            logger: $logger,
+        );
+
+        // Then
+        static::assertSame(
+            [
+                [
+                    'level' => LogLevel::NOTICE,
+                    'message' => 'The client "{client_id}" sent members a deployment or an authority writes for it, left out of its registration (RFC 7591 section 3.1.1): {members}',
+                    'context' => [
+                        'client_id' => 'drawn-identifier',
+                        'members' => '"client_name#de"',
+                    ],
+                ],
+            ],
+            $logger->records,
+        );
+    }
+
+    /**
      * RFC 7591 §2, §3.2.2
      */
     #[Test]

@@ -44,6 +44,10 @@ use Beffroi\Oidc\Domain\Client\RedirectUri;
 use Beffroi\Oidc\Domain\Interaction\Interaction;
 use Beffroi\Oidc\Domain\Scope\Scope;
 use Beffroi\Oidc\Port\InteractionRepositoryInterface;
+use function json_encode;
+use Beffroi\Oidc\Port\InitialAccessTokenRepositoryInterface;
+use Beffroi\Oidc\Domain\Secret\DrawnSecret;
+use Beffroi\Oidc\Domain\Client\Registration\InitialAccessToken;
 use function json_decode;
 use const JSON_THROW_ON_ERROR;
 use function parse_str;
@@ -148,6 +152,48 @@ abstract class BrowserTestCase extends DatabaseTestCase
         self::service('test.beffroi.credentials', CredentialRepositoryInterface::class)->save(new PasswordCredential(Uuid::v7(), $user, $hash, self::now()));
 
         return $user;
+    }
+
+    /**
+     * RFC 7591 §3.1, with an initial access token issued for this one registration
+     *
+     * @param array<string, string> $members
+     */
+    protected function registerClient(string $redirectUri, array $members): string
+    {
+        $token = 'a-value-the-tenant-handed-out';
+        $issuedAt = self::currentSecond();
+        self::service('test.beffroi.initial_access_tokens', InitialAccessTokenRepositoryInterface::class)
+            ->save(new InitialAccessToken(
+                Uuid::v7(),
+                self::tenant(),
+                DrawnSecret::digestOf($token),
+                'The team that integrates',
+                1,
+                $issuedAt,
+                $issuedAt->modify('+1 day'),
+            ));
+        self::reload();
+        $this->browser->request(
+            'POST',
+            '/register',
+            server: [
+                'CONTENT_TYPE' => 'application/json',
+                'HTTP_AUTHORIZATION' => 'Bearer ' . $token,
+            ],
+            content: json_encode(
+                $members
+                + [
+                    'redirect_uris' => [$redirectUri],
+                    'scope' => 'openid profile',
+                ],
+                JSON_THROW_ON_ERROR,
+            ),
+        );
+        $response = $this->browser->getResponse();
+        static::assertSame(Response::HTTP_CREATED, $response->getStatusCode(), self::string($response->getContent()));
+
+        return self::string(self::json($response)['client_id']);
     }
 
     /**

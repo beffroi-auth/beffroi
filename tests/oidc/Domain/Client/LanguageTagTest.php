@@ -39,6 +39,10 @@ final class LanguageTagTest extends TestCase
         yield 'a private use subtag after a language' => ['en-US-x-twain'];
         yield 'a private use tag' => ['x-whatever'];
         yield 'an irregular grandfathered tag' => ['i-klingon'];
+        yield 'an irregular grandfathered tag in upper case' => ['I-KLINGON'];
+        yield 'two extended language subtags' => ['zh-min-nan'];
+        yield 'a language of five letters' => ['abcde'];
+        yield 'a language of eight letters' => ['abcdefgh'];
         yield 'in any case' => ['FR-ca'];
     }
 
@@ -67,6 +71,9 @@ final class LanguageTagTest extends TestCase
         yield 'a subtag of nine characters' => ['en-abcdefghi'];
         yield 'a space' => ['fr CA'];
         yield 'a line feed after it' => ["fr\n"];
+        yield 'a private use subtag of nine characters after a language' => ['en-x-abcdefghi'];
+        yield 'a private use subtag of nine characters alone' => ['x-abcdefghi'];
+        yield 'four extended language subtags' => ['zh-min-nan-yue-gan'];
     }
 
     #[Test]
