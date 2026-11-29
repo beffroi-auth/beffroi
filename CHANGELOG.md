@@ -52,8 +52,10 @@ All notable changes to this project are documented in this file, in reverse chro
   A128CBC-HS256, the default OpenID Connect Registration section 2, JARM section 3 and RFC 9701 section 6 name, when
   the provider is wired with it, and is refused otherwise, as it always was by the application, which does not wire it.
 - `beffroi/oidc`: `IntrospectionHandler` takes an `IntrospectionResponseIssuer` as its last, optional argument, which
-  the application wires; without it, a response is signed as 0.1.0 signed it. `ClientRegistration` takes the format of
-  the introspection responses as its last, optional argument.
+  the application wires. Without it, a response is signed as 0.1.0 signed it, and a client that registered how its
+  responses are signed or encrypted, which no client of 0.1.0 could, is refused with a `LogicException` rather than
+  answered less than it registered. `ClientRegistration` takes the format of the introspection responses as its last,
+  optional argument.
 
 ### Deprecated
 
