@@ -258,6 +258,7 @@ final class DirectoryProvisioningTest extends TestCase
     {
         yield 'a local person, as a mailbox' => ['emergency', 'alice@acme.example', UserSource::local()];
         yield 'a local person, as a mailbox in another case' => ['emergency', 'Alice@Acme.Example', UserSource::local()];
+        yield 'a person of the directory, as a quoted mailbox' => ['alice.liddell', '"alice"@acme.example', UserSource::directory('Entra ID', ['email'])];
         yield 'a local person, as a username' => ['alice@acme.example', null, UserSource::local()];
         yield 'a person of an upstream provider' => [
             'alice@acme.example',

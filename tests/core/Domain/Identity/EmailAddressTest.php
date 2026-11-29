@@ -91,6 +91,9 @@ final class EmailAddressTest extends TestCase
         yield 'a local part in Unicode in another case' => ['zoé@acme.example', 'ZOÉ@acme.example', true];
         yield 'another domain' => ['alice@acme.example', 'alice@acme.test', false];
         yield 'another local part' => ['alice@acme.example', 'bob@acme.example', false];
+        yield 'a quoted local part, RFC 5322 §3.2.4' => ['"alice"@acme.example', 'Alice@acme.example', true];
+        yield 'a quoted pair' => ['"al\\ice"@acme.example', 'alice@acme.example', true];
+        yield 'a quoted local part no atom holds' => ['"alice."@acme.example', 'alice@acme.example', false];
     }
 
     /**
