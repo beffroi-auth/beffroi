@@ -681,6 +681,7 @@ use Beffroi\Oidc\Application\EndSession\FrontChannelLogout;
 use Beffroi\Oidc\Application\EndSession\LogoutTokenIssuer;
 use Beffroi\Oidc\Application\Interaction\ThirdPartyInitiatedLoginHandler;
 use Beffroi\Oidc\Application\Introspection\IntrospectionHandler;
+use Beffroi\Oidc\Application\Introspection\IntrospectionResponseIssuer;
 use Beffroi\Oidc\Application\Key\AccessTokenJwsKind;
 use Beffroi\Oidc\Application\Key\IdTokenJwsKind;
 use Beffroi\Oidc\Application\Key\LogoutTokenJwsKind;
@@ -2109,7 +2110,8 @@ return static function (ContainerConfigurator $container): void {
     $services->set(PresentedAccessTokenParser::class);
 
     $services->set(UserInfoHandler::class);
-    $services->set(IntrospectionHandler::class);
+    $services->set(IntrospectionResponseIssuer::class);
+    $services->set(IntrospectionHandler::class)->arg('$responses', service(IntrospectionResponseIssuer::class));
     $services->set(RevocationHandler::class);
     $services->set(AnnouncedAlgorithms::class);
     $services->set(ProviderIdentity::class)->tag('beffroi.oidc.metadata');

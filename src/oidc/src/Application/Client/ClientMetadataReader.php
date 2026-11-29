@@ -91,6 +91,11 @@ final readonly class ClientMetadataReader
 
     public const int MOST_VALUES = 100;
 
+    /**
+     * OIDC Registration §2, JARM §3, RFC 9701 §6
+     */
+    private const string DEFAULT_CONTENT_ENCRYPTION = 'A128CBC-HS256';
+
     private const array MEMBERS = [
         'client_name',
         'client_uri',
@@ -212,8 +217,11 @@ final readonly class ClientMetadataReader
         $userInfo = $metadata->has('userinfo_signed_response_alg')
             ? ResponseFormat::signed($this->algorithm($clientId, 'userinfo_signed_response_alg', $metadata), $userInfoEncryption)
             : ResponseFormat::unsigned($userInfoEncryption);
+        // Unnamed, the algorithm is one the tenant holds, chosen when the response is signed (IntrospectionResponseIssuer).
         $introspectionResponse = ResponseFormat::signed(
-            $this->algorithm($clientId, 'introspection_signed_response_alg', $metadata),
+            $metadata->has('introspection_signed_response_alg')
+                ? $this->algorithm($clientId, 'introspection_signed_response_alg', $metadata)
+                : null,
             $this->encryption($clientId, 'introspection', $metadata),
         );
 
@@ -374,39 +382,29 @@ final readonly class ClientMetadataReader
     /**
      * OIDC Registration §2, JARM §3, RFC 9701 §6
      *
-     * Both or neither: each defaults "enc" to A128CBC-HS256, which is not wired and would fail the first document.
+     * An "enc" needs its "alg", and an "alg" alone takes the default "enc" of each, when the provider is wired with it.
      */
     private function encryption(string $clientId, string $prefix, ClientMetadata $metadata): ?ResponseEncryption
     {
         $algorithmOption = $prefix . '_encrypted_response_alg';
         $methodOption = $prefix . '_encrypted_response_enc';
-        $carriesAlgorithm = $metadata->has($algorithmOption);
-        $carriesMethod = $metadata->has($methodOption);
-        if (! $carriesAlgorithm && ! $carriesMethod) {
+        $algorithmName = $this->text($clientId, $algorithmOption, $metadata);
+        $registeredMethod = $this->text($clientId, $methodOption, $metadata);
+        if ($algorithmName === null && $registeredMethod === null) {
             return null;
         }
-        if (! $carriesAlgorithm || ! $carriesMethod) {
+        if ($algorithmName === null) {
             throw new InvalidClientMetadataException(
-                $carriesAlgorithm ? $methodOption : $algorithmOption,
-                $metadata->sourceOf($carriesAlgorithm ? $algorithmOption : $methodOption),
+                $algorithmOption,
+                $metadata->sourceOf($methodOption),
                 sprintf(
-                    'The client "%s" registers %s without %s; a document is encrypted to a key under an "alg" and its payload under an "enc", and this provider takes no default for either.',
+                    'The client "%s" registers %s without %s, which names the key a document is encrypted to (OIDC Registration section 2).',
                     $clientId,
-                    $carriesAlgorithm ? $algorithmOption : $methodOption,
-                    $carriesAlgorithm ? $methodOption : $algorithmOption,
+                    $methodOption,
+                    $algorithmOption,
                 ),
             );
         }
-        $algorithmName = $metadata->value($algorithmOption);
-        $methodName = $metadata->value($methodOption);
-        if (! is_string($algorithmName) || ! is_string($methodName)) {
-            throw new InvalidClientMetadataException(
-                is_string($algorithmName) ? $methodOption : $algorithmOption,
-                $metadata->sourceOf(is_string($algorithmName) ? $methodOption : $algorithmOption),
-                sprintf('The %s and %s options of the client "%s" must be strings.', $algorithmOption, $methodOption, $clientId),
-            );
-        }
-
         try {
             $algorithm = $this->keyEncryption->named($algorithmName);
         } catch (UnsupportedAlgorithmException $exception) {
@@ -414,9 +412,25 @@ final readonly class ClientMetadataReader
         }
 
         try {
-            $method = $this->contentEncryption->named($methodName);
+            $method = $this->contentEncryption->named($registeredMethod ?? self::DEFAULT_CONTENT_ENCRYPTION);
         } catch (UnsupportedAlgorithmException $exception) {
-            throw $this->oneOf($clientId, $methodOption, $metadata, AlgorithmNames::of($this->contentEncryption->all()), $exception);
+            if ($registeredMethod !== null) {
+                throw $this->oneOf($clientId, $methodOption, $metadata, AlgorithmNames::of($this->contentEncryption->all()), $exception);
+            }
+
+            throw new InvalidClientMetadataException(
+                $methodOption,
+                $metadata->sourceOf($algorithmOption),
+                sprintf(
+                    'The client "%s" registers %s without %s, whose default %s this provider is not wired with: register one of: %s.',
+                    $clientId,
+                    $algorithmOption,
+                    $methodOption,
+                    self::DEFAULT_CONTENT_ENCRYPTION,
+                    implode(', ', AlgorithmNames::of($this->contentEncryption->all())),
+                ),
+                $exception,
+            );
         }
 
         return new ResponseEncryption($algorithm, $method);

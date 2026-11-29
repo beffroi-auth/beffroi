@@ -8,8 +8,9 @@ use Beffroi\Core\Domain\Session\RequestContext;
 use Beffroi\Core\Domain\Tenant\Tenant;
 use Beffroi\Core\Exception\KeyNotFoundException;
 use Beffroi\Core\Exception\KmsUnavailableException;
+use Beffroi\Core\Port\JwsSignerInterface;
+use Beffroi\Core\Port\SignatureAlgorithmsInterface;
 use Beffroi\Oidc\Application\Client\ClientAuthenticator;
-use Beffroi\Oidc\Application\Client\ClientDocumentIssuer;
 use Beffroi\Oidc\Application\Request\RequestParameters;
 use Beffroi\Oidc\Application\Token\AccessTokenInspector;
 use Beffroi\Oidc\Domain\Client\Certificate\ClientCertificate;
@@ -17,6 +18,7 @@ use Beffroi\Oidc\Domain\Client\Client;
 use Beffroi\Oidc\Domain\Event\IntrospectionAnswered;
 use Beffroi\Oidc\Domain\Introspection\IntrospectionResponse;
 use Beffroi\Oidc\Domain\Token\InspectedAccessToken;
+use Beffroi\Oidc\Domain\Token\JwtPayload;
 use Beffroi\Oidc\Exception\ClientKeysUnavailableException;
 use Beffroi\Oidc\Exception\InvalidClientException;
 use Beffroi\Oidc\Exception\InvalidTokenException;
@@ -29,22 +31,33 @@ use Psr\EventDispatcher\EventDispatcherInterface;
  */
 final readonly class IntrospectionHandler
 {
+    /**
+     * @param JwsSignerInterface $signer deprecated, read only without $responses to sign as 0.1.0 did; 0.2.0 removes it
+     * @param SignatureAlgorithmsInterface $algorithms deprecated, read only without $responses; 0.2.0 removes it
+     * @param IntrospectionResponseIssuer|null $responses without it, a response is signed with the default algorithm
+     *                                                    whatever the client registered, and never encrypted
+     */
     public function __construct(
         private ClientAuthenticator $clients,
         private EndpointLocatorInterface $endpoints,
         private AccessTokenInspector $tokens,
-        private ClientDocumentIssuer $documents,
+        private JwsSignerInterface $signer,
+        private SignatureAlgorithmsInterface $algorithms,
         private EventDispatcherInterface $events,
+        private ?IntrospectionResponseIssuer $responses = null,
     ) {
     }
 
     /**
      * @param array<string, mixed> $parameters
      *
+     * @param bool $signed whether the caller asked for a JWT (RFC 9701 §4); a caller that registered an encryption is
+     *                     answered one whatever it asked
+     *
      * @throws OAuth2Exception invalid_client or invalid_request, never for a token that is not active
-     * @throws KeyNotFoundException when a response asked signed is to be signed with an algorithm the tenant holds no key for
+     * @throws KeyNotFoundException when the response is signed with an algorithm the tenant holds no key for
      * @throws KmsUnavailableException
-     * @throws ClientKeysUnavailableException when a response asked signed is to be encrypted to a key the caller does not publish
+     * @throws ClientKeysUnavailableException when the response is encrypted to a key the caller does not publish
      */
     public function handle(
         Tenant $tenant,
@@ -72,7 +85,8 @@ final readonly class IntrospectionHandler
         $response = $described === null
             ? IntrospectionResponse::inactive()
             : IntrospectionResponse::active($described->token, $tenant->issuer);
-        $response = $signed ? $this->sign($tenant, $caller, $response, $context) : $response;
+        $sealed = $this->responses !== null && $caller->registration->introspectionResponse->isEncrypted();
+        $response = $signed || $sealed ? $this->sign($tenant, $caller, $response, $context) : $response;
         $person = $described?->user;
         if ($person !== null) {
             $this->events->dispatch(new IntrospectionAnswered(
@@ -117,13 +131,12 @@ final readonly class IntrospectionHandler
             'token_introspection' => $response->members,
         ];
 
-        return $response->signed($this->documents->issue(
-            $caller,
-            $this->documents->address($caller, $caller->registration->introspectionResponse),
-            $claims,
-            [
-                'typ' => IntrospectionResponse::JWT_TYPE,
-            ],
-        ));
+        if ($this->responses !== null) {
+            return $response->signed($this->responses->issue($tenant, $caller, $claims));
+        }
+
+        return $response->signed($this->signer->sign($tenant, $this->algorithms->defaultAlgorithm(), JwtPayload::encode($claims), [
+            'typ' => IntrospectionResponse::JWT_TYPE,
+        ]));
     }
 }
