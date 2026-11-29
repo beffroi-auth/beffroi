@@ -14,7 +14,7 @@ All notable changes to this project are documented in this file, in reverse chro
   through, raises the side it writes in its unit and hands the other to `VersionRaisesInterface`.
 - `beffroi/beffroi`: a version rises in its row from what the row holds (`VersionRaisedInTheRow`), never lost nor
   rewound by two writers. The raises of the other side of a membership go to `version_raises`, a transport that is
-  always a queue of the database, retried thirty-one times over twenty-five hours, and `beffroi:doctor` names those
+  always a queue of the database, in thirty-one attempts over twenty-five hours, and `beffroi:doctor` names those
   that wait in the failure transport.
 
 ### Changed
