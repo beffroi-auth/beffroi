@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http;
 
 use App\Controller\LoginController;
+use DateTimeImmutable;
 use Beffroi\Oidc\Domain\Interaction\LoginRequirement;
 use function array_is_list;
 use function is_array;
@@ -20,6 +21,11 @@ use Symfony\Component\HttpFoundation\Session\SessionInterface;
 final readonly class LoginTarget
 {
     public const string SESSION_KEY = '_beffroi_login_target';
+
+    /**
+     * Apart from the page waiting for the login, which the page forgets once served: the moment outlives it.
+     */
+    public const string SIGN_IN_AGAIN_KEY = '_beffroi_signed_in_again_for';
 
     public function __construct(
         private InteractionPages $pages,
@@ -53,6 +59,38 @@ final readonly class LoginTarget
         $this->addresses->forget($httpSession, null);
 
         return $this->pages->redirectToRoute(LoginController::ROUTE);
+    }
+
+    /**
+     * OIDC Registration §2: a person whose session is older than the client allows signs in again, and a proof given
+     * since then meets the default of that approval alone, whatever its default.
+     *
+     * @param array<string, string> $parameters written by the provider, never what a request carried
+     * @param string $approval what names the approval, written by the provider
+     */
+    public function sendToSignInAgain(
+        SessionInterface $httpSession,
+        string $route,
+        array $parameters,
+        string $approval,
+        DateTimeImmutable $at,
+    ): RedirectResponse {
+        $httpSession->set(self::SIGN_IN_AGAIN_KEY, [
+            'approval' => $approval,
+            'at' => $at->getTimestamp(),
+        ]);
+
+        return $this->sendToLogin($httpSession, $route, $parameters, requirement: LoginRequirement::MaxAgeExceeded);
+    }
+
+    public function askedToSignInAgainAt(SessionInterface $httpSession, string $approval): ?DateTimeImmutable
+    {
+        $asked = $httpSession->get(self::SIGN_IN_AGAIN_KEY);
+        if (! is_array($asked) || ($asked['approval'] ?? null) !== $approval || ! is_int($asked['at'] ?? null)) {
+            return null;
+        }
+
+        return new DateTimeImmutable('@' . $asked['at']);
     }
 
     public function isPending(SessionInterface $httpSession): bool

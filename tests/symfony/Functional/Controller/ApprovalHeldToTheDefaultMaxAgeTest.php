@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace App\Tests\Symfony\Functional\Controller;
 
 use function base64_encode;
+use App\Ciba\Conformance\AutomatedApprovalController;
 use Beffroi\Oidc\Domain\Client\Registration\InitialAccessToken;
 use Beffroi\Oidc\Domain\Secret\DrawnSecret;
 use Beffroi\Oidc\Port\InitialAccessTokenRepositoryInterface;
+use function http_build_query;
 use function json_encode;
 use const JSON_THROW_ON_ERROR;
 use PHPUnit\Framework\Attributes\Test;
+use function sprintf;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Uid\Uuid;
 
@@ -123,8 +126,121 @@ final class ApprovalHeldToTheDefaultMaxAgeTest extends BrowserTestCase
     }
 
     /**
+     * OIDC Registration §2, OIDC Core §3.1.2.1
+     */
+    #[Test]
+    public function aBackchannelApprovalHeldToNoSecondGoesThroughOnceThePersonSignedInAgain(): void
+    {
+        // Given
+        $client = $this->register(['urn:openid:params:grant-type:ciba'], [
+            'backchannel_token_delivery_mode' => 'poll',
+            'default_max_age' => 0,
+        ]);
+        $this->signIn(self::userWithPassword('alice', self::PASSWORD));
+        $this->askForAlice($client);
+        self::aSecondLater();
+        $this->answerTheBackchannelRequest();
+        $this->signInAgainOnTheLoginPage();
+        static::assertSame('/account/approvals', $this->browser->getResponse()->headers->get('Location'));
+        self::aSecondLater();
+
+        // When
+        $this->answerTheBackchannelRequest();
+
+        // Then
+        static::assertCount(1, $this->browser->getCrawler()->filter('p[data-answer="approved"]'));
+    }
+
+    /**
+     * OIDC Registration §2, OIDC Core §3.1.2.1, RFC 8628 §3.3
+     */
+    #[Test]
+    public function aDeviceApprovalHeldToNoSecondGoesThroughOnceThePersonSignedInAgain(): void
+    {
+        // Given
+        $client = $this->register(['urn:ietf:params:oauth:grant-type:device_code'], [
+            'default_max_age' => 0,
+        ]);
+        $this->browser->request(
+            'POST',
+            '/device_authorization',
+            [
+                'scope' => 'openid profile',
+            ],
+            server: self::credentialsOf($client),
+        );
+        $userCode = self::string(self::json($this->browser->getResponse())['user_code']);
+        $this->signIn(self::userWithPassword('alice', self::PASSWORD));
+        $crawler = $this->browser->submit($this->browser
+            ->request('GET', '/device')
+            ->selectButton('Continue')
+            ->form([
+                'user_code' => $userCode,
+            ]));
+        self::aSecondLater();
+        $this->browser->submit($crawler->selectButton('Allow')->form());
+        $this->signInAgainOnTheLoginPage();
+        $crawler = $this->browser->followRedirect();
+        self::aSecondLater();
+
+        // When
+        $this->browser->submit($crawler->selectButton('Allow')->form());
+
+        // Then
+        static::assertCount(1, $this->browser->getCrawler()->filter('p[data-answer="approved"]'));
+    }
+
+    /**
+     * OIDC Registration §2, CIBA Core §10.1
+     */
+    #[Test]
+    public function theSuiteApprovesForAClientHeldToNoSecond(): void
+    {
+        // Given
+        $client = $this->register(['urn:openid:params:grant-type:ciba'], [
+            'backchannel_token_delivery_mode' => 'poll',
+            'default_max_age' => 0,
+        ]);
+        self::userWithPassword('alice', self::PASSWORD);
+        $this->browser->request(
+            'POST',
+            '/backchannel_authentication',
+            [
+                'scope' => 'openid profile',
+                'login_hint' => 'alice-subject',
+            ],
+            server: self::credentialsOf($client),
+        );
+        $authRequestId = self::string(self::json($this->browser->getResponse())['auth_req_id']);
+
+        // When
+        $this->browser->request('POST', sprintf('/ciba/conformance/approval?%s', http_build_query([
+            AutomatedApprovalController::REQUEST_PARAMETER => $authRequestId,
+            AutomatedApprovalController::ANSWER_PARAMETER => AutomatedApprovalController::ANSWER_ALLOW,
+            AutomatedApprovalController::USERNAME_PARAMETER => 'alice',
+            AutomatedApprovalController::PASSWORD_PARAMETER => self::PASSWORD,
+        ])));
+
+        // Then
+        $response = $this->browser->getResponse();
+        static::assertSame(Response::HTTP_OK, $response->getStatusCode(), self::string($response->getContent()));
+        static::assertSame(AutomatedApprovalController::ANSWER_ALLOW, self::json($response)['answer']);
+    }
+
+    private function signInAgainOnTheLoginPage(): void
+    {
+        $crawler = $this->browser->request('GET', '/login');
+        $this->browser->submit($crawler
+            ->selectButton('Sign in')
+            ->form([
+                '_username' => 'alice',
+                '_password' => self::PASSWORD,
+            ]));
+    }
+
+    /**
      * @param list<string> $grantTypes
-     * @param array<string, string> $members
+     * @param array<string, string|int> $members
      *
      * @return array{client_id: string, client_secret: string}
      */

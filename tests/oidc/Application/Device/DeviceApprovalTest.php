@@ -365,6 +365,60 @@ final class DeviceApprovalTest extends TestCase
         static::assertTrue($record->isApproved());
     }
 
+    /**
+     * OIDC Registration §2
+     */
+    #[Test]
+    public function aProofGivenSinceThePersonWasAskedMeetsTheDefaultOfThatApproval(): void
+    {
+        // Given
+        $this->client = Clients::appliance($this->tenant, new FakePasswordHasher()->hash(Clients::SECRET), defaultMaxAge: 0);
+        $record = $this->record();
+        $askedAt = $this->clock->now();
+        $session = Fixtures::session(Fixtures::user($this->tenant), $askedAt);
+        $this->clock->modify('+5 seconds');
+
+        // When / Then
+        static::assertFalse($this->heldToTheClient()->asksToAuthenticateAgain($record, $session, $askedAt));
+    }
+
+    /**
+     * OIDC Registration §2
+     */
+    #[Test]
+    public function aProofGivenBeforeThePersonWasAskedDoesNotMeetTheDefault(): void
+    {
+        // Given
+        $this->client = Clients::appliance($this->tenant, new FakePasswordHasher()->hash(Clients::SECRET), defaultMaxAge: 0);
+        $record = $this->record();
+        $session = Fixtures::session(Fixtures::user($this->tenant), $this->clock->now()->modify('-1 second'));
+        $askedAt = $this->clock->now();
+        $this->clock->modify('+5 seconds');
+
+        // When / Then
+        static::assertTrue($this->heldToTheClient()->asksToAuthenticateAgain($record, $session, $askedAt));
+    }
+
+    /**
+     * OIDC Registration §2
+     */
+    #[Test]
+    public function anApprovalByASessionSignedInAgainSinceThePersonWasAskedGoesThrough(): void
+    {
+        // Given
+        $this->client = Clients::appliance($this->tenant, new FakePasswordHasher()->hash(Clients::SECRET), defaultMaxAge: 0);
+        $record = $this->record();
+        $askedAt = $this->clock->now();
+        $session = Fixtures::session(Fixtures::user($this->tenant), $askedAt);
+        $this->clock->modify('+5 seconds');
+
+        // When
+        $this->heldToTheClient()->approve($record, $session, $this->context, $askedAt);
+
+        // Then
+        static::assertTrue($record->isApproved());
+    }
+
     private function heldToTheClient(): DeviceApproval
     {
         return new DeviceApproval(

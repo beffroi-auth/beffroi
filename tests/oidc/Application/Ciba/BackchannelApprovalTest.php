@@ -459,6 +459,61 @@ final class BackchannelApprovalTest extends TestCase
         $this->approval->approve($record, Fixtures::session($this->alice, $this->clock->now()->modify('-61 seconds')), $this->context);
     }
 
+    /**
+     * OIDC Registration §2
+     */
+    #[Test]
+    public function aProofGivenSinceThePersonWasAskedMeetsTheDefaultOfThatApproval(): void
+    {
+        // Given
+        $this->client = Clients::backchannel($this->tenant, new FakePasswordHasher()->hash(Clients::SECRET), defaultMaxAge: 0);
+        $record = $this->record();
+        $askedAt = $this->clock->now();
+        $session = Fixtures::session($this->alice, $askedAt);
+        $this->clock->modify('+5 seconds');
+
+        // When / Then
+        static::assertFalse($this->approval->asksToAuthenticateAgain($record, $session, $askedAt));
+    }
+
+    /**
+     * OIDC Registration §2
+     */
+    #[Test]
+    public function aProofGivenBeforeThePersonWasAskedDoesNotMeetTheDefault(): void
+    {
+        // Given
+        $this->client = Clients::backchannel($this->tenant, new FakePasswordHasher()->hash(Clients::SECRET), defaultMaxAge: 0);
+        $record = $this->record();
+        $session = Fixtures::session($this->alice, $this->clock->now()->modify('-1 second'));
+        $askedAt = $this->clock->now();
+        $this->clock->modify('+5 seconds');
+
+        // When / Then
+        static::assertTrue($this->approval->asksToAuthenticateAgain($record, $session, $askedAt));
+    }
+
+    /**
+     * OIDC Registration §2
+     */
+    #[Test]
+    public function anApprovalByASessionSignedInAgainSinceThePersonWasAskedGoesThrough(): void
+    {
+        // Given
+        $this->client = Clients::backchannel($this->tenant, new FakePasswordHasher()->hash(Clients::SECRET), defaultMaxAge: 0);
+        $record = $this->record();
+        $this->records->save($record);
+        $askedAt = $this->clock->now();
+        $session = Fixtures::session($this->alice, $askedAt);
+        $this->clock->modify('+5 seconds');
+
+        // When
+        $this->approval->approve($record, $session, $this->context, $askedAt);
+
+        // Then
+        static::assertTrue($record->isApproved());
+    }
+
     private function aliceHoldsAPasskey(): PasskeyCredential
     {
         $passkey = Fixtures::passkey($this->alice);

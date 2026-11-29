@@ -16,6 +16,7 @@ use Beffroi\Oidc\Domain\Device\UserCode;
 use Beffroi\Oidc\Domain\Interaction\StepUp;
 use Beffroi\Oidc\Exception\LogicException;
 use Beffroi\Oidc\Port\DeviceAuthorizationRecordRepositoryInterface;
+use DateTimeImmutable;
 use Psr\Clock\ClockInterface;
 
 /**
@@ -54,9 +55,12 @@ final readonly class DeviceApproval
         return $record;
     }
 
-    public function asksToAuthenticateAgain(DeviceAuthorizationRecord $record, AuthenticationSession $session): bool
+    /**
+     * @param DateTimeImmutable|null $askedAt when the person was sent to sign in again for this approval
+     */
+    public function asksToAuthenticateAgain(DeviceAuthorizationRecord $record, AuthenticationSession $session, ?DateTimeImmutable $askedAt = null): bool
     {
-        return $this->authentication?->asksToAuthenticateAgain($record, $session, $this->clock->now()) ?? false;
+        return $this->authentication?->asksToAuthenticateAgain($record, $session, $this->clock->now(), $askedAt) ?? false;
     }
 
     public function stepUpFor(DeviceAuthorizationRecord $record, AuthenticationSession $session): ?StepUp
@@ -65,11 +69,17 @@ final readonly class DeviceApproval
     }
 
     /**
+     * @param DateTimeImmutable|null $askedAt when the person was sent to sign in again for this approval
+     *
      * @throws LogicException when the request was answered already, or the session is too old or still owes a proof
      */
-    public function approve(DeviceAuthorizationRecord $record, AuthenticationSession $session, RequestContext $context): void
-    {
-        if ($this->asksToAuthenticateAgain($record, $session)) {
+    public function approve(
+        DeviceAuthorizationRecord $record,
+        AuthenticationSession $session,
+        RequestContext $context,
+        ?DateTimeImmutable $askedAt = null,
+    ): void {
+        if ($this->asksToAuthenticateAgain($record, $session, $askedAt)) {
             throw new LogicException('A device authorization request is approved by a session no older than its client allows; the page that answers it reads asksToAuthenticateAgain() first.');
         }
         if ($this->stepUpFor($record, $session) !== null) {

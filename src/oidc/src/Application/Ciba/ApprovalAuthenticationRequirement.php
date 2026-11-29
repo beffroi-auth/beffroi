@@ -27,11 +27,24 @@ final readonly class ApprovalAuthenticationRequirement
 
     /**
      * OIDC Registration §2: neither CIBA Core §7.1 nor RFC 8628 §3.1 carries a max_age, so the default of the client is
-     * the one that applies.
+     * the one that applies. A proof given since the person was asked for this approval meets it, whatever the default.
+     *
+     * @param DateTimeImmutable|null $askedAt when the person was sent to sign in again for this approval
      */
-    public function asksToAuthenticateAgain(ApprovableRequestInterface $record, AuthenticationSession $session, DateTimeImmutable $now): bool
-    {
-        return $record->mayBeAnsweredBy($session->user) && MaxAge::of(null, $record->client->registration)->isExceededBy($session, $now);
+    public function asksToAuthenticateAgain(
+        ApprovableRequestInterface $record,
+        AuthenticationSession $session,
+        DateTimeImmutable $now,
+        ?DateTimeImmutable $askedAt = null,
+    ): bool {
+        if (! $record->mayBeAnsweredBy($session->user)) {
+            return false;
+        }
+        if ($askedAt !== null && $session->authenticatedAt()->getTimestamp() >= $askedAt->getTimestamp()) {
+            return false;
+        }
+
+        return MaxAge::of(null, $record->client->registration)->isExceededBy($session, $now);
     }
 
     public function stepUpFor(ApprovableRequestInterface $record, AuthenticationSession $session): ?StepUp
