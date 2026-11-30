@@ -4,7 +4,7 @@
 # PHP, FrankenPHP and Debian that commit names. Dependabot proposes a release of FrankenPHP or a point release of
 # Debian as a new tag, and a rebuild of the same tag (FrankenPHP's for a patch of PHP, Debian's for a security
 # update) as a new digest (issue #1216).
-FROM dunglas/frankenphp:1.14.0-php8.5-trixie@sha256:0b21a2960d1a2e146d283f1e3ee7ef64b3c27781e372f13457f1c41d2419be75 AS frankenphp_base
+FROM dunglas/frankenphp:1.14.0-php8.5-trixie@sha256:b8e0919047838ea32771ef573d74df9a9128de1e908a999366e26c11bc6e7ba4 AS frankenphp_base
 
 WORKDIR /app
 
