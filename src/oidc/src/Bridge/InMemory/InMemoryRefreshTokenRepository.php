@@ -7,6 +7,7 @@ namespace Beffroi\Oidc\Bridge\InMemory;
 use function array_filter;
 use function array_values;
 use DateTimeImmutable;
+use function hash_equals;
 use Beffroi\Oidc\Domain\Consent\Consent;
 use Beffroi\Oidc\Domain\Token\RefreshToken;
 use Beffroi\Oidc\Port\RefreshTokenRepositoryInterface;
@@ -35,7 +36,7 @@ final class InMemoryRefreshTokenRepository implements RefreshTokenRepositoryInte
 
     public function findByAuthorizationCode(string $codeHash): array
     {
-        return array_values(array_filter($this->tokens, static fn (RefreshToken $token): bool => $token->family->grantingRecordHash === $codeHash));
+        return array_values(array_filter($this->tokens, static fn (RefreshToken $token): bool => hash_equals($token->family->grantingRecordHash, $codeHash)));
     }
 
     public function findBySession(Uuid $session): array

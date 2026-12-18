@@ -6,6 +6,7 @@ namespace Beffroi\Core\Domain\Chain;
 
 use Beffroi\Core\Exception\InvalidArgumentException;
 use function hash;
+use function hash_equals;
 use function pack;
 use function preg_match;
 use function sprintf;
@@ -66,6 +67,6 @@ final readonly class Link
 
     public function equals(self $other): bool
     {
-        return $this->position === $other->position && $this->hash === $other->hash;
+        return $this->position === $other->position && hash_equals($this->hash, $other->hash);
     }
 }
