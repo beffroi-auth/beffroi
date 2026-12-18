@@ -7,6 +7,7 @@ namespace Beffroi\Core\Tests\Domain\Identity;
 use Beffroi\Core\Domain\Identity\Profile;
 use Beffroi\Core\Domain\Identity\UserSource;
 use Beffroi\Core\Exception\InvalidArgumentException;
+use PHPUnit\Framework\Attributes\DoesNotPerformAssertions;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -94,13 +95,11 @@ final class UserSourceTest extends TestCase
      */
     #[Test]
     #[DataProvider('provideDescriptionsASourceLeaves')]
+    #[DoesNotPerformAssertions]
     public function aDescriptionThatChangesNothingTheSourceHoldsIsLeftToItsAuthor(UserSource $source, array $changed): void
     {
-        // When
+        // When / Then
         $source->assertLeaves($changed);
-
-        // Then
-        $this->expectNotToPerformAssertions();
     }
 
     /**

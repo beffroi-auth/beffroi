@@ -7,6 +7,7 @@ namespace App\Tests\Symfony\Unit\Load;
 use DateInterval;
 use App\Load\LoadBudget;
 use Beffroi\Core\Exception\LoadBudgetSpentException;
+use PHPUnit\Framework\Attributes\DoesNotPerformAssertions;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
@@ -20,18 +21,16 @@ final class LoadBudgetTest extends TestCase
     private const int LIMIT = 3;
 
     #[Test]
+    #[DoesNotPerformAssertions]
     public function itTakesWhatTheWindowHasRoomFor(): void
     {
         // Given
         $budget = self::budget();
 
-        // When
+        // When / Then
         for ($request = 1; $request <= self::LIMIT; ++$request) {
             $budget->consume('198.51.100.7');
         }
-
-        // Then
-        $this->expectNotToPerformAssertions();
     }
 
     #[Test]
@@ -76,17 +75,15 @@ final class LoadBudgetTest extends TestCase
      * Decision 0014
      */
     #[Test]
+    #[DoesNotPerformAssertions]
     public function whatOneKeySpendsIsNotCountedOnAnother(): void
     {
         // Given
         $budget = self::budget(1);
         $budget->consume('198.51.100.7');
 
-        // When
+        // When / Then
         $budget->consume('198.51.100.8');
-
-        // Then
-        $this->expectNotToPerformAssertions();
     }
 
     #[Test]

@@ -13,6 +13,7 @@ use Beffroi\Saml2\Model\Metadata\Binding;
 use Beffroi\Saml2\Model\Metadata\Endpoint;
 use Beffroi\Saml2\Model\Tests\Unit\Metadata\MetadataFixtures;
 use Beffroi\Xml\Dsig\Exception\InvalidKey;
+use PHPUnit\Framework\Attributes\DoesNotPerformAssertions;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -26,12 +27,10 @@ final class RoleRulesTest extends TestCase
      * Section 7
      */
     #[Test]
+    #[DoesNotPerformAssertions]
     public function itAcceptsEveryListAtItsBound(): void
     {
-        // Then
-        $this->expectNotToPerformAssertions();
-
-        // When
+        // When / Then
         RoleRules::check(
             'https://idp.example.com',
             array_fill(0, 16, MetadataFixtures::certificate('idp')),
