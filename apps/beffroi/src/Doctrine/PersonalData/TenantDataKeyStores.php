@@ -101,9 +101,9 @@ final class TenantDataKeyStores implements RewrappableDataKeyStoreInterface
         return $this->reader()->all($client);
     }
 
-    public function rewrap(StoredDataKey $row, DataKey $rewrapped, string $client): void
+    public function rewrap(StoredDataKey $row, DataKey $rewrapped, string $client, bool $acceptV1Binding = false): void
     {
-        $this->reader()->rewrap($row, $rewrapped, $client);
+        $this->reader()->rewrap($row, $rewrapped, $client, $acceptV1Binding);
     }
 
     public function wrappingContextOf(StoredDataKey $row): string
