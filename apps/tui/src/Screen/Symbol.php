@@ -43,7 +43,7 @@ final readonly class Symbol
             }
         }
 
-        return new self((int) array_key_last(self::CUTS));
+        return new self(array_key_last(self::CUTS));
     }
 
     /**

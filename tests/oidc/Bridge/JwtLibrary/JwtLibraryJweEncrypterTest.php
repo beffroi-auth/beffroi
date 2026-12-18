@@ -8,6 +8,7 @@ use Beffroi\Core\Tests\Fixture\Algorithms;
 use Beffroi\Oidc\Bridge\JwtLibrary\JwtLibraryJweEncrypter;
 use Beffroi\Oidc\Exception\ClientKeysUnavailableException;
 use Beffroi\Oidc\Tests\Fixture\ClientEncryption;
+use PHPUnit\Framework\Attributes\DoesNotPerformAssertions;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -79,16 +80,14 @@ final class JwtLibraryJweEncrypterTest extends TestCase
      * RFC 7518 §4.6
      */
     #[Test]
+    #[DoesNotPerformAssertions]
     public function aKeyThatReceivesAJweIsTakenAsItIs(): void
     {
         // Given
         /** @var array<string, mixed> $recipient */
         $recipient = ClientEncryption::privateKey()->toPublic()->all();
 
-        // Then
-        $this->expectNotToPerformAssertions();
-
-        // When
+        // When / Then
         $this->encrypter->assertReceives($recipient, ClientEncryption::registration());
     }
 

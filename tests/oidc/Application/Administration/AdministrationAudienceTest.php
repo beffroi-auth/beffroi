@@ -35,6 +35,7 @@ use Beffroi\Oidc\Tests\Fixture\Requests;
 use Beffroi\Oidc\Tests\Fixture\Tokens;
 use Closure;
 use function str_repeat;
+use PHPUnit\Framework\Attributes\DoesNotPerformAssertions;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -113,54 +114,46 @@ final class AdministrationAudienceTest extends TestCase
     }
 
     #[Test]
+    #[DoesNotPerformAssertions]
     public function anAdministratorIsNotDeniedTheAdministrationApi(): void
     {
         // Given
         $request = Requests::authorization($this->client, resources: ResourceIndicators::of([Administrations::RESOURCE]));
 
-        // Then
-        $this->expectNotToPerformAssertions();
-
-        // When
+        // When / Then
         $this->audience->assertAdministeredBy($request, $this->administrator);
     }
 
     #[Test]
+    #[DoesNotPerformAssertions]
     public function aPersonWhoDoesNotAdministerTheTenantIsNotDeniedAnotherResource(): void
     {
         // Given
         $request = Requests::authorization($this->client, resources: ResourceIndicators::of([Clients::CALENDAR]));
 
-        // Then
-        $this->expectNotToPerformAssertions();
-
-        // When
+        // When / Then
         $this->audience->assertAdministeredBy($request, $this->somebodyElse);
     }
 
     #[Test]
+    #[DoesNotPerformAssertions]
     public function aTenantWhoseDeploymentNamesNoAdministrationApiReservesNothing(): void
     {
         // Given
         $request = Requests::authorization($this->client, resources: ResourceIndicators::of([Administrations::RESOURCE]));
 
-        // Then
-        $this->expectNotToPerformAssertions();
-
-        // When
+        // When / Then
         Administrations::none()->assertAdministeredBy($request, $this->somebodyElse);
     }
 
     #[Test]
+    #[DoesNotPerformAssertions]
     public function anAdministratorSignedInWithAPasskeyGetsABoundTokenForTheAdministrationApi(): void
     {
         // Given
         $authorization = $this->authorization($this->administrator, self::passkey(), true);
 
-        // Then
-        $this->expectNotToPerformAssertions();
-
-        // When
+        // When / Then
         $this->audience->assertMayBeAddressedBy($authorization, Fixtures::now());
     }
 
@@ -246,28 +239,24 @@ final class AdministrationAudienceTest extends TestCase
      * Decision 0031
      */
     #[Test]
+    #[DoesNotPerformAssertions]
     public function aTokenForAnotherResourceOutlivesTheExpiryOfItsSession(): void
     {
         // Given
         $authorization = $this->authorization($this->administrator, self::passkey(), true, Clients::CALENDAR);
 
-        // Then
-        $this->expectNotToPerformAssertions();
-
-        // When
+        // When / Then
         $this->audience->assertMayBeAddressedBy($authorization, Fixtures::now()->modify('+12 hours'));
     }
 
     #[Test]
+    #[DoesNotPerformAssertions]
     public function aTokenForAnotherResourceIsNotHeldToTheReservation(): void
     {
         // Given
         $authorization = $this->authorization($this->somebodyElse, self::password(), false, Clients::CALENDAR);
 
-        // Then
-        $this->expectNotToPerformAssertions();
-
-        // When
+        // When / Then
         $this->audience->assertMayBeAddressedBy($authorization, Fixtures::now());
     }
 

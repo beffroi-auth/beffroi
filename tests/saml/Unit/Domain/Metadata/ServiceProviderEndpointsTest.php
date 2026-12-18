@@ -6,6 +6,7 @@ namespace Beffroi\Saml\Tests\Unit\Domain\Metadata;
 
 use Beffroi\Core\Exception\InvalidArgumentException;
 use Beffroi\Saml\Domain\Metadata\ServiceProviderEndpoints;
+use PHPUnit\Framework\Attributes\DoesNotPerformAssertions;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -32,12 +33,10 @@ final class ServiceProviderEndpointsTest extends TestCase
      * S-38, M-8
      */
     #[Test]
+    #[DoesNotPerformAssertions]
     public function anotherEntityIdIsTheServiceProvidersOwn(): void
     {
-        // Then
-        $this->expectNotToPerformAssertions();
-
-        // When
+        // When / Then
         ServiceProviderEndpoints::assertOwnEntityId('https://id.acme.example/saml/metadata/', 'https://id.acme.example/saml/metadata');
     }
 }

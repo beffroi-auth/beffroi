@@ -153,18 +153,7 @@ final class ClientsSection implements SectionInterface
                 new TableColumn('administration', 6, 4),
             ]),
         ];
-        foreach ($this->tables as $table) {
-            $table->onInput(fn (string $data): bool => $this->asked($data));
-            $table->onLeave(function (): void {
-                $this->confirmation->forget();
-            });
-        }
         $this->tables[self::TOKENS]->addStyleClass(Shell::HIDDEN);
-        $this->tables[self::CLIENTS]->onChoose(function (int $row): void {
-            if ($this->context !== null && isset($this->clients[$row])) {
-                $this->open($this->context, $this->clients[$row]['id']);
-            }
-        });
         $this->detailMessage = new MessageWidget();
         $this->definitions = new DefinitionsWidget(true);
         $this->detailReading = new Reading($this->detailMessage);
@@ -175,6 +164,29 @@ final class ClientsSection implements SectionInterface
             new TableColumn('member', 14, 9),
             new TableColumn('value', 12, 8),
         ]);
+        $this->formField = new FieldWidget('keys.keep');
+        $this->formField->addStyleClass(Shell::HIDDEN);
+        $this->valueTable = new TableWidget([new TableColumn('value', 16, 9)]);
+        $this->valueTable->addStyleClass(Shell::HIDDEN);
+        $this->list = new Panel([$this->listMessage, ...array_values($this->tables)], weight: 3);
+        // as tall as its line until a client is opened, the list taking the rest
+        $this->detail = new Panel([$this->detailMessage, $this->definitions], false, 2);
+        $this->issuance = new Panel([$this->issuanceStatus, $this->issuanceMessage, $this->formTable, $this->formField, $this->valueTable], weight: 2);
+        $this->issuance->widget->addStyleClass(Shell::HIDDEN);
+        $this->frame->add($this->notice);
+        $this->frame->add(Panel::split([$this->list, $this->detail, $this->issuance]));
+        // the callbacks are wired once every widget exists, since what they call reads them all
+        foreach ($this->tables as $table) {
+            $table->onInput(fn (string $data): bool => $this->asked($data));
+            $table->onLeave(function (): void {
+                $this->confirmation->forget();
+            });
+        }
+        $this->tables[self::CLIENTS]->onChoose(function (int $row): void {
+            if ($this->context !== null && isset($this->clients[$row])) {
+                $this->open($this->context, $this->clients[$row]['id']);
+            }
+        });
         $this->formTable->onInput(fn (string $data): bool => $this->answeredInTheForm($data));
         $this->formTable->onChoose(function (int $row): void {
             if ($this->context !== null) {
@@ -184,7 +196,6 @@ final class ClientsSection implements SectionInterface
         $this->formTable->onLeave(function (): void {
             $this->leftTheIssuance();
         });
-        $this->formField = new FieldWidget('keys.keep');
         $this->formField->onSubmit(function (SubmitEvent $event): void {
             if ($this->context !== null) {
                 $this->kept($this->context, $event->getValue());
@@ -193,8 +204,6 @@ final class ClientsSection implements SectionInterface
         $this->formField->onLeave(function (): void {
             $this->leftTheIssuance();
         });
-        $this->formField->addStyleClass(Shell::HIDDEN);
-        $this->valueTable = new TableWidget([new TableColumn('value', 16, 9)]);
         $this->valueTable->onChoose(function (): void {
             if ($this->context !== null) {
                 $this->closeIssuance($this->context);
@@ -203,14 +212,6 @@ final class ClientsSection implements SectionInterface
         $this->valueTable->onLeave(function (): void {
             $this->leftTheIssuance();
         });
-        $this->valueTable->addStyleClass(Shell::HIDDEN);
-        $this->list = new Panel([$this->listMessage, ...array_values($this->tables)], weight: 3);
-        // as tall as its line until a client is opened, the list taking the rest
-        $this->detail = new Panel([$this->detailMessage, $this->definitions], false, 2);
-        $this->issuance = new Panel([$this->issuanceStatus, $this->issuanceMessage, $this->formTable, $this->formField, $this->valueTable], weight: 2);
-        $this->issuance->widget->addStyleClass(Shell::HIDDEN);
-        $this->frame->add($this->notice);
-        $this->frame->add(Panel::split([$this->list, $this->detail, $this->issuance]));
     }
 
     public function title(): string

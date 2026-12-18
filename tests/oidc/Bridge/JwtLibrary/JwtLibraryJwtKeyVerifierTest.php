@@ -16,6 +16,7 @@ use Jose\Component\Core\AlgorithmManager;
 use Jose\Component\Core\JWK;
 use Jose\Component\Signature\JWSBuilder;
 use Jose\Component\Signature\Serializer\CompactSerializer;
+use PHPUnit\Framework\Attributes\DoesNotPerformAssertions;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -28,17 +29,15 @@ final class JwtLibraryJwtKeyVerifierTest extends TestCase
      * OIDC Core §10.1
      */
     #[Test]
+    #[DoesNotPerformAssertions]
     public function aTokenThatNamesNoKeyIsVerifiedUnderTheOneKeyThatCouldHaveSignedIt(): void
     {
         // Given
         $signing = Algorithms::es256()->generateKey();
         $keys = new ClientJwks([self::published($signing), self::published(Algorithms::rs256()->generateKey())]);
 
-        // When
+        // When / Then
         self::verifier()->verify(self::signed($signing), $keys, ['ES256', 'RS256']);
-
-        // Then
-        $this->expectNotToPerformAssertions();
     }
 
     /**
@@ -63,6 +62,7 @@ final class JwtLibraryJwtKeyVerifierTest extends TestCase
      * RFC 7515 §4.1.4
      */
     #[Test]
+    #[DoesNotPerformAssertions]
     public function aTokenThatNamesItsKeyIsVerifiedUnderThatKeyAmongSeveral(): void
     {
         // Given
@@ -72,11 +72,8 @@ final class JwtLibraryJwtKeyVerifierTest extends TestCase
             self::published($signing),
         ]);
 
-        // When
+        // When / Then
         self::verifier()->verify(self::signed($signing, 'two'), $keys, ['ES256']);
-
-        // Then
-        $this->expectNotToPerformAssertions();
     }
 
     private static function signed(JWK $key, ?string $keyId = null): UnverifiedJwt

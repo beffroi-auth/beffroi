@@ -12,6 +12,7 @@ use function file_get_contents;
 use function file_put_contents;
 use function getenv;
 use function is_executable;
+use PHPUnit\Framework\Attributes\DoesNotPerformAssertions;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -51,16 +52,14 @@ final class GpgvSignatureTest extends TestCase
     }
 
     #[Test]
+    #[DoesNotPerformAssertions]
     public function aSignatureGpgvReportsValidForThePinnedPrimaryKeyVouches(): void
     {
         // Given
         $this->gpgv = FakeGpgv::answering(['NEWSIG', 'GOODSIG E689B4DEB95A98BA Fixture', FakeGpgv::validSignature(self::SUBKEY, self::FIXTURE_KEY)], 0);
 
-        // When
+        // When / Then
         self::verifier($this->gpgv->directory)->verify(self::FIXTURE . '/SHA256SUMS', self::FIXTURE . '/SHA256SUMS.asc');
-
-        // Then
-        $this->expectNotToPerformAssertions();
     }
 
     #[Test]
@@ -143,16 +142,14 @@ final class GpgvSignatureTest extends TestCase
     }
 
     #[Test]
+    #[DoesNotPerformAssertions]
     public function theGpgvOfTheMachineVouchesForASignatureOfThePinnedKey(): void
     {
         // Given
         $verifier = self::verifier(self::gpgvOfTheMachine());
 
-        // When
+        // When / Then
         $verifier->verify(self::FIXTURE . '/SHA256SUMS', self::FIXTURE . '/SHA256SUMS.asc');
-
-        // Then
-        $this->expectNotToPerformAssertions();
     }
 
     #[Test]
@@ -206,16 +203,14 @@ final class GpgvSignatureTest extends TestCase
      * The tag 4.2.7 of web-token/jwt-framework is signed by the key the releases are signed with.
      */
     #[Test]
+    #[DoesNotPerformAssertions]
     public function theGpgvOfTheMachineVouchesForASignatureOfTheReleaseKeyUnderTheKeyringTheProgramCarries(): void
     {
         // Given
         $verifier = GpgvSignature::ofTheReleases(['PATH' => self::gpgvOfTheMachine()]);
 
-        // When
+        // When / Then
         $verifier->verify(self::FIXTURE . '/jwt-framework-4.2.7.tag', self::FIXTURE . '/jwt-framework-4.2.7.tag.asc');
-
-        // Then
-        $this->expectNotToPerformAssertions();
     }
 
     private static function verifier(string $path): GpgvSignature

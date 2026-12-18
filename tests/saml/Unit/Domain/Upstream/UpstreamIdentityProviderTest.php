@@ -14,6 +14,7 @@ use Beffroi\Saml\Domain\Upstream\GroupMapping;
 use Beffroi\Saml\Domain\Upstream\ProfileAttribute;
 use Beffroi\Saml\Domain\Upstream\UpstreamIdentityProvider;
 use Beffroi\Saml\Tests\Fixture\IdentityProviderDocuments;
+use PHPUnit\Framework\Attributes\DoesNotPerformAssertions;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -370,12 +371,10 @@ final class UpstreamIdentityProviderTest extends TestCase
      */
     #[Test]
     #[DataProvider('provideEntityIdsOfAnother')]
+    #[DoesNotPerformAssertions]
     public function anEntityIdOfAnotherIsAccepted(string $entityId, ?string $identityProvider, ?string $serviceProvider): void
     {
-        // Then
-        $this->expectNotToPerformAssertions();
-
-        // When
+        // When / Then
         UpstreamIdentityProvider::assertNotTheTenant($entityId, $identityProvider, $serviceProvider);
     }
 

@@ -10,6 +10,7 @@ use Beffroi\Core\Tests\Fixture\Fixtures;
 use Beffroi\Oidc\Domain\Administration\ActingAdministrator;
 use Beffroi\Oidc\Exception\PersonsBudgetSpentException;
 use DateInterval;
+use PHPUnit\Framework\Attributes\DoesNotPerformAssertions;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
@@ -26,17 +27,15 @@ final class RateLimitedPersonsBudgetTest extends TestCase
     private const int LIMIT = 100;
 
     #[Test]
+    #[DoesNotPerformAssertions]
     public function personsWithinTheBudgetAreSpent(): void
     {
         // Given
         $budget = self::budget();
         $administrator = self::administrator(Fixtures::tenant(), 'alice');
 
-        // When
+        // When / Then
         $budget->spend($administrator, self::LIMIT);
-
-        // Then
-        $this->expectNotToPerformAssertions();
     }
 
     #[Test]
@@ -58,6 +57,7 @@ final class RateLimitedPersonsBudgetTest extends TestCase
     }
 
     #[Test]
+    #[DoesNotPerformAssertions]
     public function aRefusedReadSpendsNothing(): void
     {
         // Given
@@ -69,14 +69,12 @@ final class RateLimitedPersonsBudgetTest extends TestCase
         } catch (PersonsBudgetSpentException) {
         }
 
-        // When
+        // When / Then
         $budget->spend($administrator, 1);
-
-        // Then
-        $this->expectNotToPerformAssertions();
     }
 
     #[Test]
+    #[DoesNotPerformAssertions]
     public function anotherAdministratorOfTheSameTenantKeepsTheirOwnBudget(): void
     {
         // Given
@@ -84,11 +82,8 @@ final class RateLimitedPersonsBudgetTest extends TestCase
         $tenant = Fixtures::tenant();
         $budget->spend(self::administrator($tenant, 'alice'), self::LIMIT);
 
-        // When
+        // When / Then
         $budget->spend(self::administrator($tenant, 'bob'), self::LIMIT);
-
-        // Then
-        $this->expectNotToPerformAssertions();
     }
 
     #[Test]

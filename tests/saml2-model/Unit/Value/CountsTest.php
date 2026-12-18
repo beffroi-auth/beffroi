@@ -6,6 +6,7 @@ namespace Beffroi\Saml2\Model\Tests\Unit\Value;
 
 use Beffroi\Saml2\Model\Exception\LimitExceeded;
 use Beffroi\Saml2\Model\Value\Counts;
+use PHPUnit\Framework\Attributes\DoesNotPerformAssertions;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -18,12 +19,10 @@ final class CountsTest extends TestCase
      * M-17
      */
     #[Test]
+    #[DoesNotPerformAssertions]
     public function itAcceptsACountAtItsBound(): void
     {
-        // Then
-        $this->expectNotToPerformAssertions();
-
-        // When
+        // When / Then
         Counts::check(
             16,
             Counts::AUDIENCES,
