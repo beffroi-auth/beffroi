@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Beffroi\Core\Domain\Chain;
 
 use Beffroi\Core\Exception\InvalidArgumentException;
+use function hash_equals;
 
 /**
  * A row and the link stored beside it, as they are read: neither is trusted before the chain is followed.
@@ -29,6 +30,6 @@ final readonly class LinkedRow
 
     public function follows(Link $before, Link $computed): bool
     {
-        return $this->previous === $before->hash && $this->position === $computed->position && $this->hash === $computed->hash;
+        return hash_equals($this->previous, $before->hash) && $this->position === $computed->position && hash_equals($this->hash, $computed->hash);
     }
 }

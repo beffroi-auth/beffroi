@@ -8,6 +8,7 @@ use function array_filter;
 use function array_map;
 use function array_find;
 use function array_values;
+use function hash_equals;
 use Beffroi\Core\Domain\Tenant\Tenant;
 use Beffroi\Oidc\Domain\Client\ClientRecord;
 use function array_slice;
@@ -40,7 +41,7 @@ final class InMemoryClientStore implements RenewedRegistrationStoreInterface, Un
     public function saveRenewed(ClientRecord $record, string $presentedDigest, string $renewedDigest): bool
     {
         $stored = array_find($this->records, static fn (ClientRecord $kept): bool => $kept->id->equals($record->id));
-        if ($stored === null || $stored->registrationAccessTokenDigest !== $presentedDigest) {
+        if ($stored === null || ! hash_equals($stored->registrationAccessTokenDigest, $presentedDigest)) {
             return false;
         }
         $record->renewRegistrationAccessToken($renewedDigest);
