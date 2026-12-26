@@ -13,6 +13,7 @@ use Beffroi\Core\Exception\BrokenChainException;
 use Beffroi\Core\Exception\InvalidArgumentException;
 use Beffroi\Core\Port\ChainOfRowsInterface;
 use function count;
+use function hash_equals;
 use Generator;
 use function sprintf;
 
@@ -130,7 +131,7 @@ final readonly class ChainWalk
             );
         }
         $before = self::before($chain, $row);
-        if (! $row->follows($before, $before->then($row->row)) || $row->hash !== $signed->head->hash) {
+        if (! $row->follows($before, $before->then($row->row)) || ! hash_equals($row->hash, $signed->head->hash)) {
             throw new BrokenChainException(
                 $chain->name(),
                 $position,

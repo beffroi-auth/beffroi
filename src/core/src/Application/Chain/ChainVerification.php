@@ -12,6 +12,7 @@ use Beffroi\Core\Domain\Tenant\Tenant;
 use Beffroi\Core\Exception\BrokenChainException;
 use Beffroi\Core\Port\ChainOfRowsInterface;
 use const DATE_ATOM;
+use function hash_equals;
 use function sprintf;
 
 final readonly class ChainVerification
@@ -77,7 +78,7 @@ final readonly class ChainVerification
         }
         if ($position > $verified->start->position) {
             $row = $this->rows->linkedAfter($tenant, $chain, $position - 1, 1)[0] ?? null;
-            if ($row === null || $row->position !== $position || $row->hash !== $kept->head->hash) {
+            if ($row === null || $row->position !== $position || ! hash_equals($row->hash, $kept->head->hash)) {
                 throw new BrokenChainException($chain->name(), $position, sprintf(
                     'The rows up to position %d of the chain "%s" are not the ones a copy of its head signed at %s holds.',
                     $position,

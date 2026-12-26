@@ -15,6 +15,7 @@ use Beffroi\Core\Tests\Fixture\Fixtures;
 use Beffroi\Oidc\Domain\Ciba\PendingApproval;
 use Beffroi\Oidc\Domain\Ciba\PendingApprovalKind;
 use DateTimeImmutable;
+use PHPUnit\Framework\Attributes\DoesNotPerformAssertions;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -62,16 +63,14 @@ final class TellUserOfPendingApprovalHandlerTest extends TestCase
     }
 
     #[Test]
+    #[DoesNotPerformAssertions]
     public function aPersonOneChannelReachedIsNotToldAgain(): void
     {
         // Given
         $handler = $this->handler([ScriptedApprovalChannel::reaching(), ScriptedApprovalChannel::refusing('The SMS transport did not take the message.')]);
 
-        // When
+        // When / Then
         $handler($this->message());
-
-        // Then
-        $this->expectNotToPerformAssertions();
     }
 
     #[Test]
@@ -93,16 +92,14 @@ final class TellUserOfPendingApprovalHandlerTest extends TestCase
     }
 
     #[Test]
+    #[DoesNotPerformAssertions]
     public function aPersonNoChannelHasAWayToReachIsTheFailureOfNothing(): void
     {
         // Given
         $handler = $this->handler([ScriptedApprovalChannel::reachingNobody(), ScriptedApprovalChannel::reachingNobody()]);
 
-        // When
+        // When / Then
         $handler($this->message());
-
-        // Then
-        $this->expectNotToPerformAssertions();
     }
 
     #[Test]
@@ -142,17 +139,15 @@ final class TellUserOfPendingApprovalHandlerTest extends TestCase
      * Decision 0050
      */
     #[Test]
+    #[DoesNotPerformAssertions]
     public function aPersonWhoChoseNoChannelIsToldByNoneAndTheLaneDoesNotComeBack(): void
     {
         // Given
         $this->alice->chooseChannels(new ChosenChannels([]), new DateTimeImmutable('2026-09-28T09:00:00+00:00'));
         $handler = $this->handler([ScriptedApprovalChannel::refusing('No browser of this user was reached: the push service answered 503.')]);
 
-        // When
+        // When / Then
         $handler($this->message());
-
-        // Then
-        $this->expectNotToPerformAssertions();
     }
 
     /**

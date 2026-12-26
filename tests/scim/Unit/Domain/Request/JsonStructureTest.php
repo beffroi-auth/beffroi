@@ -10,6 +10,7 @@ use Beffroi\Scim\Tests\Fixture\Refusals;
 use function array_fill;
 use function implode;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\DoesNotPerformAssertions;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use function min;
@@ -27,12 +28,10 @@ final class JsonStructureTest extends TestCase
      */
     #[Test]
     #[DataProvider('provideDocuments')]
+    #[DoesNotPerformAssertions]
     public function whatRfc8259WritesIsLetThrough(string $bytes): void
     {
-        // Then
-        $this->expectNotToPerformAssertions();
-
-        // When
+        // When / Then
         JsonStructure::assertWithinBounds($bytes);
     }
 
@@ -134,12 +133,10 @@ final class JsonStructureTest extends TestCase
      * P-5, section 7
      */
     #[Test]
+    #[DoesNotPerformAssertions]
     public function aBodyThatNestsAsDeepAsTheBoundIsLetThrough(): void
     {
-        // Then
-        $this->expectNotToPerformAssertions();
-
-        // When
+        // When / Then
         JsonStructure::assertWithinBounds(self::nested(8));
     }
 
@@ -162,12 +159,10 @@ final class JsonStructureTest extends TestCase
      * P-5, section 7
      */
     #[Test]
+    #[DoesNotPerformAssertions]
     public function aBodyOfAsManyValuesAsTheBoundIsLetThrough(): void
     {
-        // Then
-        $this->expectNotToPerformAssertions();
-
-        // When
+        // When / Then
         JsonStructure::assertWithinBounds(self::values(16_384));
     }
 
@@ -190,12 +185,10 @@ final class JsonStructureTest extends TestCase
      * P-5, section 7
      */
     #[Test]
+    #[DoesNotPerformAssertions]
     public function anArrayOfAsManyElementsAsTheBoundIsLetThrough(): void
     {
-        // Then
-        $this->expectNotToPerformAssertions();
-
-        // When
+        // When / Then
         JsonStructure::assertWithinBounds(self::elements(1_000));
     }
 
@@ -218,12 +211,10 @@ final class JsonStructureTest extends TestCase
      * P-5, section 7
      */
     #[Test]
+    #[DoesNotPerformAssertions]
     public function anObjectOfAsManyNamesAsTheBoundIsLetThrough(): void
     {
-        // Then
-        $this->expectNotToPerformAssertions();
-
-        // When
+        // When / Then
         JsonStructure::assertWithinBounds(self::names(100));
     }
 

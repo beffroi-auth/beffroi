@@ -8,6 +8,7 @@ use Beffroi\Saml2\Model\Exception\MalformedMessage;
 use Beffroi\Saml2\Model\Internal\AuthnRequest\AuthnRequestReader;
 use Beffroi\Saml2\Model\SamlLoader;
 use Dom\Element;
+use PHPUnit\Framework\Attributes\DoesNotPerformAssertions;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -33,15 +34,13 @@ final class AuthnRequestReaderTest extends TestCase
      */
     #[Test]
     #[DataProvider('provideSequences')]
+    #[DoesNotPerformAssertions]
     public function itAcceptsTheChildrenInTheOrderOfTheSchema(string $children): void
     {
         // Given
         $request = $this->request($children);
 
-        // Then
-        $this->expectNotToPerformAssertions();
-
-        // When
+        // When / Then
         AuthnRequestReader::structure($request);
     }
 

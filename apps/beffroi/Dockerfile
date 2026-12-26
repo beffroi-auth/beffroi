@@ -4,7 +4,7 @@
 # PHP, FrankenPHP and Debian that commit names. Dependabot proposes a release of FrankenPHP or a point release of
 # Debian as a new tag, and a rebuild of the same tag (FrankenPHP's for a patch of PHP, Debian's for a security
 # update) as a new digest (issue #1216).
-FROM dunglas/frankenphp:1.14.0-php8.5-trixie@sha256:0b21a2960d1a2e146d283f1e3ee7ef64b3c27781e372f13457f1c41d2419be75 AS frankenphp_base
+FROM dunglas/frankenphp:1.14.2-php8.5-trixie@sha256:b4d48156eddb8f24b56b27f19d046745d2b27c7a576f2d762c31d02937361e93 AS frankenphp_base
 
 WORKDIR /app
 
@@ -125,7 +125,7 @@ RUN set -eux; \
 # install or download with (issue #932). Every process runs as www-data, named by its number so that a
 # runtime can tell it is not root: the code is root's and only read, var/ and what Caddy keeps are www-data's,
 # group 0 holding what the owner holds for a runtime that draws the uid itself.
-FROM debian:13.8-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS frankenphp_prod
+FROM debian:13.8-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS frankenphp_prod
 
 ENV APP_ENV=prod
 ENV FRANKENPHP_CONFIG="import worker.Caddyfile"

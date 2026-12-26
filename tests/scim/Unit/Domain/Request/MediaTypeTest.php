@@ -7,6 +7,7 @@ namespace Beffroi\Scim\Tests\Unit\Domain\Request;
 use Beffroi\Scim\Domain\Request\MediaType;
 use Beffroi\Scim\Tests\Fixture\Refusals;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\DoesNotPerformAssertions;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -20,12 +21,10 @@ final class MediaTypeTest extends TestCase
      */
     #[Test]
     #[DataProvider('provideReadableTypes')]
+    #[DoesNotPerformAssertions]
     public function aBodyOfAJsonTypeInUtf8IsRead(?string $contentType): void
     {
-        // Then
-        $this->expectNotToPerformAssertions();
-
-        // When
+        // When / Then
         MediaType::assertReadable($contentType);
     }
 

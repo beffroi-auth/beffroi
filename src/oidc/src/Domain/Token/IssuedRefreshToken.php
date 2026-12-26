@@ -6,6 +6,7 @@ namespace Beffroi\Oidc\Domain\Token;
 
 use Beffroi\Oidc\Domain\Secret\DrawnSecret;
 use Beffroi\Oidc\Exception\InvalidArgumentException;
+use function hash_equals;
 use SensitiveParameter;
 
 /**
@@ -18,7 +19,7 @@ final readonly class IssuedRefreshToken
         #[SensitiveParameter]
         public string $value,
     ) {
-        if (DrawnSecret::digestOf($value) !== $token->tokenHash) {
+        if (! hash_equals($token->tokenHash, DrawnSecret::digestOf($value))) {
             throw new InvalidArgumentException('The refresh token record is the hash of the value.');
         }
     }

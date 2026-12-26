@@ -45,9 +45,9 @@ final readonly class TenantScopedDataKeyStore implements RewrappableDataKeyStore
         return $this->store->get($reference);
     }
 
-    public function rewrap(StoredDataKey $row, DataKey $rewrapped, string $client): void
+    public function rewrap(StoredDataKey $row, DataKey $rewrapped, string $client, bool $acceptV1Binding = false): void
     {
-        $this->store->rewrap($row, $rewrapped, $client);
+        $this->store->rewrap($row, $rewrapped, $client, $acceptV1Binding);
     }
 
     public function wrappingContextOf(StoredDataKey $row): string

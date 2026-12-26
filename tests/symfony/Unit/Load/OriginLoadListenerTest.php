@@ -8,6 +8,7 @@ use DateInterval;
 use App\Load\LoadBudget;
 use App\Load\OriginLoadListener;
 use Beffroi\Core\Exception\LoadBudgetSpentException;
+use PHPUnit\Framework\Attributes\DoesNotPerformAssertions;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -39,17 +40,15 @@ final class OriginLoadListenerTest extends TestCase
 
     #[Test]
     #[DataProvider('provideRoutesThatAreNotTheProviderS')]
+    #[DoesNotPerformAssertions]
     public function aRouteThatIsNotOfTheTwoPlanesIsNotCounted(?string $route): void
     {
         // Given
         $listener = self::listener();
         $listener(self::event($route));
 
-        // When
+        // When / Then
         $listener(self::event($route));
-
-        // Then
-        $this->expectNotToPerformAssertions();
     }
 
     #[Test]
@@ -67,34 +66,30 @@ final class OriginLoadListenerTest extends TestCase
     }
 
     #[Test]
+    #[DoesNotPerformAssertions]
     public function aSubRequestIsNotCountedAgain(): void
     {
         // Given
         $listener = self::listener();
         $listener(self::event('beffroi_protocol_token', HttpKernelInterface::SUB_REQUEST));
 
-        // When
+        // When / Then
         $listener(self::event('beffroi_protocol_token', HttpKernelInterface::SUB_REQUEST));
-
-        // Then
-        $this->expectNotToPerformAssertions();
     }
 
     /**
      * Decision 0014
      */
     #[Test]
+    #[DoesNotPerformAssertions]
     public function theKeyIsTheAddressOfTheCaller(): void
     {
         // Given
         $listener = self::listener();
         $listener(self::event('beffroi_protocol_token', address: '198.51.100.7'));
 
-        // When
+        // When / Then
         $listener(self::event('beffroi_protocol_token', address: '198.51.100.8'));
-
-        // Then
-        $this->expectNotToPerformAssertions();
     }
 
     /**
@@ -118,34 +113,30 @@ final class OriginLoadListenerTest extends TestCase
      * Decision 0014, RFC 4291 §2.5.1
      */
     #[Test]
+    #[DoesNotPerformAssertions]
     public function twoIpv6PrefixesOfSixtyFourBitsHaveABudgetEach(): void
     {
         // Given
         $listener = self::listener();
         $listener(self::event('beffroi_protocol_token', address: '2001:db8:1:2::1'));
 
-        // When
+        // When / Then
         $listener(self::event('beffroi_protocol_token', address: '2001:db8:1:3::1'));
-
-        // Then
-        $this->expectNotToPerformAssertions();
     }
 
     /**
      * Decision 0014
      */
     #[Test]
+    #[DoesNotPerformAssertions]
     public function anIpv4AddressMappedIntoIpv6KeepsItsBudget(): void
     {
         // Given
         $listener = self::listener();
         $listener(self::event('beffroi_protocol_token', address: '::ffff:198.51.100.7'));
 
-        // When
+        // When / Then
         $listener(self::event('beffroi_protocol_token', address: '::ffff:198.51.100.8'));
-
-        // Then
-        $this->expectNotToPerformAssertions();
     }
 
     #[Test]

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Symfony\Unit\Messenger;
 
+use App\MessageHandler\AdvanceKeyLifecycleHandler;
 use Beffroi\Core\Domain\Author\AnAdministrator;
 use Beffroi\Core\Domain\Author\TheHost;
 use Beffroi\Core\Domain\Identity\Subject;
@@ -546,7 +547,7 @@ final class SealedBodySerializerTest extends TestCase
             new RedeliveryStamp(2, $triggeredAt),
             new SentToFailureTransportStamp('async_priority_medium'),
             new DelayStamp(4000),
-            new HandledStamp('what the handler returned', 'App\MessageHandler\AdvanceKeyLifecycleHandler::__invoke'),
+            new HandledStamp('what the handler returned', AdvanceKeyLifecycleHandler::class . '::__invoke'),
             new TransportMessageIdStamp('42'),
             new ScheduledStamp(new MessageContext('beffroi', 'advance-key-lifecycle', new PeriodicalTrigger(60, $triggeredAt), $triggeredAt)),
             self::aFailureThatNamesAnAddress(),

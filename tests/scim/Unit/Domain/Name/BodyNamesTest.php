@@ -14,6 +14,7 @@ use Beffroi\Scim\Tests\Fixture\ServedSchemas;
 use function json_decode;
 use const JSON_THROW_ON_ERROR;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\DoesNotPerformAssertions;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use stdClass;
@@ -27,15 +28,13 @@ final class BodyNamesTest extends TestCase
      * P-21, RFC 7643 §3.3, §8.3
      */
     #[Test]
+    #[DoesNotPerformAssertions]
     public function aBodyWhoseNamesEachNameOneAttributeIsLetThrough(): void
     {
         // Given
         $document = self::document('{"schemas":[],"userName":"bjensen","name":{"givenName":"Barbara"},"emails":[{"value":"b@example.com","type":"work"},{"value":"j@example.com","type":"home"}],"urn:ietf:params:scim:schemas:extension:enterprise:2.0:User":{"employeeNumber":"701984","manager":{"value":"26118915","$ref":"../Users/26118915"}}}');
 
-        // Then
-        $this->expectNotToPerformAssertions();
-
-        // When
+        // When / Then
         self::names()->assertResolved($document, new UserSchema());
     }
 

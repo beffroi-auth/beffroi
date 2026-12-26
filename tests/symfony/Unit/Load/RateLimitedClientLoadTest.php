@@ -9,6 +9,7 @@ use App\Load\LoadBudget;
 use App\Load\RateLimitedClientLoad;
 use Beffroi\Core\Exception\LoadBudgetSpentException;
 use Beffroi\Core\Tests\Fixture\Fixtures;
+use PHPUnit\Framework\Attributes\DoesNotPerformAssertions;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\RateLimiter\Storage\InMemoryStorage;
@@ -40,6 +41,7 @@ final class RateLimitedClientLoadTest extends TestCase
     }
 
     #[Test]
+    #[DoesNotPerformAssertions]
     public function anotherClientOfTheSameTenantHasAWindowOfItsOwn(): void
     {
         // Given
@@ -47,25 +49,20 @@ final class RateLimitedClientLoadTest extends TestCase
         $tenant = Fixtures::tenant();
         $budget->consume($tenant, 'a-client');
 
-        // When
+        // When / Then
         $budget->consume($tenant, 'another-client');
-
-        // Then
-        $this->expectNotToPerformAssertions();
     }
 
     #[Test]
+    #[DoesNotPerformAssertions]
     public function theSameClientOfAnotherTenantHasAWindowOfItsOwn(): void
     {
         // Given
         $budget = self::budget();
         $budget->consume(Fixtures::tenant(), 'a-client');
 
-        // When
+        // When / Then
         $budget->consume(Fixtures::tenant('other', 'https://id.other.example'), 'a-client');
-
-        // Then
-        $this->expectNotToPerformAssertions();
     }
 
     private static function budget(): RateLimitedClientLoad

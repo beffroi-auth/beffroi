@@ -672,7 +672,7 @@ final class BeffroiExtensionTest extends TestCase
         // Then
         $this->expectException(InvalidConfigurationException::class);
         $this->expectExceptionMessageIsOrContains(\sprintf(
-            'Invalid type for path "beffroi.saml.service_provider.entity_id". Expected "string", but got "%s".',
+            'Invalid type for path "beffroi.saml.service_provider.entity_id". Expected "string" or "null", but got "%s".',
             $type,
         ));
 
