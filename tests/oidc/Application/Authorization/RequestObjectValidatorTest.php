@@ -15,6 +15,7 @@ use Beffroi\Oidc\Domain\Client\Client;
 use Beffroi\Oidc\Domain\Token\UnverifiedJwt;
 use Beffroi\Oidc\Exception\InvalidRequestObjectException;
 use Beffroi\Oidc\Tests\Fixture\Clients;
+use PHPUnit\Framework\Attributes\DoesNotPerformAssertions;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -40,6 +41,7 @@ final class RequestObjectValidatorTest extends TestCase
      * RFC 9101 §4
      */
     #[Test]
+    #[DoesNotPerformAssertions]
     public function itAcceptsAnObjectOfTheClientAddressedToThisProvider(): void
     {
         // Given
@@ -51,17 +53,15 @@ final class RequestObjectValidatorTest extends TestCase
             'client_id' => 'oidc-demo',
         ]);
 
-        // When
+        // When / Then
         $this->validator->validate($object, $this->client, $this->tenant, $this->now());
-
-        // Then
-        $this->expectNotToPerformAssertions();
     }
 
     /**
      * RFC 7519 §4.1.3
      */
     #[Test]
+    #[DoesNotPerformAssertions]
     public function anAudienceListNamingThisProviderIsAccepted(): void
     {
         // Given
@@ -72,11 +72,8 @@ final class RequestObjectValidatorTest extends TestCase
             'exp' => $this->timestamp() + 300,
         ]);
 
-        // When
+        // When / Then
         $this->validator->validate($object, $this->client, $this->tenant, $this->now());
-
-        // Then
-        $this->expectNotToPerformAssertions();
     }
 
     /**
@@ -233,6 +230,7 @@ final class RequestObjectValidatorTest extends TestCase
 
     #[Test]
     #[DataProvider('provideClocksInsideTheLeeway')]
+    #[DoesNotPerformAssertions]
     public function theClockOfAClientIsAllowedTheLeeway(int $notBefore, int $expiresAt): void
     {
         // Given
@@ -243,11 +241,8 @@ final class RequestObjectValidatorTest extends TestCase
             'exp' => $this->timestamp() + $expiresAt,
         ]);
 
-        // When
+        // When / Then
         $this->validator->validate($object, $this->client, $this->tenant, $this->now());
-
-        // Then
-        $this->expectNotToPerformAssertions();
     }
 
     /**
@@ -264,6 +259,7 @@ final class RequestObjectValidatorTest extends TestCase
      * OIDC Core §6.1, decision 0006
      */
     #[Test]
+    #[DoesNotPerformAssertions]
     public function anUnsignedObjectIsNotAskedForTheClaimsThatBoundAProof(): void
     {
         // Given
@@ -273,11 +269,8 @@ final class RequestObjectValidatorTest extends TestCase
             'client_id' => 'oidc-demo',
         ]);
 
-        // When
+        // When / Then
         $this->validator->validate($object, $this->client, $this->tenant, $this->now());
-
-        // Then
-        $this->expectNotToPerformAssertions();
     }
 
     /**

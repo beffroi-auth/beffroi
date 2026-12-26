@@ -7,6 +7,7 @@ namespace Beffroi\Oidc\Bridge\InMemory;
 use function array_any;
 use function array_find;
 use DateTimeImmutable;
+use function hash_equals;
 use Beffroi\Oidc\Domain\Consent\Consent;
 use Beffroi\Oidc\Domain\Device\DeviceAuthorizationRecord;
 use Beffroi\Oidc\Port\CanRevokeGrantsByConsentInterface;
@@ -33,13 +34,13 @@ final class InMemoryDeviceAuthorizationRecordRepository implements
     {
         return array_find(
             $this->records,
-            static fn (DeviceAuthorizationRecord $record): bool => $record->userCodeHash === $userCodeHash,
+            static fn (DeviceAuthorizationRecord $record): bool => hash_equals($record->userCodeHash, $userCodeHash),
         );
     }
 
     public function holdsUserCode(string $userCodeHash): bool
     {
-        return array_any($this->records, static fn (DeviceAuthorizationRecord $record): bool => $record->userCodeHash === $userCodeHash);
+        return array_any($this->records, static fn (DeviceAuthorizationRecord $record): bool => hash_equals($record->userCodeHash, $userCodeHash));
     }
 
     public function findByGrantId(Uuid $grantId): ?DeviceAuthorizationRecord

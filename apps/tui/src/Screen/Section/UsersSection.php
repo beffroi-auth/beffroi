@@ -222,23 +222,10 @@ final class UsersSection implements SectionInterface
         $access = [$this->accessMessage];
         foreach ($this->tables as $view => $table) {
             $access[] = $view === self::CREDENTIALS ? $table : $table->addStyleClass(Shell::HIDDEN);
-            $table->onInput(fn (string $data): bool => $this->asked($data));
-            $table->onLeave(function (): void {
-                $this->confirmation->forget();
-            });
         }
         $this->access = new Panel($access, weight: 3);
         $this->ticketMessage = new MessageWidget();
         $this->code = new QrCodeWidget();
-        $this->code->onInput(fn (string $data): bool => $this->asked($data));
-        $this->code->onClose(function (): void {
-            if ($this->context !== null) {
-                $this->closeTicket($this->context);
-            }
-        });
-        $this->code->onLeave(function (): void {
-            $this->forgetTicket();
-        });
         $this->ticket = new Panel([$this->ticketMessage, $this->code], weight: 3);
         $this->formMessage = new MessageWidget();
         $this->formReading = new Reading($this->formMessage);
@@ -247,24 +234,7 @@ final class UsersSection implements SectionInterface
             new TableColumn('value', 12, 8),
             new TableColumn('change', 10, 7),
         ]);
-        $this->formTable->onInput(fn (string $data): bool => $this->answeredInTheForm($data));
-        $this->formTable->onChoose(function (int $row): void {
-            if ($this->context !== null) {
-                $this->changeRow($this->context, $row);
-            }
-        }, 'keys.change');
-        $this->formTable->onLeave(function (): void {
-            $this->leftTheForm();
-        });
         $this->formField = new FieldWidget('keys.keep');
-        $this->formField->onSubmit(function (SubmitEvent $event): void {
-            if ($this->context !== null) {
-                $this->written($this->context, $event->getValue());
-            }
-        });
-        $this->formField->onLeave(function (): void {
-            $this->leftTheForm();
-        });
         $this->formField->addStyleClass(Shell::HIDDEN);
         $this->form = new Panel([$this->formMessage, $this->formTable, $this->formField], weight: 3);
         $this->form->widget->addStyleClass(Shell::HIDDEN);
@@ -276,6 +246,39 @@ final class UsersSection implements SectionInterface
         $this->frame->add($this->notice);
         $this->frame->add(Panel::split([$this->person, $this->access, $this->form]));
         $this->frame->add($this->ticket->widget);
+        // the callbacks are wired once every widget exists, since what they call reads them all
+        foreach ($this->tables as $table) {
+            $table->onInput(fn (string $data): bool => $this->asked($data));
+            $table->onLeave(function (): void {
+                $this->confirmation->forget();
+            });
+        }
+        $this->code->onInput(fn (string $data): bool => $this->asked($data));
+        $this->code->onClose(function (): void {
+            if ($this->context !== null) {
+                $this->closeTicket($this->context);
+            }
+        });
+        $this->code->onLeave(function (): void {
+            $this->forgetTicket();
+        });
+        $this->formTable->onInput(fn (string $data): bool => $this->answeredInTheForm($data));
+        $this->formTable->onChoose(function (int $row): void {
+            if ($this->context !== null) {
+                $this->changeRow($this->context, $row);
+            }
+        }, 'keys.change');
+        $this->formTable->onLeave(function (): void {
+            $this->leftTheForm();
+        });
+        $this->formField->onSubmit(function (SubmitEvent $event): void {
+            if ($this->context !== null) {
+                $this->written($this->context, $event->getValue());
+            }
+        });
+        $this->formField->onLeave(function (): void {
+            $this->leftTheForm();
+        });
         $this->input->onSubmit(function (SubmitEvent $event): void {
             if ($this->context !== null) {
                 $this->lookUp($this->context, trim($event->getValue()));

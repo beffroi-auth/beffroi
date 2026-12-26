@@ -15,6 +15,7 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use function str_repeat;
 use Symfony\Component\Mime\Email;
+use Symfony\Component\Mime\Exception\RuntimeException;
 use Symfony\Component\Process\Process;
 use function bin2hex;
 use function mkdir;
@@ -95,6 +96,29 @@ final class PgpMimeTest extends TestCase
         static::assertStringContainsString('multipart/encrypted; protocol="application/pgp-encrypted"', $encrypted);
         static::assertStringNotContainsString('Open your account to answer.', $encrypted);
         static::assertStringContainsString('keyid 2C752F71132E7413', self::packets($encrypted));
+    }
+
+    /**
+     * RFC 3156 §4: a mail is encrypted to the key of its recipient, never to the key of somebody else.
+     */
+    #[Test]
+    public function aMailToAnAddressTheKeyDoesNotNameIsNotEncrypted(): void
+    {
+        // Given
+        $pgp = $this->pgp();
+        $key = $pgp->read(MailFixtures::read('alice-public.asc'));
+        $mail = new Email()
+            ->from('no-reply@acme.example')
+            ->to('mallory@acme.example')
+            ->subject('A sign-in is waiting')
+            ->text('Open your account to answer.');
+
+        // Then
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessageIs('The key names no recipient of the mail.');
+
+        // When
+        $pgp->encrypt($mail, $key);
     }
 
     private function pgp(): PgpMime

@@ -17,10 +17,12 @@ use function in_array;
 use function preg_match;
 use function preg_replace_callback;
 use function str_contains;
+use function strcasecmp;
 use function strlen;
 use function substr_count;
 use Symfony\Component\Mime\Crypto\PgpEncrypter;
 use Symfony\Component\Mime\Exception\RuntimeException;
+use Symfony\Component\Mime\Header\MailboxListHeader;
 use Symfony\Component\Mime\Message;
 use Symfony\Component\Process\Exception\ExceptionInterface as ProcessException;
 use function trim;
@@ -101,13 +103,34 @@ final readonly class PgpMime implements MailKeyReaderInterface, MailEncrypterInt
 
     public function encrypt(Message $mail, MailEncryptionKey $key): Message
     {
-        return TemporaryFiles::holding([$key->material], function (array $paths) use ($mail, $key): Message {
+        $recipient = self::recipientNamedBy($mail, $key);
+
+        return TemporaryFiles::holding([$key->material], function (array $paths) use ($mail, $recipient): Message {
             try {
-                return new PgpEncrypter(['binary' => $this->gnupg->binary(), 'cipher_algorithm' => 'AES256'])->encrypt($mail, [$key->fingerprint => $paths[0]]);
+                return new PgpEncrypter(['binary' => $this->gnupg->binary(), 'cipher_algorithm' => 'AES256'])->encrypt($mail, [$recipient => $paths[0]]);
             } catch (ProcessException $failure) {
                 throw new RuntimeException('gpg did not encrypt the mail.', 0, $failure);
             }
         });
+    }
+
+    /**
+     * The recipient of the mail as a user ID of the key spells it, which PgpEncrypter checks the key holds.
+     *
+     * @throws RuntimeException when the key names no recipient of the mail
+     */
+    private static function recipientNamedBy(Message $mail, MailEncryptionKey $key): string
+    {
+        $to = $mail->getHeaders()->get('To');
+        foreach ($to instanceof MailboxListHeader ? $to->getAddresses() : [] as $recipient) {
+            foreach ($key->addresses as $named) {
+                if (strcasecmp($named->value, $recipient->getAddress()) === 0) {
+                    return $named->value;
+                }
+            }
+        }
+
+        throw new RuntimeException('The key names no recipient of the mail.');
     }
 
     /**
