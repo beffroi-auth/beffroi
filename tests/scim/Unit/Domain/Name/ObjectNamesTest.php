@@ -11,6 +11,7 @@ use Beffroi\Scim\Domain\Schema\UserSchema;
 use Beffroi\Scim\Tests\Fixture\Refusals;
 use Beffroi\Scim\Tests\Fixture\ServedSchemas;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\DoesNotPerformAssertions;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -63,15 +64,13 @@ final class ObjectNamesTest extends TestCase
      */
     #[Test]
     #[DataProvider('provideNamesOfTwoAttributes')]
+    #[DoesNotPerformAssertions]
     public function twoNamesOfTwoAttributesAreHeldTogether(string $first, string $second): void
     {
         // Given
         $names = self::holding($first);
 
-        // Then
-        $this->expectNotToPerformAssertions();
-
-        // When
+        // When / Then
         $names->hold(ServedSchemas::all()->resolve($second, new UserSchema()));
     }
 
