@@ -55,7 +55,7 @@
         "symfony/http-client": "8.2.*",
         "symfony/http-foundation": "8.2.*",
         "symfony/http-kernel": "8.2.*",
-        "symfony/key-management": "8.2.*",
+        "symfony/key-management": "~8.2.1",
         "symfony/lock": "8.2.*",
         "symfony/mailer": "8.2.*",
         "symfony/messenger": "8.2.*",
