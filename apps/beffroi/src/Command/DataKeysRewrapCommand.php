@@ -57,6 +57,10 @@ final readonly class DataKeysRewrapCommand
         bool $dryRun = false,
         #[Option(description: 'Also move the keys wrapped under no context, written before the store bound each one to its reference and its scope.')]
         bool $acceptUnbound = false,
+        #[Option(
+            description: 'Also move the keys bound by Beffroi 0.1.1 or earlier; to be run once after the upgrade. A row forged in the table is bound again too, so never on a database someone else may have written to.',
+        )]
+        bool $acceptV1Bindings = false,
     ): int {
         $tenant = $this->tenant->orTold($io);
         if ($tenant === null) {
@@ -93,6 +97,7 @@ final readonly class DataKeysRewrapCommand
             from: $from,
             dryRun: $dryRun,
             acceptUnbound: $acceptUnbound,
+            acceptV1Bindings: $acceptV1Bindings,
         );
         if ($status !== Command::SUCCESS || $dryRun) {
             return $status;
