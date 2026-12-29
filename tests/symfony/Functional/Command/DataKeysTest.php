@@ -32,6 +32,7 @@ use Throwable;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\KeyManagement\Ciphertext;
 use Symfony\Component\KeyManagement\DataKeyGeneratorInterface;
+use Symfony\Component\KeyManagement\StoredDataKey;
 use Symfony\Component\Uid\Uuid;
 
 /**
@@ -345,6 +346,43 @@ final class DataKeysTest extends ConsoleTestCase
     }
 
     #[Test]
+    public function aRewrapLeavesTheKeysBoundByAnEarlierReleaseWhereTheyAre(): void
+    {
+        // Given
+        self::sealSomething();
+        self::bindTheKeysAsAnEarlierReleaseDid();
+
+        // When
+        $tester = self::console('beffroi:data-keys:rewrap', [
+            '--to' => 'test',
+        ]);
+
+        // Then
+        static::assertSame(Command::FAILURE, $tester->getStatusCode());
+        static::assertNull(self::recorded(TenantDataKeysRewrapped::class));
+    }
+
+    #[Test]
+    public function aRewrapThatAcceptsTheKeysBoundByAnEarlierReleaseMakesWhatTheySealedReadAgain(): void
+    {
+        // Given
+        $user = self::sealSomething();
+        self::bindTheKeysAsAnEarlierReleaseDid();
+
+        // When
+        $tester = self::console('beffroi:data-keys:rewrap', [
+            '--to' => 'test',
+            '--accept-v1-bindings' => true,
+        ]);
+
+        // Then
+        static::assertSame(Command::SUCCESS, $tester->getStatusCode());
+        $read = self::service('test.beffroi.users', UserRepositoryInterface::class)->find($user->id);
+        static::assertInstanceOf(User::class, $read);
+        static::assertSame(self::USERNAME, $read->username);
+    }
+
+    #[Test]
     public function aRowWhoseDataKeyWasDestroyedNoLongerOpens(): void
     {
         // Given
@@ -441,6 +479,32 @@ final class DataKeysTest extends ConsoleTestCase
                     ['key_material' => $unbound->blob],
                     ['id' => $row->reference],
                     ['key_material' => ParameterType::BINARY, 'id' => ParameterType::BINARY],
+                );
+        }
+        self::ensureKernelShutdown();
+        self::bootKernel();
+    }
+
+    /**
+     * The binding symfony/key-management 8.2.0 stored, which Beffroi 0.1.1 locks; then a kernel of its own, for the
+     * reason above.
+     */
+    private static function bindTheKeysAsAnEarlierReleaseDid(): void
+    {
+        $kms = self::service('test.beffroi.kms', DataKeyGeneratorInterface::class);
+        $stores = self::service('test.beffroi.data_keys_index', TenantDataKeyStores::class);
+        $secret = self::getContainer()->getParameter('kernel.secret');
+        static::assertIsString($secret);
+        foreach ([...$stores->all()] as $row) {
+            $binding = $kms->unwrapDataKey($row->wrapped, $stores->wrappingContextOf($row))->use(
+                static fn (string $key): string => StoredDataKey::v1BindingFor($row->reference, $row->scope, $key, $secret),
+            );
+            self::connection()
+                ->update(
+                    TenantDataKeyStores::TABLE,
+                    ['binding' => $binding],
+                    ['id' => $row->reference],
+                    ['binding' => ParameterType::BINARY, 'id' => ParameterType::BINARY],
                 );
         }
         self::ensureKernelShutdown();

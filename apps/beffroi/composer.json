@@ -22,9 +22,9 @@
         "doctrine/orm": "^3.8",
         "maxmind-db/reader": "^1.15",
         "nelmio/cors-bundle": "^2.6.1",
-        "nelmio/security-bundle": "^3.9",
+        "nelmio/security-bundle": "^3.9.1",
         "psr/event-dispatcher": "^1.0",
-        "spomky-labs/web-push-lib": "^3.2.1",
+        "spomky-labs/web-push-lib": "^3.3.1",
         "symfony/asset": "8.2.*",
         "symfony/asset-mapper": "8.2.*",
         "symfony/aws-key-management": "8.2.*",
@@ -46,7 +46,7 @@
         "symfony/http-foundation": "8.2.*",
         "symfony/http-kernel": "8.2.*",
         "symfony/intl": "8.2.*",
-        "symfony/key-management": "8.2.*",
+        "symfony/key-management": "~8.2.1",
         "symfony/lock": "8.2.*",
         "symfony/mailer": "8.2.*",
         "symfony/messenger": "8.2.*",
@@ -71,7 +71,7 @@
         "symfony/validator": "8.2.*",
         "symfony/yaml": "8.2.*",
         "symfonycasts/tailwind-bundle": "^1.0",
-        "twig/twig": "^3.31.1"
+        "twig/twig": "^3.32.1"
     },
     "config": {
         "allow-plugins": {
@@ -138,27 +138,57 @@
     "repositories": [{
         "name": "beffroi-oidc",
         "type": "path",
-        "url": "../../src/oidc"
+        "url": "../../src/oidc",
+        "options": {
+            "versions": {
+                "beffroi/oidc": "0.1.x-dev"
+            }
+        }
     },{
         "name": "beffroi-core",
         "type": "path",
-        "url": "../../src/core"
+        "url": "../../src/core",
+        "options": {
+            "versions": {
+                "beffroi/core": "0.1.x-dev"
+            }
+        }
     },{
         "name": "beffroi-saml",
         "type": "path",
-        "url": "../../src/saml"
+        "url": "../../src/saml",
+        "options": {
+            "versions": {
+                "beffroi/saml": "0.1.x-dev"
+            }
+        }
     },{
         "name": "beffroi-saml2-bindings",
         "type": "path",
-        "url": "../../src/saml2-bindings"
+        "url": "../../src/saml2-bindings",
+        "options": {
+            "versions": {
+                "beffroi/saml2-bindings": "0.1.x-dev"
+            }
+        }
     },{
         "name": "beffroi-saml2-model",
         "type": "path",
-        "url": "../../src/saml2-model"
+        "url": "../../src/saml2-model",
+        "options": {
+            "versions": {
+                "beffroi/saml2-model": "0.1.x-dev"
+            }
+        }
     },{
         "name": "beffroi-xml-security",
         "type": "path",
-        "url": "../../src/xml-security"
+        "url": "../../src/xml-security",
+        "options": {
+            "versions": {
+                "beffroi/xml-security": "0.1.x-dev"
+            }
+        }
     }],
     "require-dev": {
         "symfony/browser-kit": "8.2.*",
