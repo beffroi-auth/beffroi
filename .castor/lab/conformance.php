@@ -192,6 +192,14 @@ const CONFORMANCE_DYNAMIC_KNOWN_MODULES = [
     ],
 ];
 
+const CONFORMANCE_THIRD_PARTY_INIT_KNOWN_MODULES = [
+    'oidcc-3rd_party-init-login' => [
+        'result' => 'WARNING',
+        'findings' => ['WARNING UnregisterDynamicallyRegisteredClient: Error when calling registration_client_uri'],
+        'reason' => 'the module reads the client it registered, then deletes it with the registration access token it held before that read, which RFC 7592 section 2.1 has a client discard for the one the read answers; beffroi#1479',
+    ],
+];
+
 const CONFORMANCE_ROTATE_KEYS_BEFORE_START = [
     'oidcc-server-rotate-keys' => 'rotate',
 ];
@@ -341,6 +349,7 @@ const CONFORMANCE_PLANS = [
             'response_type' => 'code',
         ],
         'registers_its_own_clients' => true,
+        'known' => CONFORMANCE_THIRD_PARTY_INIT_KNOWN_MODULES,
     ],
     'rotate-keys' => [
         'name' => 'oidcc-server-rotate-keys',
